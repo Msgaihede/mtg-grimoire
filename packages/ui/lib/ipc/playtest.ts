@@ -39,7 +39,7 @@ import { invoke, type Unlisten } from "./invoke";
 
 /**
  * What the game waits on the reader for — the board's mode. `respond` is priority with something
- * to answer (the opponent's spell, combat after blocks, a step the reader asked to stop at);
+ * to answer (the opponent's spell, combat after attacks or blocks, a step the reader asked to stop at);
  * `watching` appears only in a replay frame, while the game moves on by itself. `waiting` is a
  * lobby game's (issue #1419): another person at the table is deciding, and the board shows the
  * game — settled, not a replay — and offers nothing but the stops until they have.

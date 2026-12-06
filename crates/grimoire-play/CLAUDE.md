@@ -78,7 +78,7 @@ the pin, the hybrid model, the goldfish, the table's pieces) and
   decisions through phase's `run_ai_actions`, the goldfish its own through `fish_answer`, and the
   reader's priority is passed for them except where `stops_here` stops them (their main phase, a
   step they asked for, the opponent's spell — or their own, held (`setHold`) — or combat after
-  blocks when they could respond). The reader is stopped only at a `PlaytestStage`. A new stop is a new stage or a new `stops_here`
+  attacks and after blocks when they could respond). The reader is stopped only at a `PlaytestStage`. A new stop is a new stage or a new `stops_here`
   rule, never a pause elsewhere in `advance` — the one exception is a sandbox edit's own decision
   (`play_on`'s `held`, below), which keeps the reader where they already were.
 - **The sandbox is a setting, checked in `run`** (`is_sandbox`). `SetSandbox`, like `SetStops` and
