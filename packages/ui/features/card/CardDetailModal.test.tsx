@@ -234,7 +234,7 @@ beforeEach(() => {
   deckCategoryCreate.mockReset().mockResolvedValue({ id: 42, name: "Ramp" });
   deckMoveCard.mockReset().mockResolvedValue(42);
   // A plain swap: the pile held no row of the printing that was picked, so nothing folded.
-  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4 });
+  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4, finish: null });
   // Nobody has chosen one, which is what a fresh install reads.
   getMarketplace.mockReset().mockResolvedValue("tcgplayer");
   marketplaceFeedStatus.mockReset().mockResolvedValue([]);

@@ -9787,6 +9787,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
     expect(w.deck_split_printing({ ...split, quantity: 3 })).toEqual({
       folded: false,
       quantity: 3,
+      finish: null,
     });
     expect(db.deckCards).toHaveLength(2);
     expect(db.deckCards[0]).toMatchObject({ id: 7, cardId: BOLT_A.id, labelId: 3, quantity: 1 });
@@ -9808,10 +9809,48 @@ describe("the deck grain (deck, variant, category, card)", () => {
       ...MAIN,
       quantity: 2,
     });
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     expect(db.deckCards.map((dc) => [dc.cardId, dc.quantity])).toEqual([
       [BOLT_A.id, 1],
       [BOLT_B.id, 3],
+    ]);
+  });
+
+  /**
+   * Issue #1766, the crate's `a_swap_onto_a_printing_not_sold_in_the_finish_lands_as_the_regular_copy`
+   * one side over: a foil swapped onto a printing sold in no foil lands as the regular copy, and
+   * the answer says so; a split lands its copies by the same rule.
+   */
+  it("lands a swap or split onto a printing not sold in the finish as the regular copy", () => {
+    const db = makeDeckDb({
+      decks: [deck({ id: 1 })],
+      deckCards: [
+        deckCard({ id: 1, deckId: 1, cardId: BOLT_A.id, categoryKind: "main", quantity: 3 }),
+      ],
+    });
+    db.deckCards[0].finish = "foil";
+    db.cards = db.cards.map((c) =>
+      c.id === BOLT_A.id
+        ? { ...c, finishes: '["nonfoil","foil"]' }
+        : c.id === BOLT_B.id
+          ? { ...c, finishes: '["nonfoil"]' }
+          : c,
+    );
+    const w = writeHandlers(db);
+    const at = { deckId: 1, fromCardId: BOLT_A.id, toCardId: BOLT_B.id, ...MAIN };
+
+    expect(w.deck_split_printing({ ...at, finish: "foil", quantity: 1 })).toEqual({
+      folded: false,
+      quantity: 1,
+      finish: null,
+    });
+    expect(w.deck_swap_printing({ ...at, finish: "foil" })).toEqual({
+      folded: true,
+      quantity: 3,
+      finish: null,
+    });
+    expect(db.deckCards.map((dc) => [dc.cardId, dc.finish, dc.quantity])).toEqual([
+      [BOLT_B.id, null, 3],
     ]);
   });
 
@@ -9829,7 +9868,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       toCardId: BOLT_B.id,
       ...MAIN,
     });
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     expect(db.deckCards).toHaveLength(1);
   });
 
@@ -9983,7 +10022,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       toCardId: BOLT.id,
       ...MAIN,
     });
-    expect(result).toEqual({ folded: false, quantity: 3 });
+    expect(result).toEqual({ folded: false, quantity: 3, finish: null });
     // The swap is the cure, so the new row is written clean.
     expect(db.deckCards[0]).toMatchObject({ cardId: BOLT.id, needsReview: null });
   });
@@ -10082,7 +10121,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       ...MAIN,
     });
 
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     // Per printing, not per folder: a folder total cannot tell "only BOLT_A left" from
     // "everything left", which is the whole of what this fixture was changed to say.
     expect(copiesOf(db, groupId(1), BOLT_A.id)).toBe(0);

@@ -5817,6 +5817,48 @@ pub struct SwapResult {
     pub folded: bool,
     /// The quantity of the row the copies now live in — the **sum**, when `folded`.
     pub quantity: i64,
+    /// The finish of the row the copies now live in, `None` for the regular copy. The finish
+    /// asked for, except where a printing swap or split lands on a printing not sold in it
+    /// ([`landing_finish`], issue #1766) — so a surface open on the row can follow it there.
+    pub finish: Option<String>,
+}
+
+/// The finish a deck row keeps when its copies move onto **another printing** — the one it had,
+/// unless the new printing is known not to be sold in it, and then the regular copy (`None`).
+///
+/// [`swap_printing`] and [`split_printing`] carry the row's finish across because the reader is
+/// choosing which printing a card plays, not which object — the foil copy of one printing becomes
+/// the foil copy of the next. But a printing sold in no foil has no foil copy to become: carried
+/// blindly, a Surge Foil swapped onto a nonfoil-only full-art printing stayed `foil`, and every
+/// surface drew a foil sheen on cardboard that does not exist (issue #1766). Refusing the swap
+/// would be wrong too — the reader picked the printing — so the finish yields instead.
+///
+/// **`None` rather than a guess at another shiny finish**, because NULL already reads through
+/// [`played_finish`]: on a printing sold only in etched (or only in foil) it plays that sole
+/// finish, and everywhere else it is the plain copy. A printing whose list is unknown — an orphan,
+/// or a row with no `finishes` — keeps the finish it had, since nothing says it is wrong.
+pub(crate) fn landing_finish(
+    conn: &Connection,
+    to_card_id: &str,
+    finish: Option<String>,
+) -> Result<Option<String>, String> {
+    let Some(word) = finish else {
+        return Ok(None);
+    };
+    let listed: Vec<String> = printing_finishes(conn, to_card_id)?
+        .as_deref()
+        .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(json).ok())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .filter(|w| crate::schema::FINISHES.contains(w))
+        .map(str::to_owned)
+        .collect();
+    Ok(if listed.is_empty() || listed.contains(&word) {
+        Some(word)
+    } else {
+        None
+    })
 }
 
 /// Swap a deck card to another printing of the same card: same category, same variant, same
@@ -5881,12 +5923,11 @@ pub fn swap_printing(
     finish: Option<&str>,
 ) -> Result<SwapResult, String> {
     let variant = crate::deck_meta::valid_variant(variant)?;
-    // **Addresses both ends and is carried across**: the reader is changing which printing the
-    // deck plays, not which object it is, so the foil copy of the old printing becomes the foil
-    // copy of the new one. It is deliberately *not* checked against the new printing's
-    // `finishes` — a swap onto a printing sold in no foil would then be refused outright, where
-    // what a reader wants is the printing they picked. [`set_card_finish`] is where the finish
-    // is the subject, and that is where the check belongs.
+    // **Addresses the old row, and is carried across where it can be**: the reader is changing
+    // which printing the deck plays, not which object it is, so the foil copy of the old
+    // printing becomes the foil copy of the new one. It is deliberately *not* a refusal when the
+    // new printing is not sold in it — what a reader wants is the printing they picked — so the
+    // finish yields to the regular copy instead ([`landing_finish`], issue #1766).
     let finish = normalise_finish(finish)?;
     // Before the transaction, so a no-op does not move `updated_at` and resort the gallery.
     if from_card_id == to_card_id {
@@ -5924,6 +5965,9 @@ pub fn swap_printing(
 
     let (set_code, collector_number, lang, name) =
         printing_row(&tx, to_card_id)?.ok_or_else(|| PRINTING_GONE.to_owned())?;
+    // The finish the row plays on the new printing — its own, unless that printing is not sold
+    // in it (issue #1766). The fold below looks for its target on this finish, not the old one.
+    let to_finish = landing_finish(&tx, to_card_id, finish.clone())?;
 
     // "Another printing of the same card" is this command's whole promise, and nothing below
     // enforces it: the insert carries the quantity onto whatever id it is handed, so a caller
@@ -5961,7 +6005,7 @@ pub fn swap_printing(
             "SELECT id, quantity FROM deck_cards
               WHERE deck_id = ?1 AND card_id = ?2 AND category_id = ?3 AND variant = ?4
                 AND coalesce(finish, '') = coalesce(?5, '')",
-            params![deck_id, to_card_id, category_id, variant, finish],
+            params![deck_id, to_card_id, category_id, variant, to_finish],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
@@ -5992,9 +6036,17 @@ pub fn swap_printing(
             tx.execute(
                 "UPDATE deck_cards
                     SET card_id = ?2, set_code = ?3, collector_number = ?4, lang = ?5, name = ?6,
-                        needs_review = NULL, updated_at = unixepoch()
+                        finish = ?7, needs_review = NULL, updated_at = unixepoch()
                   WHERE id = ?1",
-                params![from_id, to_card_id, set_code, collector_number, lang, name],
+                params![
+                    from_id,
+                    to_card_id,
+                    set_code,
+                    collector_number,
+                    lang,
+                    name,
+                    to_finish
+                ],
             )
             .map_err(|e| e.to_string())?;
             (quantity, false)
@@ -6042,6 +6094,7 @@ pub fn swap_printing(
     Ok(SwapResult {
         folded,
         quantity: landed,
+        finish: to_finish,
     })
 }
 
@@ -6120,6 +6173,9 @@ pub fn split_printing(
 
     let (set_code, collector_number, lang, name) =
         printing_row(&tx, to_card_id)?.ok_or_else(|| PRINTING_GONE.to_owned())?;
+    // The copies split off land in the finish the row has, unless the new printing is not sold
+    // in it — [`swap_printing`]'s rule (issue #1766).
+    let to_finish = landing_finish(&tx, to_card_id, finish.clone())?;
     // [`swap_printing`]'s fence, for its reason: the insert below carries copies onto whatever
     // id it is handed.
     if let (Some(from_oracle), Some(to_oracle)) =
@@ -6170,7 +6226,7 @@ pub fn split_printing(
                 lang,
                 name,
                 from_label,
-                finish,
+                to_finish,
                 copies,
             ],
             |r| r.get(0),
@@ -6212,6 +6268,7 @@ pub fn split_printing(
     Ok(SwapResult {
         folded,
         quantity: landed,
+        finish: to_finish,
     })
 }
 
@@ -6378,7 +6435,11 @@ pub fn set_card_finish(
     )?;
     crate::deck_undo::record_cells(&tx, audit_id, deck_id, cells, before, None)?;
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(SwapResult { folded, quantity })
+    Ok(SwapResult {
+        folded,
+        quantity,
+        finish: to,
+    })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -16202,6 +16263,143 @@ mod tests {
         let plain = cards.iter().find(|c| c.card_id == "bolt-lea").unwrap();
         assert_eq!(plain.promo_types, None);
         assert_eq!(plain.finish, None);
+    }
+
+    /// **A swap onto a printing not sold in the row's finish lands as the regular copy** (issue
+    /// #1766). A Surge Foil swapped onto a nonfoil-only full-art printing used to stay `foil`, and
+    /// every surface drew a foil sheen on cardboard that does not exist. The swap still happens —
+    /// the reader picked the printing — and the answer names the finish the row now plays, so a
+    /// card modal open on it can follow.
+    #[test]
+    fn a_swap_onto_a_printing_not_sold_in_the_finish_lands_as_the_regular_copy() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Bling", "commander")).unwrap();
+        let main = main_of(&conn, deck.id);
+        add_foil(&conn, deck.id, "bolt-m10", main, 2);
+
+        // Alpha printed no foils, and this fixture's `cards.finishes` says so.
+        let swapped = swap_printing(
+            &conn,
+            deck.id,
+            "bolt-m10",
+            "bolt-lea",
+            main,
+            LIVE,
+            Some("foil"),
+        )
+        .unwrap();
+        assert_eq!(
+            (swapped.folded, swapped.quantity, swapped.finish),
+            (false, 2, None)
+        );
+        assert_eq!(
+            live_rows(&conn, deck.id),
+            vec![(None, 2)],
+            "no phantom foil row of a printing sold only as the regular copy"
+        );
+    }
+
+    /// The fold looks for its target on the finish the row **lands** in, so a foil swapped onto
+    /// a nonfoil-only printing the pile already holds joins that regular row rather than sitting
+    /// beside it as a second line of the same object (issue #1766).
+    #[test]
+    fn a_swap_that_drops_the_finish_folds_into_the_regular_row_already_there() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Bling", "commander")).unwrap();
+        let main = main_of(&conn, deck.id);
+        add(&conn, deck.id, "bolt-lea", main, 1);
+        add_foil(&conn, deck.id, "bolt-m10", main, 2);
+
+        let swapped = swap_printing(
+            &conn,
+            deck.id,
+            "bolt-m10",
+            "bolt-lea",
+            main,
+            LIVE,
+            Some("foil"),
+        )
+        .unwrap();
+        assert_eq!(
+            (swapped.folded, swapped.quantity, swapped.finish),
+            (true, 3, None)
+        );
+        assert_eq!(live_rows(&conn, deck.id), vec![(None, 3)]);
+    }
+
+    /// The finish is still **carried** where the new printing is sold in it — the foil copy of one
+    /// printing becomes the foil copy of the next — and a printing whose list is unknown keeps it
+    /// too, because nothing says it is wrong.
+    #[test]
+    fn a_swap_keeps_the_finish_where_the_new_printing_is_sold_in_it_or_unknown() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Bling", "commander")).unwrap();
+        let main = main_of(&conn, deck.id);
+        conn.execute(
+            "UPDATE cards SET finishes = '[\"nonfoil\",\"foil\"]' WHERE id = 'bolt-lea'",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE cards SET finishes = NULL WHERE id = 'bolt-jp'", [])
+            .unwrap();
+        add_foil(&conn, deck.id, "bolt-m10", main, 1);
+
+        let kept = swap_printing(
+            &conn,
+            deck.id,
+            "bolt-m10",
+            "bolt-lea",
+            main,
+            LIVE,
+            Some("foil"),
+        )
+        .unwrap();
+        assert_eq!(kept.finish.as_deref(), Some("foil"));
+        let unknown = swap_printing(
+            &conn,
+            deck.id,
+            "bolt-lea",
+            "bolt-jp",
+            main,
+            LIVE,
+            Some("foil"),
+        )
+        .unwrap();
+        assert_eq!(unknown.finish.as_deref(), Some("foil"));
+        assert_eq!(
+            live_rows(&conn, deck.id),
+            vec![(Some("foil".to_owned()), 1)]
+        );
+    }
+
+    /// A split lands its copies by the swap's rule: onto a nonfoil-only printing they are the
+    /// regular copy, and the row they left keeps its own finish (issue #1766).
+    #[test]
+    fn a_split_onto_a_printing_not_sold_in_the_finish_lands_as_the_regular_copy() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Bling", "commander")).unwrap();
+        let main = main_of(&conn, deck.id);
+        add_foil(&conn, deck.id, "bolt-m10", main, 3);
+
+        let split = split_printing(
+            &conn,
+            deck.id,
+            "bolt-m10",
+            "bolt-lea",
+            main,
+            LIVE,
+            Some("foil"),
+            1,
+        )
+        .unwrap();
+        assert_eq!(
+            (split.folded, split.quantity, split.finish),
+            (false, 1, None)
+        );
+        assert_eq!(
+            live_rows(&conn, deck.id),
+            vec![(None, 1), (Some("foil".to_owned()), 2)]
+        );
     }
 
     /// Every `live` row of a deck as `(finish, quantity)`, ordered so a regular row sorts before

@@ -2894,6 +2894,12 @@ export interface SwapResult {
   folded: boolean;
   /** What the row the copies now live in holds — the **sum**, when `folded`. */
   quantity: number;
+  /**
+   * The finish of the row the copies now live in (`null` is the regular copy). The finish asked
+   * for, except where a printing swap or split lands on a printing not sold in it — then the
+   * regular copy (`deck::landing_finish`, issue #1766) — so a surface open on the row follows it.
+   */
+  finish: DeckFinish;
 }
 
 /**

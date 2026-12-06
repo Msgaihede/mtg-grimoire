@@ -16377,6 +16377,17 @@ function normaliseFinish(raw: string | null | undefined): DeckFinish {
 }
 
 /**
+ * `deck::landing_finish` — the finish a row keeps when its copies move onto another printing:
+ * its own, unless that printing is known not to be sold in it, and then the regular copy
+ * (issue #1766). An unknown list (`[]`) keeps the finish, since nothing says it is wrong.
+ */
+function landingFinish(to: FakeCard, finish: DeckFinish): DeckFinish {
+  if (finish === null) return null;
+  const sold = parseFinishes(to.finishes);
+  return sold.length === 0 || sold.includes(finish) ? finish : null;
+}
+
+/**
  * `deck::category_of_deck` — the fence every card write opens with, answering the category so
  * a refusal below can name it.
  *
@@ -22773,9 +22784,9 @@ export function writeHandlers(db: FakeDb) {
     }): SwapResult => {
       refuseIfBusy(db);
       const variant = validVariant(args.variant);
-      // Carried across: the reader is choosing a printing, not an object, so the foil copy of
-      // the old printing becomes the foil copy of the new one. Deliberately not checked against
-      // the target's `finishes` — see the crate's `swap_printing`.
+      // Carried across where it can be: the reader is choosing a printing, not an object, so the
+      // foil copy of the old printing becomes the foil copy of the new one — and the regular copy
+      // where the new printing is not sold in that finish (issue #1766, `landingFinish`).
       const finish = normaliseFinish(args.finish);
       // Before anything else, so a no-op does not move `updatedAt` and resort the gallery.
       if (args.fromCardId === args.toCardId) throw refuse(SAME_PRINTING);
@@ -22797,7 +22808,8 @@ export function writeHandlers(db: FakeDb) {
       const quantity = row.quantity;
       // Read before the in-place rewrite below overwrites it.
       const fromSet = row.setCode;
-      const target = deckCardAt(db, args.deckId, args.toCardId, category.id, variant, finish);
+      const toFinish = landingFinish(to, finish);
+      const target = deckCardAt(db, args.deckId, args.toCardId, category.id, variant, toFinish);
       let landed: number;
       if (target) {
         // The fold: the surviving row keeps its own label and takes the moved row's only where
@@ -22816,6 +22828,7 @@ export function writeHandlers(db: FakeDb) {
         row.setCode = to.setCode;
         row.collectorNumber = to.collectorNumber;
         row.lang = to.lang;
+        row.finish = toFinish;
         row.needsReview = null;
         landed = quantity;
       }
@@ -22837,7 +22850,7 @@ export function writeHandlers(db: FakeDb) {
         { category: category.name, fromSet, toSet: to.setCode, folded },
         0,
       );
-      return { folded, quantity: landed };
+      return { folded, quantity: landed, finish: toFinish };
     },
 
     /**
@@ -22881,7 +22894,8 @@ export function writeHandlers(db: FakeDb) {
         );
       }
       row.quantity -= args.quantity;
-      const target = deckCardAt(db, args.deckId, args.toCardId, category.id, variant, finish);
+      const toFinish = landingFinish(to, finish);
+      const target = deckCardAt(db, args.deckId, args.toCardId, category.id, variant, toFinish);
       let landed: number;
       if (target) {
         // The fold keeps the survivor's label, and takes the split row's only where it has none.
@@ -22897,6 +22911,7 @@ export function writeHandlers(db: FakeDb) {
           setCode: to.setCode,
           collectorNumber: to.collectorNumber,
           lang: to.lang,
+          finish: toFinish,
           needsReview: null,
           quantity: args.quantity,
         });
@@ -22921,7 +22936,7 @@ export function writeHandlers(db: FakeDb) {
         },
         0,
       );
-      return { folded, quantity: landed };
+      return { folded, quantity: landed, finish: toFinish };
     },
 
     /**
@@ -22971,13 +22986,13 @@ export function writeHandlers(db: FakeDb) {
         // The survivor's own label stands; an unlabelled one takes the moved row's (issue #643).
         target.labelId ??= row.labelId;
         db.deckCards = db.deckCards.filter((dc) => dc !== row);
-        result = { folded: true, quantity: target.quantity };
+        result = { folded: true, quantity: target.quantity, finish: to };
       } else {
         // Nothing to fold into: the row changes finish in place and keeps everything else. No
         // new rowid here, unlike the move and the swap above — the crate's statement is a bare
         // `UPDATE … SET finish`, so the row keeps its place in {@link takeFromDeckList}'s order.
         row.finish = to;
-        result = { folded: false, quantity: row.quantity };
+        result = { folded: false, quantity: row.quantity, finish: to };
       }
       // §2.2's sweep, after the rewrite either branch took — see the doc above.
       releaseUnclaimedCopies(db, args.deckId, variant);
