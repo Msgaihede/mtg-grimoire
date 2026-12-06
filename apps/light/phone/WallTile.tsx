@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ellipsis } from "lucide-react";
 import { CardTile } from "@grimoire/ui/components/CardTile";
 import { CountTag } from "@grimoire/ui/components/CountTag";
@@ -28,19 +29,48 @@ import type { WallItem } from "./CardWall";
  * stepper-over-art's backed circle inside it, so it reads over art of any brightness. Its name
  * says which tile it is about, because one card can be two tiles.
  *
- * Both walls draw it — `CardWall`'s flat rows and `ShelfWall`'s shelves — so a tile is one
- * composition wherever a list of cards is drawn on the phone.
+ * Every wall draws it — `CardWall`'s flat rows, `ShelfWall`'s shelves and the deck page's piles
+ * (`deck/DeckWall.tsx`) — so a tile is one composition wherever a list of cards is drawn on the
+ * phone. **What a deck says about a card is more than its count** (issue #1779), and the three
+ * props after `onActions` are how a deck says it on the same tile rather than on a second one:
+ * its own sentence for a name, its own marks on the art, and its row's words on the `⋯`. Every
+ * one of them is optional, and a wall that passes none draws the tile it always drew.
  */
 export function WallTile({
   item,
   onOpen,
   onActions,
+  name,
+  marks,
+  actionsLabel,
+  loading,
   className,
 }: {
   item: WallItem;
   onOpen: (item: WallItem) => void;
   /** The tile's actions, opened from its `⋯` — absent draws no `⋯` at all. */
   onActions?: () => void;
+  /**
+   * The tile's **whole** accessible name, where a list says more about a card than its printing —
+   * a deck row's is the editor's own sentence (`deckCardName`: copies, finish, label, Game
+   * Changer, a note, a shortfall, a rule break), so every mark drawn on the art is also said.
+   * **Given, the wall adds nothing to it**, copies included, because that sentence already says
+   * them. Absent, `item.pressLabel`, the copies and the copies already in the deck.
+   */
+  name?: string;
+  /**
+   * What is laid on the art **in place of the count tag and the in-deck mark** — a deck's own
+   * marks, whose tag carries the copies with the label and the glyphs. Decorative and
+   * `aria-hidden`, `CardTile.overlay`'s rule: {@link name} is where they are said. Absent, the
+   * count tag above one copy and the in-deck mark where `item.inDeck` counts any.
+   */
+  marks?: ReactNode;
+  /** The `⋯`'s name. Absent, `Edit` and the tile's printing — a deck row's names its pile, as the
+   *  list's `⋯` does, because one card can be two rows of one deck. */
+  actionsLabel?: string;
+  /** `CardTile`'s own. A wall that mounts every tile (a deck's, which is not virtualised) asks
+   *  for `lazy`, so a picture far below the glass is not fetched until the reader nears it. */
+  loading?: "eager" | "lazy";
   className?: string;
 }) {
   const copies = item.count > 1 ? `${item.count} copies` : null;
@@ -59,12 +89,14 @@ export function WallTile({
       finish={item.finish}
       promoTypes={item.promoTypes}
       money={item.money}
-      pressLabel={label}
+      pressLabel={name ?? label}
       onPress={item.cardId === null ? undefined : () => onOpen(item)}
       // The art dips under the finger, so a tap is felt to land before the sheet rises.
       pressClassName={PRESS}
+      loading={loading}
       overlay={
-        copies === null && inDeckWords === null ? undefined : (
+        marks ??
+        (copies === null && inDeckWords === null ? undefined : (
           <>
             {copies !== null && (
               // The tag as it is, placed by its own `className`: it is a filled, slanted banner
@@ -88,7 +120,7 @@ export function WallTile({
               </span>
             )}
           </>
-        )
+        ))
       }
     />
   );
@@ -98,7 +130,7 @@ export function WallTile({
       {tile}
       <button
         type="button"
-        aria-label={`Edit ${item.pressLabel}`}
+        aria-label={actionsLabel ?? `Edit ${item.pressLabel}`}
         aria-haspopup="dialog"
         onClick={onActions}
         className={cn(

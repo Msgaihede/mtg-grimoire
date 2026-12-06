@@ -1,5 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, Ellipsis, Plus, TriangleAlert, Wrench } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ChevronLeft,
+  Ellipsis,
+  LayoutGrid,
+  List,
+  Plus,
+  TriangleAlert,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { ManaText } from "@grimoire/ui/components/ManaText";
 import { deckCardName, deckCardShort, deckCardNoted } from "@grimoire/ui/features/decks/cardControl";
 import { deckStats } from "@grimoire/ui/features/decks/DeckStats";
@@ -17,11 +26,9 @@ import { useFormatSpecs } from "@grimoire/ui/features/decks/useFormatSpecs";
 import { searchColorDefault } from "@grimoire/ui/features/decks/searchColorDefault";
 import { validateForMarks } from "@grimoire/ui/features/decks/validation/engine";
 import { ruleBreak, violationsBySlot, violationsFor } from "@grimoire/ui/features/decks/violations";
-import { GroupHeader } from "@grimoire/ui/features/decks/views/GroupHeader";
 import type { ColorKey } from "@grimoire/ui/features/search/useCardSearch";
 import { splitRail } from "@grimoire/ui/features/decks/views/columns";
 import { count } from "@grimoire/ui/lib/counts";
-import { FINISH_LABEL } from "@grimoire/ui/lib/finish";
 import { FOCUS, FOCUS_INSET } from "@grimoire/ui/lib/focus";
 import type { DeckCard, DeckCategory, DeckLabel, DeckRow, DeckVariant } from "@grimoire/ui/lib/ipc";
 import type { Marketplace } from "@grimoire/ui/lib/marketplace";
@@ -30,8 +37,11 @@ import { PRESS_SOFT } from "@grimoire/ui/lib/motion";
 import { useMarketplace } from "@grimoire/ui/lib/useMarketplace";
 import { cn } from "@grimoire/ui/lib/utils";
 import { AddCards } from "../deck/AddCards";
-import { CardActions, slotOf, type Acting } from "../deck/CardActions";
+import { actionsLabelOf, CardActions, slotOf, type Acting } from "../deck/CardActions";
+import { DeckTile, DeckWall } from "../deck/DeckWall";
+import { useDeckView, type DeckView } from "../deck/deckView";
 import { shownList } from "../deck/list";
+import { Pile } from "../deck/Pile";
 import { ReceiptBar, useReceipt } from "../deck/receipt";
 import { useSwipeBack } from "../PageStack";
 import { upLinkTo } from "../router";
@@ -47,6 +57,13 @@ import { DimNote, ReadError } from "./parts";
  * first, then each of the deck's piles one above another in the deck's own order, then the piles
  * played beside the deck, then the side rail (the check, the bracket, tokens, the curve, notes and
  * to-do lists). Nothing is laid side by side below 1024px.
+ *
+ * **Each pile is a wall of cards or a list of rows, the reader's pick** (issue #1779): the header's
+ * Grid / List switch, a preference for every deck kept on the device (`deck/deckView.ts`). The
+ * wall is the default — `deck/DeckWall.tsx`, the phone's own tiles under the same headings, a
+ * pinch stepping their columns as on every wall of this face — and the list is the page as it was
+ * drawn before it, one compact row a card. The piles, their order and the rail are the same in
+ * both; only what is drawn under each heading changes.
  *
  * **Read through the desktop editor's own query** (`deckDetailQuery`, `["decks", "detail", id,
  * variant, marketplace]`), so a resize across the floor paints the deck from the cache in either
@@ -131,6 +148,9 @@ export function DeckPage({
           <span className="flex-1" />
         )}
         {row?.theoryEnabled === true && <VariantSwitch variant={variant} onPick={onPick} />}
+        {/* With the name: a switch over a deck that is not there yet, or is gone, has nothing to
+            switch. */}
+        {row !== null && <ViewSwitch />}
       </div>
 
       {detail.isLoadingError ? (
@@ -199,6 +219,51 @@ function VariantSwitch({
   );
 }
 
+/** The two ways a pile is drawn, in the switch's order: the default first. */
+const VIEWS: readonly { id: DeckView; label: string; Icon: LucideIcon }[] = [
+  { id: "wall", label: "Grid", Icon: LayoutGrid },
+  { id: "list", label: "List", Icon: List },
+];
+
+/**
+ * Grid and List — how the piles are drawn, {@link VariantSwitch}'s shape beside it: a group of
+ * two pressed-or-not buttons, because a view is not a place either.
+ *
+ * **Glyphs, named in words** (`aria-label`): at 360px the header already holds the way back, the
+ * deck's name and, on a deck that keeps a plan, Theory / Actual, and two more words would take the
+ * name down to a few letters. A grid of squares and a stack of lines are the two glyphs a phone
+ * reader already knows for this switch. **`Grid` is the desktop's word** for the deck drawn as
+ * tiles (`DeckDesk`'s views), so the two faces name the one view alike.
+ */
+function ViewSwitch() {
+  const view = useDeckView((s) => s.view);
+  const setView = useDeckView((s) => s.setView);
+  return (
+    <div
+      role="group"
+      aria-label="Deck view"
+      className="flex shrink-0 overflow-hidden rounded-md border border-border"
+    >
+      {VIEWS.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-label={label}
+          aria-pressed={view === id}
+          onClick={() => setView(id)}
+          className={cn(
+            "flex size-9 items-center justify-center",
+            view === id ? "bg-accent text-accent-fg" : "text-dim",
+            FOCUS_INSET,
+          )}
+        >
+          <Icon aria-hidden className="size-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * One list of the deck: its figures, its piles in order, then the side rail — and, at the foot of
  * the page, what the reader can do to it: `Add cards`, import and export, `Deck settings`, and the
@@ -236,6 +301,16 @@ function DeckColumn({
   const notes = useDeckNotes(deckId);
   const noted = useMemo(() => notedOracleIds(notes.notes), [notes.notes]);
   const receipt = useReceipt(deckId);
+  const view = useDeckView((s) => s.view);
+  /** The page's one scroller — the wall's pinch is heard on it, and its place kept in it. */
+  const scroller = useRef<HTMLDivElement>(null);
+  // A switch of view starts at the top of the deck. The other view is a different height — a wall
+  // of tiles is several times a list of rows — so the offset the reader left would land them
+  // somewhere unrelated, or past the piles in the rail. Before paint, so no frame shows that.
+  // `scrollTop` rather than `scrollTo`, which jsdom has no element of.
+  useLayoutEffect(() => {
+    if (scroller.current !== null) scroller.current.scrollTop = 0;
+  }, [view]);
   /** The row a sheet is open on, followed to wherever a write moves it. */
   const [acting, setActing] = useState<Acting | null>(null);
   const [adding, setAdding] = useState(false);
@@ -324,11 +399,34 @@ function DeckColumn({
     />
   );
 
+  // The same facts as a row's, drawn on a tile — and named by the same sentence, so the two views
+  // say one thing about each card.
+  const tile = (card: DeckCard) => {
+    const broken = ruleBreak(violationsFor(marks, card));
+    const isNoted = deckCardNoted(card, noted);
+    return (
+      <DeckTile
+        card={card}
+        currency={marketplace.currency}
+        name={deckCardName(card, broken, null, tracks, isNoted)}
+        actionsLabel={actionsLabelOf(card)}
+        ruleBreak={broken}
+        short={deckCardShort(card, tracks)}
+        noted={isNoted}
+        onOpen={onOpenCard}
+        onAct={() => setActing({ slot: slotOf(card), seen: card })}
+      />
+    );
+  };
+
   const sheetUp = acting !== null || adding;
 
   return (
     <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8">
+      <div
+        ref={scroller}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8"
+      >
         <Figures
           cards={cards}
           formatName={spec?.displayName ?? row.formatName ?? row.formatKey}
@@ -343,6 +441,13 @@ function DeckColumn({
               ? "No cards in the theory list yet."
               : "No cards in this deck yet."}
           </DimNote>
+        ) : view === "wall" ? (
+          <DeckWall
+            scroller={scroller}
+            piles={[...command, ...flow, ...rail]}
+            marketplace={marketplace}
+            renderTile={tile}
+          />
         ) : (
           <>
             {command.map(stack)}
@@ -556,8 +661,7 @@ function Figures({
   );
 }
 
-/** One pile: the editor's own heading — name, count, the rule and switched-off markers, the
- *  pile's price — and its cards as rows, or a sentence where it holds none. */
+/** One pile in the list view: the shared heading ({@link Pile}) over its cards as rows. */
 function Stack({
   group,
   marketplace,
@@ -567,18 +671,14 @@ function Stack({
   marketplace: Marketplace;
   render: (card: DeckCard) => ReactNode;
 }) {
-  const id = `pile-${group.key}`;
   return (
-    <section aria-labelledby={id} className="border-b border-border pt-2">
-      <GroupHeader group={group} marketplace={marketplace} id={id} className="px-4 pb-1" />
-      {group.cards.length === 0 ? (
-        <p className="px-4 pb-2 text-xs text-dim">No cards</p>
-      ) : (
+    <Pile group={group} marketplace={marketplace}>
+      {(id) => (
         <ul aria-labelledby={id} className={cn(!group.isActive && "opacity-70")}>
           {group.cards.map(render)}
         </ul>
       )}
-    </section>
+    </Pile>
   );
 }
 
@@ -614,7 +714,6 @@ function CardRow({
   onOpen: (cardId: string) => void;
   onAct: () => void;
 }) {
-  const finish = card.finish === null ? "" : `, ${FINISH_LABEL[card.finish].toLowerCase()}`;
   return (
     <li className="flex items-stretch">
       <button
@@ -653,7 +752,7 @@ function CardRow({
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={`Edit ${card.name}${finish} in ${card.categoryName}`}
+        aria-label={actionsLabelOf(card)}
         onClick={onAct}
         className={cn(
           "flex w-11 shrink-0 items-center justify-center text-dim active:bg-surface",
