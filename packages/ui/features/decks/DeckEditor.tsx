@@ -345,6 +345,15 @@ export function DeckEditor({
   // surfaces of one deck can name two marketplaces.
   const { marketplace } = useMarketplace();
   const deck = useDeck(deckId, variant);
+  // Which list is on screen, for the card modal's `In this deck` (issue #1776): the modal renders
+  // at `App` level, and the variant is this component's state. Cleared on the way out, so the
+  // store names a deck only while an editor is drawing it — see `AppState.deckOnScreen`.
+  const showDeckOnScreen = useAppStore((s) => s.showDeckOnScreen);
+  const clearDeckOnScreen = useAppStore((s) => s.clearDeckOnScreen);
+  useEffect(() => {
+    showDeckOnScreen(deckId, variant);
+    return () => clearDeckOnScreen(deckId);
+  }, [deckId, variant, showDeckOnScreen, clearDeckOnScreen]);
   // The search column's remembered width (issue #932), asked for beside `deck_get` rather than
   // when the column mounts after it — see `usePrefetchDeckSearchWidth`.
   usePrefetchDeckSearchWidth(deckId);

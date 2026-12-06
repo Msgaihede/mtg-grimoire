@@ -113,7 +113,7 @@ const deckScope: CardModalScope = {
   copy: null,
 };
 
-const counts: RailCounts = { owned: 2, wished: 1, decks: 3, deck: null };
+const counts: RailCounts = { owned: 2, wished: 1, decks: 3, deck: null, inDeck: null };
 
 function renderRail(
   over: {
@@ -454,10 +454,27 @@ describe("the card modal's options rail", () => {
 
   /** Each of the three figures says what it counts, beside the number. */
   it("says what each grimoire figure counts", () => {
-    renderRail({ counts: { owned: 2, wished: 1, decks: 3, deck: null } });
+    renderRail({ counts: { owned: 2, wished: 1, decks: 3, deck: null, inDeck: null } });
 
     expect(screen.getByText("Owned").nextElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Wished").nextElementSibling).toHaveTextContent("1");
     expect(screen.getByText("In decks").nextElementSibling).toHaveTextContent("3");
+  });
+
+  /**
+   * `In this deck` is drawn only while a deck editor is on screen (issue #1776) — and then always,
+   * `0` included, since "none yet" is the answer a reader adding cards is asking for.
+   */
+  it("counts the open deck's copies only while a deck editor is behind the modal", () => {
+    const { unmount } = renderRail({ counts: { ...counts, inDeck: null } });
+    expect(screen.queryByText("In this deck")).not.toBeInTheDocument();
+    unmount();
+
+    const again = renderRail({ counts: { ...counts, inDeck: 0 } });
+    expect(screen.getByText("In this deck").nextElementSibling).toHaveTextContent("0");
+    again.unmount();
+
+    renderRail({ counts: { ...counts, inDeck: 4 } });
+    expect(screen.getByText("In this deck").nextElementSibling).toHaveTextContent("4");
   });
 });
