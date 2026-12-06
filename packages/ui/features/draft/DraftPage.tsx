@@ -8,6 +8,7 @@ import {
   Layers,
   Package,
   PackageOpen,
+  Shuffle,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -77,7 +78,7 @@ function firstFlow(): Flow {
  * The Draft & Packs view (`docs/superpowers/specs/2026-10-29-draft-and-packs-design.md` §7): a hub
  * — *Draft in progress* (a saved solo draft to resume, the draft decks not saved yet, a live lobby
  * or a drafting pod's seat to rejoin) and *Start new* (Quick Draft, Sealed, Cube Draft, Pod Draft, Commander Draft, Winston Draft,
- * Open Packs) — and the flow each starts: Choose → Draft → Build.
+ * Chaos Draft, Open Packs) — and the flow each starts: Choose → Draft → Build.
  *
  * **The page holds which screen is up** (`Flow`), as Playtesting holds its setup and its board:
  * a state here, kept in window memory so going to another view and back lands on the same screen.
@@ -234,6 +235,12 @@ const MODES: readonly {
     icon: WinstonPiles,
   },
   {
+    id: "chaos",
+    title: "Chaos Draft",
+    blurb: "Three packs each, every one from a random set, against seven bots.",
+    icon: Shuffle,
+  },
+  {
     id: "packs",
     title: "Open Packs",
     blurb: "Open a booster or box and compare it to its expected value.",
@@ -241,7 +248,7 @@ const MODES: readonly {
   },
 ];
 
-/** The hub: what is under way, and the seven ways to start something new. */
+/** The hub: what is under way, and the eight ways to start something new. */
 function DraftHub({
   lobby,
   onStart,
@@ -379,6 +386,7 @@ const MODE_ICON: Record<DraftMode, LucideIcon> = {
   pod: Users,
   commander: Crown,
   winston: WinstonPiles,
+  chaos: Shuffle,
 };
 
 /**

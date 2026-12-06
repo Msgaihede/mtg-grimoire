@@ -203,6 +203,10 @@ export const TABLE_KEYS: Readonly<Record<string, readonly QueryKey[]>> = {
   deck_labels: DECKS,
   deck_note_cards: DECKS,
   deck_notes: DECKS,
+  // The copies a switch to Virtual parked (user schema v70, issue #1768): bookkeeping no page
+  // reads. What the switch and its way back move is `collection_entries` and
+  // `collection_folders`, whose keys above make every surface that shows them stale.
+  deck_parked_copies: [],
   // A deck's titled to-do lists (user schema v59), read by `useDeckTodoLists` under
   // `["decks", "todos", deckId]` and by the home widget under `["decks", "todos", "lists"]` — both
   // under the `["decks"]` root on purpose, so another window's tick or save reaches both.

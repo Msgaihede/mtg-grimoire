@@ -238,8 +238,8 @@ pub enum PlaytestStage {
     /// The reader is the defending player: declare blockers.
     Block,
     /// The reader has priority with something to answer: the opponent's spell or ability on the
-    /// stack, combat after blockers, or a step the reader asked to stop at — and an instant or an
-    /// ability they could use. Pass, or play something.
+    /// stack, combat after attackers or after blockers, or a step the reader asked to stop at —
+    /// and an instant or an ability they could use. Pass, or play something.
     Respond,
     /// The engine asks the reader something: a target, a mode, a "may", a card to discard.
     Prompt,
@@ -1010,6 +1010,15 @@ pub enum PlaytestAction {
         kind: String,
         delta: i32,
     },
+    /// A counter of `kind` put on (`delta` above zero) or taken off (below zero) each creature on
+    /// the battlefield in one press (issue #1773): the reader's own, or with `everyone` every
+    /// player's. A creature with none of that kind to take is passed over, and a phased-out one
+    /// (CR 702.26b) too; no creature to change is a refusal.
+    CountersEach {
+        kind: String,
+        delta: i32,
+        everyone: bool,
+    },
     TokenCopy {
         id: u64,
     },
@@ -1191,6 +1200,14 @@ pub enum PlaytestHappened {
         name: String,
         kind: String,
         count: u32,
+    },
+    /// The sandbox's `CountersEach`: `delta` counters of `kind` put on (above zero) or taken off
+    /// (below) each of `creatures` creatures — the reader's own, or (`everyone`) every player's.
+    CountersEach {
+        kind: String,
+        delta: i32,
+        creatures: u32,
+        everyone: bool,
     },
     Shuffled,
     /// A life total the reader set by hand.

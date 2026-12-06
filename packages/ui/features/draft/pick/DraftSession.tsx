@@ -20,6 +20,7 @@ export const MODE_TITLE: Record<DraftMode, string> = {
   pod: "Pod Draft",
   commander: "Commander Draft",
   winston: "Winston Draft",
+  chaos: "Chaos Draft",
 };
 
 /**

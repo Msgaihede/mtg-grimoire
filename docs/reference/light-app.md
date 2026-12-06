@@ -2022,7 +2022,9 @@ desktop's `GroupHeader`; then **the side rail, last**: the check, the bracket es
 formats only), tokens, the mana curve, deck notes and deck to-do lists, in the order the desktop
 draws its bands. A card is a compact row — quantity, label dot, name, mana cost, unit price —
 about ten to a screen, and opens the card sheet; a rule break is red with a warning glyph
-(`validateForMarks`), and a card owned short of the deck's count carries a small red dot.
+(`validateForMarks`), and a card owned short of the deck's count carries a small red dot. **Since
+2026-12-06 that row is the List view's**: the page opens on a wall of tiles, one press from it
+(§7.11).
 
 - **The variant is local state, not a place.** It opens on the list the deck remembers
   (`lastVariant` where it keeps a plan, Actual otherwise), as the desktop's restore does, and
@@ -2120,6 +2122,15 @@ with the deck's format as the opening filter where the database can answer it (t
 starts `Add …`), through `addCard` with `deckDefault`: the pile Deck settings names, else the pile
 the card's Oracle tags file it under. The foot says what was added and how many of that printing the
 list now holds. The filters sheet opens over it, stacked inside its panel.
+
+**Each tile marks the copies the deck already holds** (issue #1776): the Decks glyph and a count, in
+the accent, backed, in the art's bottom-right corner — the one corner no other mark takes (the owned
+count is bottom-left, the finish chip top-right, a `⋯` top-left). It is the desktop docked search
+column's rule (issue #1672): `inDeckByOracle` over the list on screen, so **by card, not by
+printing**, and across every pile, Maybe and Sideboard included. `WallItem.inDeck` carries it and
+`WallTile` draws it, and says it in the tile's name (`…, 4 in this deck`), since the mark is
+`aria-hidden` inside the button. The desktop's card modal answers the same question in its *In your
+grimoire* block — `In this deck`, drawn whenever a deck editor is on screen (`AppState.deckOnScreen`).
 
 **The card sheet's `Add to <deck>`** sits at the top of the sheet when it is open over a deck page,
 and adds one copy of the printing on screen to **the list the page is showing**. That needed the
@@ -2632,6 +2643,48 @@ app-like — smooth transitions, pleasing motion, full gesture support, a calmer
   a navigation change for the owner to decide), no long-press and no swipe actions on a row (§7.5's
   reason), no pull-to-refresh (the data is local). The design canvas for this pass is the owner's
   artifact *Light app — motion & gestures*.
+
+### 7.11 A deck as a wall of cards (issue #1779, 2026-12-06)
+
+Asked for by a reader: a deck on the phone was only ever a list, where Search, the collection and
+the wishlist were walls of cards you could pinch. The deck page now draws each pile as a **wall of
+tiles by default**, with the list kept one press away. §7.4's column is untouched otherwise: the
+figures, the piles in the desktop's order under its `GroupHeader`, the side rail, the foot.
+
+- **The switch is the header's *Deck view*** — two glyph buttons, *Grid* and *List*, beside
+  Theory / Actual and in its shape (`aria-pressed`, a group). *Grid* is the desktop's own word for
+  the deck drawn as tiles. Glyphs rather than words because the header at 360px already holds the
+  way back, the name and, on a deck that keeps a plan, Theory / Actual: the name is left **78px**
+  there (210px on a deck without a plan), measured in headless Chromium.
+- **One preference for every deck, on the device** (`deck/deckView.ts`, `localStorage`
+  `grimoire.phone.deckView`), like the wall density beside it: how a reader likes to look at a
+  deck, not a fact about one deck. Never synced and never a deck column. A switch scrolls the page
+  to its top, because the two views are different heights and the old offset would land anywhere.
+- **The tiles are the phone's `WallTile`**, the Search wall's, at its widths (`wall.ts`), with what
+  a deck says about the card laid on them: the desktop deck's `QuantityTag` (copies in the label's
+  colour, the Game Changer crown and the note glyph) in the count's corner, the list's red dot for
+  a card owned short, and, for a rule break, the destructive outline the desktop's Grid tile wears
+  and the list's warning glyph in the free corner. The tile is named by `deckCardName` and its `⋯`
+  by the row's own words (`actionsLabelOf`), so both views name each card and each control alike,
+  and the `⋯` opens the same action sheet.
+- **The pinch is every wall's** — `useWallColumns`, the one column offset in `localStorage`, so a
+  reader who pinched Search to three columns opens a deck in three. It steps columns and never
+  `cardZoom`, which the mobile layout record (2026-08-28) leaves frozen on a touchscreen.
+- **Not virtualised**: a deck is a hundred rows or so, the list has always mounted every row, and
+  a mounted wall keeps each pile a real section around a real list, so the page's landmarks are the
+  same in both views. Its pictures are `loading="lazy"`.
+- **The place is kept by a card, not by a ratio.** `useKeepPlace`'s scaling is exact only where the
+  wall is the whole of its scroller; here the figures, the headings and the rail are not resized by
+  a pinch. `DeckWall`'s `useKeepTile` holds the card under the two fingers (noted as the second
+  finger lands, in the capture phase, and held for the whole gesture) or, for a turn of the phone,
+  the card under the middle of the glass — the same point of it on the same line. Driven over
+  `mobile:dev` at 360px with CDP touch events, from three offsets in deck 2: a pinch in (two
+  columns to four) and back out (four to one) left the card under the fingers within 0.01 of its
+  height of where it was. Two first attempts were measured and dropped: anchoring the tile at the
+  top of the glass (a tile mostly scrolled past shrank off it) and re-noting the card on every move
+  (after a step another card is under the fingers, and the first one drifted).
+- **Not yet driven on a phone**: the pinch's feel on a real touchscreen, and how far the pictures
+  load ahead of a fast fling, are a device's to judge.
 
 ## 8. The Android host — phase 4, a step at a time
 

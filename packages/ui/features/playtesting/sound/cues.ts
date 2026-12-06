@@ -134,6 +134,8 @@ export function soundOf(h: PlaytestHappened): SoundId | null {
       return "untapAll";
     case "counters":
       return "counterAdd";
+    case "countersEach":
+      return h.delta > 0 ? "counterAdd" : "counterRemove";
     case "shuffled":
       return "shuffle";
     case "chose":

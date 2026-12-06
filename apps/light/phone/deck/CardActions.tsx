@@ -50,6 +50,17 @@ export const slotOf = (card: DeckCard): RowSlot => ({
   finish: card.finish,
 });
 
+/**
+ * The name of the press that opens this sheet on `card` — a list row's `⋯` and a wall tile's `⋯`
+ * alike, because they open one sheet on one row and a reader moving between the deck's two views
+ * should hear one control (issue #1779). It names the card, its finish and its pile, because one
+ * card can be two rows of a deck: `Edit Sol Ring, foil in Main deck`.
+ */
+export function actionsLabelOf(card: DeckCard): string {
+  const finish = card.finish === null ? "" : `, ${FINISH_LABEL[card.finish].toLowerCase()}`;
+  return `Edit ${card.name}${finish} in ${card.categoryName}`;
+}
+
 const atSlot = (slot: RowSlot) => (card: DeckCard) =>
   card.cardId === slot.cardId && card.categoryId === slot.categoryId && card.finish === slot.finish;
 

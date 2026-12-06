@@ -117,6 +117,14 @@ export interface NoteCardChoice {
   /** Every copy of this card in the list handed in, folded. Drawn as `4×`; it names nothing and
    *  is never written — a note names a card, not a quantity of one. */
   copies: number;
+  /**
+   * Every printing of this card the list holds, in the order first seen — what a typed search
+   * term in the picker's box is answered over (issue #1765). `deck_query_cards` answers
+   * *printings*, and this row stands for all of them, so `s:lea` finds the card when any one of
+   * its printings is from Alpha. Empty on a card the deck no longer holds: there is no deck row
+   * for a term to be asked of.
+   */
+  printings: readonly string[];
 }
 
 /**
@@ -150,12 +158,13 @@ export interface NoteCardChoice {
  * taking them from the first row seen keeps the sort and the chips stable whichever printing wins.
  */
 export function attachableCards(cards: readonly DeckCard[]): NoteCardChoice[] {
-  const byOracle = new Map<string, NoteCardChoice>();
+  const byOracle = new Map<string, NoteCardChoice & { printings: string[] }>();
   for (const card of cards) {
     if (card.oracleId === null) continue;
     const seen = byOracle.get(card.oracleId);
     if (seen) {
       seen.copies += card.quantity;
+      if (!seen.printings.includes(card.cardId)) seen.printings.push(card.cardId);
       // The fold is over every row; the *printing* is a race the lowest id wins.
       if (card.cardId < seen.cardId) {
         seen.cardId = card.cardId;
@@ -172,6 +181,7 @@ export function attachableCards(cards: readonly DeckCard[]): NoteCardChoice[] {
       collectorNumber: card.collectorNumber,
       typeBucket: typeBucket(card.typeLine),
       copies: card.quantity,
+      printings: [card.cardId],
     });
   }
   return [...byOracle.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));

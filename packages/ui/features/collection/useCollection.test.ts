@@ -777,8 +777,8 @@ describe("useCollection", () => {
   });
 
   /**
-   * Scryfall's syntax reaches the binder too — the same parse the search page makes, minus the
-   * tags, which this surface has no wiring for.
+   * Scryfall's syntax reaches the binder too — the same parse the search page makes, its tags
+   * included (issue #1765).
    */
   it("sends the free text and the typed predicates apart", async () => {
     const { result } = renderHook(() => useCollection(), { wrapper });
@@ -798,26 +798,31 @@ describe("useCollection", () => {
   });
 
   /**
-   * **A tag typed here folds back into the free text rather than being dropped.**
+   * **A tag typed here is a tag filter, resolved by name in Rust** (issue #1765).
    *
-   * This surface resolves no tag names — no `tag_resolve` behind it, no chip row in front of it
-   * — so a parsed tag token has nowhere to go. Dropped, `atag:dragon` would be a term the
-   * reader typed that narrowed *nothing*, which silently **widens** the search: the one
-   * direction a search must never fail in, and the failure a reader cannot see. Folded, they
-   * get a name-and-rules search for the word instead — narrower in kind than they asked for,
-   * never wider in extent.
+   * This surface has no `tag_resolve` behind it and no chip row in front of it, so the tag rides
+   * the wire as an `artTag`/`oracleTag` predicate — the term a tag inside an `or` group has
+   * always been — and `push_card_filters` matches it on `slug_norm`. Until then it folded into
+   * the free text, a name-and-rules search for the word rather than for the motif. It is never
+   * dropped: a dropped term would silently widen the search.
    */
-  it("folds a tag term back into the free text instead of dropping it", async () => {
+  it("sends a typed tag as a tag predicate, in the order typed, never as free text", async () => {
     const { result } = renderHook(() => useCollection(), { wrapper });
     await waitFor(() => expect(collectionList).toHaveBeenCalled());
 
-    act(() => result.current.setText("atag:dragon"));
+    act(() => result.current.setText('t:creature atag:"star trek" -otag:ramp bolt'));
 
-    await waitFor(() => expect(lastQuery().text).toBe("dragon"));
-    // Not a tag filter either — this hook sends none, which is what makes the fold necessary
-    // rather than belt-and-braces.
+    await waitFor(() => expect(lastQuery().predicates).toBeDefined());
+    expect(lastQuery().text).toBe("bolt");
+    expect(lastQuery().predicates).toEqual([
+      { field: "typeLine", op: "colon", value: "creature", negated: false },
+      { field: "artTag", op: "colon", value: "star trek", negated: false },
+      { field: "oracleTag", op: "colon", value: "ramp", negated: true },
+    ]);
+    // Not the chip lists: those carry resolved slugs, and nothing here resolved one.
     expect(lastQuery().artTags).toBeUndefined();
     expect(lastQuery().oracleTags).toBeUndefined();
+    expect(lastSummary().predicates).toEqual(lastQuery().predicates);
   });
 
   /** A box with no syntax in it sends exactly the payload it always did: an empty `predicates`

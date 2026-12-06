@@ -215,6 +215,7 @@ original would have.
 | Pod (people from a lobby, bots in the empty seats)                                | `Premier` with bot seats; a pod drafts any of booster, Commander or Winston (`podFormat`) | 2–8 booster, 3–8 Commander, 2–4 Winston                                               |
 | Commander (sets, you + 3 bots, two cards a pick, a 60-card deck with a commander) | `CommanderDraft`                                                                          | 3–8 (the setup offers 3–8, default 4)                                                 |
 | Winston (sets, you + 1 bot, one shared stack in three piles)                      | `Winston`, `SharedStackPiles { pile_count: 3 }`                                           | 2–4 (solo is 2)                                                                       |
+| Chaos (you + 7 bots, every booster from a set drawn at random, issue #1771)       | `Quick`, set source with phase's `SetLayout::Chaos` (`seatSets` are its assignments)      | 2–8                                                                                   |
 
 A Commander draft's set wall puts Commander Legends (`cmr`) and Battle for Baldur's Gate (`clb`)
 first, marked _Suggested_, where the corpus has them; any set's booster is allowed. Its pick
@@ -224,6 +225,19 @@ checks 60 cards and a commander itself. A Winston draft deals its boosters `[sea
 every other mode — the host shuffles them into the stack — and draws a table in the pack's place:
 the stack and the piles face down with their counts, the active pile face up on your turn with
 **Take pile** and **Decline** (`draft_winston`, or a guest's `lobby_winston`).
+
+**A chaos draft** (issue #1771) is a booster draft in which every seat's every booster is from a
+set drawn at random, repeats allowed. The setup offers no pack order, only how far back the sets
+may go — any year, the last ten or the last five (`chaosPool`) — over the same MTGJSON wall. Start
+draws a set for each of the table's 24 boosters (`drawChaosSets`), fetches only the sets drawn, and
+strikes and draws again for a set that cannot be opened (no play or draft booster, or a file that
+would not load), up to three times before it settles for the sets that did open. Each booster is
+opened by the one collation (`dealChaosPacks`), and the setup carries `seatSets`, `[seat][round]` →
+set code, which the host hands phase as `SetLayout::Chaos { candidate_codes, assignments }` (the
+candidates are the sets drawn; the pool they were drawn from is the page's). A round names no one
+set, so `packSets` are `""` and the round strip shows none; a card's own set is its printing's.
+Boosters of one round can differ in size, so a chaos view measures the pack in hand for its
+`packSize` (the cards left plus one a pick so far) where phase keeps seat 0's.
 
 **The cards zoom like every other wall** (issue #1433): ctrl+wheel over a draft steps
 `cardZoom.draft`, one section for the pack, a face-up Winston pile and the pool, because they are
@@ -412,5 +426,6 @@ game's half.
   against a deck of the reader's from the editor as any deck can.
 - A sealed product's own price: the Packs page asks the reader what they paid.
 - A pod's draft is not resumable after the host's app closes.
+- A chaos draft is solo (you and seven bots); a pod does not offer one yet.
 - The relay's refusal of a guest with 4003/4004 (accept, then close) has run under the test fake and
   not yet under workerd.

@@ -13,8 +13,13 @@ import {
   type PodFormat,
 } from "@/lib/ipc";
 import {
+  chaosLabel,
+  dealChaosPacks,
   dealCube,
   dealSetPacks,
+  draftable,
+  DRAFT_PACKS,
+  drawChaosSets,
   minDeckSizeFor,
   setsLabel,
   soloSeats,
@@ -43,6 +48,17 @@ export interface CubeDraftChoice {
   minDeckSize: number;
 }
 
+/** What a chaos draft is dealt from (issue #1771): the sets it may draw, the bots' skill, the table. */
+export interface ChaosDraftChoice {
+  pool: readonly BoosterSetSummary[];
+  difficulty: PlaytestDifficulty;
+  seats?: DraftSeatSetup[];
+}
+
+/** How many times a chaos draft draws again for a set it cannot open, before it settles for the
+ *  sets it could. */
+const CHAOS_REDRAWS = 3;
+
 /**
  * The deal, as a `DraftSetup` the host takes: the boosters opened here (spec §3, one generator for
  * Packs and Draft), the bots' dice, the table. **Nothing is started** — the caller hands the setup
@@ -55,6 +71,7 @@ export interface CubeDraftChoice {
 export function useDealDraft(): {
   dealSets: (choice: SetDraftChoice) => Promise<DraftSetup>;
   dealCubeDraft: (choice: CubeDraftChoice) => DraftSetup;
+  dealChaos: (choice: ChaosDraftChoice) => Promise<DraftSetup>;
 } {
   const client = useQueryClient();
 
@@ -115,5 +132,71 @@ export function useDealDraft(): {
     };
   }, []);
 
-  return { dealSets, dealCubeDraft };
+  /**
+   * A chaos draft: every seat's every booster from a set drawn at random from the pool, so the
+   * table opens a different mix each round. A drawn set that cannot be opened — MTGJSON lists no
+   * play or draft booster of it, or its file could not be read — is struck from the pool and its
+   * boosters drawn again, up to {@link CHAOS_REDRAWS} times; after that they are drawn from the
+   * sets that did open. Only the sets drawn are fetched, never the whole wall.
+   */
+  const dealChaos = useCallback(
+    async (choice: ChaosDraftChoice): Promise<DraftSetup> => {
+      const seats = choice.seats ?? soloSeats();
+      const seed = randomSeed();
+      const rng = mulberry32(seed);
+      const opened = new Map<string, BoosterSet>();
+      const refused = new Set<string>();
+      let firstFailure: unknown = null;
+      let draws = drawChaosSets(choice.pool, seats.length * DRAFT_PACKS, rng);
+      for (let attempt = 0; attempt <= CHAOS_REDRAWS; attempt += 1) {
+        const wanted = [...new Set(draws.map((s) => s.code))].filter(
+          (code) => !opened.has(code) && !refused.has(code),
+        );
+        const answers = await Promise.allSettled(wanted.map(boosterSet));
+        answers.forEach((answer, i) => {
+          if (answer.status === "fulfilled" && draftable(answer.value)) {
+            opened.set(wanted[i], answer.value);
+          } else {
+            if (answer.status === "rejected" && firstFailure === null) firstFailure = answer.reason;
+            refused.add(wanted[i]);
+          }
+        });
+        if (draws.every((s) => opened.has(s.code))) break;
+        const left = choice.pool.filter((s) => !refused.has(s.code));
+        if (left.length === 0 || attempt === CHAOS_REDRAWS) {
+          const good = choice.pool.filter((s) => opened.has(s.code));
+          if (good.length === 0) {
+            if (firstFailure !== null) throw firstFailure;
+            throw new Error("None of the sets drawn has a booster to draft.");
+          }
+          draws = draws.map((s) => (opened.has(s.code) ? s : drawChaosSets(good, 1, rng)[0]));
+          break;
+        }
+        draws = draws.map((s) => (opened.has(s.code) ? s : drawChaosSets(left, 1, rng)[0]));
+      }
+      const table = seats.map((_, seat) =>
+        draws.slice(seat * DRAFT_PACKS, (seat + 1) * DRAFT_PACKS),
+      );
+      const packs = dealChaosPacks(
+        table.map((round) => round.map((s) => opened.get(s.code) as BoosterSet)),
+        rng,
+      );
+      return {
+        mode: "chaos",
+        difficulty: choice.difficulty,
+        seed,
+        label: chaosLabel(table),
+        seats,
+        packs,
+        // No round is one set's: each seat opens its own.
+        packSets: Array.from({ length: DRAFT_PACKS }, () => ""),
+        minDeckSize: minDeckSizeFor("chaos"),
+        podFormat: "booster",
+        seatSets: table.map((round) => round.map((s) => s.code.toUpperCase())),
+      };
+    },
+    [boosterSet],
+  );
+
+  return { dealSets, dealCubeDraft, dealChaos };
 }

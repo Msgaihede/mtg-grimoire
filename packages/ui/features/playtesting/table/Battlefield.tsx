@@ -133,6 +133,12 @@ export interface BattlefieldProps {
    */
   onActivate?: (id: number) => void;
   /**
+   * Ends each permanent's Counters submenu with "Set counters…" (`cardMenu`'s `onCounters`, issue
+   * #1770), which opens the board's Counters dialog on it — its attachments too, whoever's they
+   * are, as every row of the sandbox's menu is any card's the table shows.
+   */
+  onCounters?: (id: number) => void;
+  /**
    * Who this table's permanents can be put under the control of by hand (`cardMenu`'s
    * `control`, issue #1713): every player still in the game but the one whose table it is. Only
    * the table's own cards are offered it — an attachment drawn here from another table is not.
@@ -199,6 +205,7 @@ export function Battlefield({
   marks,
   pick,
   onActivate,
+  onCounters,
   control,
   dense = false,
   across,
@@ -283,6 +290,7 @@ export function Battlefield({
       mark={marks?.get(p.ids[0])}
       onPick={pick?.ids.has(p.ids[0]) ? pick.onPick : undefined}
       onActivate={onActivate}
+      onCounters={onCounters}
       control={control}
       own={own}
       marks={marks}
@@ -423,6 +431,7 @@ function PileView({
   mark,
   onPick,
   onActivate,
+  onCounters,
   control,
   own,
   marks,
@@ -442,6 +451,7 @@ function PileView({
   /** Present when a click picks this card rather than tapping it. */
   onPick: ((id: number) => void) | undefined;
   onActivate: ((id: number) => void) | undefined;
+  onCounters: ((id: number) => void) | undefined;
   control: readonly ControlSeat[] | undefined;
   /** This table's own cards: an attachment that is not one is another table's guest. */
   own: ReadonlySet<number>;
@@ -521,6 +531,7 @@ function PileView({
       sandbox,
       onAct,
       onActivate: activate,
+      onCounters,
       control,
     });
   const openMenu = menu(build);
@@ -567,6 +578,7 @@ function PileView({
             mark={marks?.get(a.id)}
             onPick={pick?.ids.has(a.id) ? pick.onPick : undefined}
             onActivate={(readOnly || !own.has(a.id)) && !a.canActivate ? undefined : onActivate}
+            onCounters={onCounters}
             control={own.has(a.id) ? control : undefined}
             lifted={lifted === a.id}
             onLift={setLifted}
@@ -780,6 +792,7 @@ function AttachedView({
   mark,
   onPick,
   onActivate,
+  onCounters,
   control,
   lifted,
   onLift,
@@ -800,6 +813,7 @@ function AttachedView({
   mark: CardMark | undefined;
   onPick: ((id: number) => void) | undefined;
   onActivate: ((id: number) => void) | undefined;
+  onCounters: ((id: number) => void) | undefined;
   control: readonly ControlSeat[] | undefined;
   lifted: boolean;
   /** Lifts the attachment by its id, or puts every one back (`null`). */
@@ -828,7 +842,7 @@ function AttachedView({
   }, [ids, card.name, carried]);
 
   const build = () =>
-    cardMenu({ card, ids, place: "battlefield", sandbox, onAct, onActivate, control });
+    cardMenu({ card, ids, place: "battlefield", sandbox, onAct, onActivate, onCounters, control });
   const openMenu = menu(build);
   const ring = aimed
     ? MARK_RING.chosen

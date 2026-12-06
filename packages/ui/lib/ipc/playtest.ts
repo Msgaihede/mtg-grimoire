@@ -39,7 +39,7 @@ import { invoke, type Unlisten } from "./invoke";
 
 /**
  * What the game waits on the reader for — the board's mode. `respond` is priority with something
- * to answer (the opponent's spell, combat after blocks, a step the reader asked to stop at);
+ * to answer (the opponent's spell, combat after attacks or blocks, a step the reader asked to stop at);
  * `watching` appears only in a replay frame, while the game moves on by itself. `waiting` is a
  * lobby game's (issue #1419): another person at the table is deciding, and the board shows the
  * game — settled, not a replay — and offers nothing but the stops until they have.
@@ -746,6 +746,13 @@ export type PlaytestAction =
   | { type: "tap"; ids: number[]; tapped: boolean }
   | { type: "untapAll" }
   | { type: "counters"; id: number; kind: string; delta: number }
+  /**
+   * A counter of `kind` put on (`delta` above zero) or taken off (below zero) each creature on
+   * the battlefield in one press (issue #1773): the reader's own, or with `everyone` every
+   * player's. A creature with none of that kind to take is passed over, and a phased-out one too;
+   * no creature to change is a refusal.
+   */
+  | { type: "countersEach"; kind: string; delta: number; everyone: boolean }
   | { type: "tokenCopy"; id: number }
   | { type: "createToken"; preset: string; count: number }
   | { type: "draw"; count: number }
@@ -832,6 +839,9 @@ export type PlaytestHappened =
   | { type: "tapped"; seat: PlaytestPlayer; name: string; count: number; tapped: boolean }
   | { type: "untappedAll" }
   | { type: "counters"; seat: PlaytestPlayer; name: string; kind: string; count: number }
+  /** The sandbox's `countersEach`: `delta` counters of `kind` put on (above zero) or taken off
+   *  (below) each of `creatures` creatures — the reader's own, or (`everyone`) every player's. */
+  | { type: "countersEach"; kind: string; delta: number; creatures: number; everyone: boolean }
   | { type: "shuffled" }
   | { type: "lifeSet"; seat: PlaytestPlayer; life: number; was: number }
   /** Mana the reader added to their pool by hand (`delta` above zero) or took from it, and how

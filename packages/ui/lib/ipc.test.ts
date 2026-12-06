@@ -1669,7 +1669,7 @@ describe("ipc argument names match the Rust command signatures", () => {
     // way its siblings do — a payload that did would deserialize into neither parameter.
     // The answer is read back too: `folded` is the server's arithmetic, and a mirror typed
     // `void` would throw away the one thing the UI has to say about a swap.
-    invoke.mockResolvedValue({ folded: true, quantity: 5 });
+    invoke.mockResolvedValue({ folded: true, quantity: 5, finish: null });
     const swapped = await ipc.deckSwapPrinting(4, "p1", "p2", 7, "live", null);
     expect(invoke).toHaveBeenCalledWith("deck_swap_printing", {
       deckId: 4,
@@ -1679,11 +1679,11 @@ describe("ipc argument names match the Rust command signatures", () => {
       variant: "live",
       finish: null,
     });
-    expect(swapped).toEqual({ folded: true, quantity: 5 });
+    expect(swapped).toEqual({ folded: true, quantity: 5, finish: null });
 
     // The split is the swap with a count (issue #934), and the count is the one key the swap
     // does not send.
-    invoke.mockResolvedValue({ folded: false, quantity: 2 });
+    invoke.mockResolvedValue({ folded: false, quantity: 2, finish: null });
     const split = await ipc.deckSplitPrinting(4, "p1", "p2", 7, "live", "foil", 2);
     expect(invoke).toHaveBeenCalledWith("deck_split_printing", {
       deckId: 4,
@@ -1694,7 +1694,7 @@ describe("ipc argument names match the Rust command signatures", () => {
       finish: "foil",
       quantity: 2,
     });
-    expect(split).toEqual({ folded: false, quantity: 2 });
+    expect(split).toEqual({ folded: false, quantity: 2, finish: null });
 
     invoke.mockResolvedValue(2);
     const wishes = await ipc.deckMissingToWishlist(4);

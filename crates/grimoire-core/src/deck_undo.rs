@@ -160,18 +160,17 @@ const DECK_FIELDS: &[&str] = &[
     // these two booleans that names no kind at all. The two are on this list together or the
     // journal can produce a deck nothing can read.
     //
-    // **Undoing the flag puts the column and the group row back, and never the copies.**
-    // Becoming virtual also files the deck's copies into `Recently removed` and deletes its
-    // `collection_folders` group; ceasing to be makes the group again, empty. `apply` settles
-    // the group row with the column (`deck::settle_deck_group`, issue #1113) — the column alone
-    // left a deck undone to Virtual still holding a group the next switch to Regular collided
-    // with, and one undone to Regular with no group to hold anything. The **copies** stay where
-    // the press put them, the standing `collection_alloc`'s two moves have — they record a
-    // history row and file no step at all — and the honest one here: an undo that refilled the
-    // group would have to decide which copies in a shared holding area had come from this deck,
-    // which nothing records. `Recently removed` is where the cards are waiting. And a step back
-    // to Virtual over a group the reader has filed copies into since is refused (`group_can_go`)
-    // rather than scattering them.
+    // **Undoing the flag puts the column, the group row and the copies back** (issue #1768).
+    // Becoming virtual files the deck's copies into `Recently removed`, records them in
+    // `deck_parked_copies` and deletes its `collection_folders` group; ceasing to be makes the
+    // group again and takes back every parked copy still waiting there. `apply` settles the group
+    // row with the column (`deck::settle_deck_group`, issue #1113) — the column alone left a deck
+    // undone to Virtual still holding a group the next switch to Regular collided with, and one
+    // undone to Regular with no group to hold anything — and the settle is the press's own act in
+    // each direction, so Ctrl+Z on an accidental switch to Virtual brings the cardboard back too.
+    // Until #1768 the copies stayed in `Recently removed` because nothing recorded which of a
+    // shared holding area's copies had been this deck's, and a step back to Virtual over a group
+    // holding copies was refused; the ledger is that record, so the step parks them instead.
     "virtual_only",
     "archived",
     "separate_x_group",
@@ -1848,7 +1847,6 @@ fn plan(
     if !holds(tx, deck_id, backward, &changed, default_moved)?
         || !deletes_hold(tx, deck_id, forward, backward)?
         || !carriers_free(tx, deck_id, forward)?
-        || !group_can_go(tx, deck_id, &ahead, &changed)?
     {
         return Ok(None);
     }
@@ -1891,25 +1889,6 @@ fn plan(
         });
     }
     Ok(Some(ops))
-}
-
-/// May a step that moves `virtual_only` to true take the deck's group away?
-///
-/// Only while the group is empty. [`crate::deck::settle_deck_group`] drops the group when a step
-/// puts a deck back to Virtual, and a group holding copies is cardboard the reader filed into
-/// the deck since the press — the deck has moved on, which is this function's `None` and not an
-/// error, and neither the step nor the journal knows where those copies should go instead.
-fn group_can_go(
-    tx: &Connection,
-    deck_id: i64,
-    ahead: &serde_json::Map<String, Value>,
-    changed: &BTreeSet<&str>,
-) -> Result<bool, String> {
-    let to_virtual = changed.contains("virtual_only")
-        && ahead
-            .get("virtual_only")
-            .is_some_and(|v| same_value(v, &json!(1)));
-    Ok(!to_virtual || !crate::deck::deck_group_holds_copies(tx, deck_id)?)
 }
 
 /// Every [`Op::Deck`] column one side of a step names, merged — and refused by name when one is
@@ -4496,47 +4475,65 @@ mod tests {
         assert!(has_group(&conn, id));
     }
 
-    /// **Issue #1113, direction B.** A switch to Virtual files the copies away and deletes the
-    /// group; its Ctrl+Z puts back a Regular deck, which needs a group to hold anything at all —
-    /// empty, because which copies in `Recently removed` were this deck's is recorded nowhere.
+    /// **Issue #1113, direction B, and issue #1768.** A switch to Virtual files the copies away and
+    /// deletes the group; its Ctrl+Z puts back a Regular deck, which needs a group to hold anything
+    /// at all — and since #1768 the copies the switch parked come back into it, so undoing an
+    /// accidental switch is the whole of the undo. The redo parks them again.
     #[test]
-    fn undoing_a_switch_to_virtual_gives_the_deck_its_group_again() {
+    fn undoing_a_switch_to_virtual_gives_the_deck_its_group_and_its_copies_again() {
         let conn = seeded();
         let id = deck(&conn, "Burn");
-        assert!(has_group(&conn, id));
-
-        set_virtual(&conn, id, true).unwrap();
-        assert!(!has_group(&conn, id));
-        let audit_id = next_undo(&conn, id).unwrap().unwrap();
-
-        undo(&conn, id).unwrap();
-        assert!(has_group(&conn, id), "a Regular deck can hold copies again");
+        let group = crate::deck::deck_group(&conn, id).unwrap().unwrap();
         let entry = crate::collection::add_entry(
             &conn,
             &crate::collection::EntryInput {
                 card_id: "bolt-lea".to_owned(),
                 finish: "nonfoil".to_owned(),
-                quantity: 1,
+                quantity: 3,
                 ..Default::default()
             },
         )
         .unwrap()
         .id;
-        let group = crate::deck::deck_group(&conn, id).unwrap().unwrap();
-        crate::collection_folders::refile_entry(&conn, entry, Some(group))
-            .expect("and filing a copy into it works without a second press");
-        crate::collection_folders::refile_entry(&conn, entry, None)
-            .expect("taken back out, so the redo has an empty group to drop");
+        crate::collection_folders::refile_entry(&conn, entry, Some(group)).unwrap();
+        let in_group = |conn: &Connection| -> i64 {
+            conn.query_row(
+                "SELECT coalesce(sum(e.quantity), 0) FROM collection_entries e
+                   JOIN collection_folders f ON f.id = e.folder_id
+                  WHERE f.deck_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(in_group(&conn), 3);
+
+        set_virtual(&conn, id, true).unwrap();
+        assert!(!has_group(&conn, id));
+        assert_eq!(in_group(&conn), 0, "Virtual holds no cardboard");
+        let audit_id = next_undo(&conn, id).unwrap().unwrap();
+
+        undo(&conn, id).unwrap();
+        assert!(has_group(&conn, id), "a Regular deck can hold copies again");
+        assert_eq!(in_group(&conn), 3, "and it holds the ones it had");
 
         redo(&conn, id, audit_id).unwrap();
         assert!(!has_group(&conn, id), "and the redo drops it again");
+        assert_eq!(in_group(&conn), 0);
+
+        undo(&conn, id).unwrap();
+        assert_eq!(
+            in_group(&conn),
+            3,
+            "as often as the reader goes back and forth"
+        );
     }
 
-    /// A step back to Virtual over a group the reader has **filed copies into since** is refused
-    /// and retired: dropping the group would scatter those copies to the collection's root, and
-    /// nothing records where else they belong.
+    /// A step back to Virtual over a group the reader has **filed copies into since** is no
+    /// longer refused (issue #1768): it parks them like the press does, so nothing is scattered to
+    /// the root and the switch back out of Virtual brings them home.
     #[test]
-    fn an_undo_back_to_virtual_refuses_a_group_holding_copies() {
+    fn an_undo_back_to_virtual_parks_a_group_holding_copies() {
         let conn = seeded();
         let id = deck(&conn, "Burn");
         set_virtual(&conn, id, true).unwrap();
@@ -4555,20 +4552,28 @@ mod tests {
         let group = crate::deck::deck_group(&conn, id).unwrap().unwrap();
         crate::collection_folders::refile_entry(&conn, entry, Some(group)).unwrap();
 
-        assert_eq!(undo(&conn, id).unwrap_err(), RETIRED);
-        let still: (i64, Option<i64>) = conn
+        undo(&conn, id).unwrap();
+        let (virtual_only, at_root): (i64, i64) = conn
             .query_row(
-                "SELECT d.virtual_only, e.folder_id FROM decks d, collection_entries e
-                  WHERE d.id = ?1 AND e.id = ?2",
-                params![id, entry],
+                "SELECT (SELECT virtual_only FROM decks WHERE id = ?1),
+                        (SELECT count(*) FROM collection_entries WHERE folder_id IS NULL)",
+                params![id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .unwrap();
-        assert_eq!(
-            still,
-            (0, Some(group)),
-            "the deck and its copies are as they were"
-        );
+        assert_eq!(virtual_only, 1, "the undo went through");
+        assert_eq!(at_root, 0, "nothing scattered to the root");
+
+        set_virtual(&conn, id, false).unwrap();
+        let group = crate::deck::deck_group(&conn, id).unwrap().unwrap();
+        let held: i64 = conn
+            .query_row(
+                "SELECT coalesce(sum(quantity), 0) FROM collection_entries WHERE folder_id = ?1",
+                params![group],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(held, 2, "and switching back brings both copies home");
     }
 
     /// The half `drive_cases` cannot show: undoing an import sweeps the labels it **invented**

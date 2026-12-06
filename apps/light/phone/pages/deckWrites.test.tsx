@@ -289,6 +289,37 @@ describe("adding cards to a deck", () => {
     expect(said()).toEqual(["success: Added “Llanowar Elves” to “Modern Goodstuff”"]);
   });
 
+  it("marks the cards the deck already holds on the add search's tiles (issue #1776)", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    await userEvent.click(await screen.findByRole("button", { name: "Add cards" }, SETTLE));
+    const sheet = await screen.findByRole("dialog", { name: "Add cards" }, SETTLE);
+    const held = (await bolts()).reduce((sum, card) => sum + card.quantity, 0);
+    expect(held).toBe(4);
+
+    await userEvent.type(
+      within(sheet).getByRole("searchbox", { name: "Search cards to add" }),
+      "Lightning Bolt",
+    );
+    const wall = await within(sheet).findByRole("list", { name: "Cards to add" }, SETTLE);
+    // By card, not by printing: every Bolt tile says the deck's four, whichever set it is from.
+    const tiles = await within(wall).findAllByRole(
+      "button",
+      { name: /^Add Lightning Bolt.*, 4 in this deck$/ },
+      SETTLE,
+    );
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(within(wall).getAllByTestId("in-deck-mark")[0]).toHaveTextContent("4");
+
+    // A card the deck does not hold is drawn unmarked.
+    await userEvent.clear(within(sheet).getByRole("searchbox", { name: "Search cards to add" }));
+    await userEvent.type(
+      within(sheet).getByRole("searchbox", { name: "Search cards to add" }),
+      "Llanowar Elves",
+    );
+    const elves = await within(wall).findByRole("button", { name: /^Add Llanowar Elves/ }, SETTLE);
+    expect(elves.getAttribute("aria-label")).not.toMatch(/in this deck/);
+  });
+
   it("adds the printing on screen from the card sheet over a deck", async () => {
     const bolt = (await import("@grimoire/fake/fixtures")).printing("2x2", "117");
     renderPhone(<PhoneFace />, { path: `/decks/${MODERN}?card=${bolt.id}` });

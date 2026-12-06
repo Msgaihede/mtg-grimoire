@@ -29,6 +29,15 @@
  * a printing this deck holds first, any printing otherwise), so cutting a card takes its deck row
  * and not its art. The frame is empty only for the orphan whose oracle id the corpus knows no
  * printing of at all.
+ *
+ * **The find box speaks Scryfall's syntax**, as every card box in this app does (issue #1765), and
+ * through the deck filter's own hook, `useDeckCardQuery`, so the two boxes over one deck cannot
+ * read a term two ways: the plain words stay a per-keystroke name test here, and every typed term
+ * — `t:land`, `cmc>=3`, `otag:ramp`, `s:lea` — is answered by `deck_query_cards` over the deck's
+ * printings. A row stands for every printing of its card the deck holds
+ * ({@link NoteCardChoice.printings}), and passes when any of them answers. A card the deck no
+ * longer holds has no deck row to ask, so a typed term hides it — the orphan rule every card
+ * search follows — while a plain name still finds it.
  */
 import { useEffect, useId, useMemo, useRef, useState, type JSX } from "react";
 import { CardImage } from "@/components/CardImage";
@@ -41,6 +50,7 @@ import type { DeckNoteCard } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { radioKeys } from "@/lib/radioGroup";
 import { OTHER } from "./deckBuckets";
+import { useDeckCardQuery } from "./useDeckCardQuery";
 import { ALL_CHIP, NAMED_CHIP, typeChipCounts, type NoteCardChoice } from "./deckNotes";
 import { META_SUBMIT } from "./metaRows";
 
@@ -67,6 +77,9 @@ const CUT_FROM_DECK = "No longer in this deck";
 
 export interface NoteCardsDialogProps {
   open: boolean;
+  /** The deck the cards are offered from — what a typed search term in the find box is answered
+   *  over (`useDeckCardQuery`). */
+  deckId: number;
   /** The note's name — `noteTitle(note)`, computed by the host so the dialog and the card agree. */
   title: string;
   /** Every card this note names, as the read answered. */
@@ -87,6 +100,7 @@ export interface NoteCardsDialogProps {
  */
 export function NoteCardsDialog({
   open,
+  deckId,
   title,
   named,
   attachable,
@@ -115,6 +129,7 @@ export function NoteCardsDialog({
       onClose={onClose}
     >
       <Picker
+        deckId={deckId}
         title={title}
         named={named}
         attachable={attachable}
@@ -128,6 +143,7 @@ export function NoteCardsDialog({
 
 /** The body: the two controls, the list, and the way out. */
 function Picker({
+  deckId,
   title,
   named,
   attachable,
@@ -151,7 +167,9 @@ function Picker({
     findRef.current?.focus();
   }, []);
 
-  const needle = find.trim().toLowerCase();
+  // The free text, lowercased with every typed term lifted out, and the printings those terms
+  // answer — `null` while no term narrows. See the file's head for the split.
+  const { needle, matching } = useDeckCardQuery(deckId, find);
   const namedIds = useMemo(() => new Set(named.map((c) => c.oracleId)), [named]);
 
   /**
@@ -180,6 +198,7 @@ function Picker({
           collectorNumber: "",
           typeBucket: OTHER,
           copies: 0,
+          printings: [],
         })),
     [named, attachable],
   );
@@ -226,6 +245,7 @@ function Picker({
   const rows = offered.filter(
     (row) =>
       (needle === "" || row.name.toLowerCase().includes(needle)) &&
+      (matching === null || row.printings.some((id) => matching.has(id))) &&
       (activeChip === ALL_CHIP ||
         (activeChip === NAMED_CHIP
           ? namedIds.has(row.oracleId)
