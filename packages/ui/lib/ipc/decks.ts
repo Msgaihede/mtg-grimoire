@@ -1562,7 +1562,8 @@ export interface DeckRow {
    *
    * **A fact, and which count a tile prints is `deckCover.ts`' `tileList`**: a theory deck
    * captions and colours its tile from whichever list its `THEORY | ACTUAL` chip is turned to
-   * ({@link DeckRow.lastVariant}). Everywhere else the Actual count is the deck's size.
+   * (the tile's own choice, `tileLists.ts` — never {@link DeckRow.lastVariant}, issue #1769).
+   * Everywhere else the Actual count is the deck's size.
    */
   theoryCardCount: number;
   /** Unix seconds. The gallery's sort key, and every card write moves it — including a

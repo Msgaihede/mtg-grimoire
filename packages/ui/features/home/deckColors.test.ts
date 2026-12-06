@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { useTileLists } from "@/features/decks/tileLists";
 
 import type {
   DeckCommanderIdentity,
@@ -186,9 +187,11 @@ describe("deckCombo", () => {
       theoryEnabled: true,
       cardCount: 0,
       theoryCardCount: 99,
-      lastVariant: "theory",
     }),
   ];
+  // Turned on the gallery (`tileLists.ts`), for the fold below and for each test's own reads.
+  useTileLists.setState({ theory: new Set([6]) });
+  beforeEach(() => useTileLists.setState({ theory: new Set([6]) }));
   const sources = colorSources(
     decks,
     [identity(1, "RWB"), identity(5, ""), identity(6, null, "UG")],
