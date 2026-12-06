@@ -156,9 +156,11 @@ pub struct Embedded {
     pub neural: Option<card_scanner::neural::Files<'static>>,
     /// The Neural scanner's printing evidence — `card_neural::bundled_evidence()`: the set symbol
     /// and collector band networks and their galleries, in git beside [`Embedded::neural`] and
-    /// built in or nothing for the same reasons. Loaded after those files, whose `neural.json`
-    /// says how to read and weigh them; **without it the scanner still decides**, a look with its
-    /// printings as the choices, so a refusal is logged and is not the asset's error.
+    /// built in or nothing for the same reasons. The desktop carries it; Android does not (issue
+    /// #1777: two CNNs fewer on every frame a phone judges). Loaded after those files, whose
+    /// `neural.json` says how to read and weigh them; **without it the scanner still decides**, a
+    /// look with its printings as the choices, so a refusal is logged and is not the asset's
+    /// error.
     pub neural_evidence: Option<card_scanner::neural::EvidenceFiles<'static>>,
 }
 
