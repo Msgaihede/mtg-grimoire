@@ -111,6 +111,7 @@ import { DEFAULT_SECTION_ZOOMS, DEFAULT_ZOOM, ZOOM_SECTIONS } from "@/lib/cardZo
 import { useNotifications } from "@/lib/notifications";
 import { useAppStore } from "@/lib/store";
 import { startPointerDrag } from "@/test-drag";
+import { useTileLists } from "./tileLists";
 
 /** Every notice raised so far, newest first — a receipt is asserted on the store, since this
  *  suite mounts no `Toaster`. `test-setup.ts` empties it after every case. */
@@ -2161,11 +2162,12 @@ describe("DecksPage", () => {
   });
 
   /**
-   * The chip is a switch: the bold word is the list the tile reads, a press turns the tile to
-   * the other list at once (optimistic) and stores the choice as the deck's `lastVariant`
-   * through `deck_set_view_state` — the per-deck memory the editor opens on. Bold is a class
-   * assertion, since jsdom lays nothing out; the invisible bold copy behind each word is what
-   * keeps the chip's width, and it is asserted present so a tidy-up cannot drop it.
+   * The chip is a switch: the bold gold word is the list the tile reads and the other is grey, and
+   * a press turns the tile to the other list at once. **It is the tile's own choice and writes
+   * nothing to the deck** (issue #1769): no `deck_set_view_state`, so the list the editor opens on
+   * is untouched — and a deck the editor left on its plan still shows Actual here. Bold and colour
+   * are class assertions, since jsdom lays nothing out; the invisible bold copy behind each word is
+   * what keeps the chip's width, and it is asserted present so a tidy-up cannot drop it.
    */
   it("turns a theory deck's tile between its two lists from the chip", async () => {
     const SPLIT: DeckRow = {
@@ -2174,6 +2176,8 @@ describe("DecksPage", () => {
       name: "Split",
       cardCount: 12,
       theoryCardCount: 99,
+      // The editor was left on the plan; the tile does not follow it.
+      lastVariant: "theory",
       folderId: null,
     };
     deckList.mockResolvedValue([SPLIT]);
@@ -2184,20 +2188,28 @@ describe("DecksPage", () => {
     const chip = within(tile).getByRole("button", { name: /^Showing the actual list/ });
     const bold = () => [...chip.querySelectorAll(".font-bold:not(.invisible)")].map((e) => e.textContent);
     expect(bold()).toEqual(["ACTUAL"]);
+    const colour = (word: string) =>
+      [...chip.querySelectorAll(":not(.invisible)")].find((e) => e.textContent === word)!;
+    expect(colour("ACTUAL")).toHaveClass("text-accent");
+    expect(colour("THEORY")).toHaveClass("text-dim");
     expect(chip.querySelectorAll(".invisible.font-bold")).toHaveLength(2);
     expect(chip).toHaveAttribute("data-no-drag");
     expect(within(tile).getByText("12")).toBeInTheDocument();
 
-    deckList.mockResolvedValue([{ ...SPLIT, lastVariant: "theory" }]);
     fireEvent.click(chip);
 
     await waitFor(() => expect(within(tile).getByText("99")).toBeInTheDocument());
-    expect(deckSetViewState).toHaveBeenCalledWith(41, { variant: "theory" });
+    expect(deckSetViewState).not.toHaveBeenCalled();
     const turned = within(tile).getByRole("button", { name: /^Showing the theory list/ });
     expect(
       [...turned.querySelectorAll(".font-bold:not(.invisible)")].map((e) => e.textContent),
     ).toEqual(["THEORY"]);
     expect(within(tile).getByText("in the theory list")).toHaveClass("sr-only");
+
+    // And back: the press is a toggle.
+    fireEvent.click(turned);
+    await waitFor(() => expect(within(tile).getByText("12")).toBeInTheDocument());
+    expect(deckSetViewState).not.toHaveBeenCalled();
   });
 });
 
@@ -2253,7 +2265,7 @@ describe("the card count's fit to the format", () => {
   });
 
   /**
-   * A theory deck turned to its plan (`lastVariant: "theory"`) reads its tile — the count, its
+   * A theory deck turned to its plan (its chip, `tileLists.ts`) reads its tile — the count, its
    * verdict and the colour bar — from the plan, and the screen reader hears which list the number
    * is. One turned to Actual reads that list, whatever its plan holds — even when it is empty.
    */
@@ -2264,7 +2276,6 @@ describe("the card count's fit to the format", () => {
       name: "Full Plan",
       cardCount: 0,
       theoryCardCount: 100,
-      lastVariant: "theory",
       folderId: null,
     };
     const SHORT_PLAN: DeckRow = { ...PLAN, id: 32, name: "Short Plan", theoryCardCount: 73 };
@@ -2274,8 +2285,8 @@ describe("the card count's fit to the format", () => {
       name: "Built",
       cardCount: 100,
       theoryCardCount: 40,
-      lastVariant: "live",
     };
+    useTileLists.setState({ theory: new Set([31, 32]) });
     deckList.mockResolvedValue([PLAN, SHORT_PLAN, BUILT]);
     deckPipCosts.mockResolvedValue([
       { deckId: 31, costs: [], theoryCosts: [{ cost: "{U}", copies: 4 }] },

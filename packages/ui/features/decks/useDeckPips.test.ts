@@ -11,6 +11,7 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
 }));
 
 import { useDeckPips } from "./useDeckPips";
+import { useTileLists } from "./tileLists";
 
 const ROWS: DeckPipCosts[] = [
   {
@@ -31,7 +32,7 @@ const ROWS: DeckPipCosts[] = [
 const DECKS = [
   { id: 4, theoryEnabled: false, virtualOnly: false, cardCount: 5 },
   { id: 7, theoryEnabled: true, virtualOnly: false, cardCount: 2 },
-  { id: 9, theoryEnabled: true, virtualOnly: false, cardCount: 0, lastVariant: "theory" },
+  { id: 9, theoryEnabled: true, virtualOnly: false, cardCount: 0 },
 ] as DeckRow[];
 
 let client: QueryClient;
@@ -57,6 +58,7 @@ describe("useDeckPips", () => {
 
   /** The bar under a tile turned to its plan is the plan's, as its card count is. */
   it("hands a deck turned to its theory list its plan's pips", async () => {
+    useTileLists.setState({ theory: new Set([9]) });
     const { result } = renderHook(() => useDeckPips(DECKS), { wrapper });
 
     await waitFor(() => expect(result.current.query.isSuccess).toBe(true));

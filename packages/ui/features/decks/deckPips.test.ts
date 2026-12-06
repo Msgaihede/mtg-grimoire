@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countPips, emptyPips, type ManaKey } from "@/lib/mana";
 import type { DeckPipCosts, DeckRow } from "@/lib/ipc";
 import { deckColorsLabel, deckPips, pipColors, pipTotal, tilePips } from "./deckPips";
+import { useTileLists } from "./tileLists";
 
 /**
  * These tests are about the **fold** and nothing else. What a pip is — that a hybrid counts
@@ -163,13 +164,14 @@ describe("tilePips", () => {
   ]);
 
   /** The chip decides: a theory deck turned to Theory reads the plan, and every other deck its
-   *  Actual list — whatever either holds. A regular deck's stale `lastVariant` is never read. */
+   *  Actual list — whatever either holds. A regular deck's choice is never read. */
   it("colours a tile turned to its plan from the plan and every other tile from its cards", () => {
     const decks = [
       deckRow(1, { theoryEnabled: true, cardCount: 4 }),
-      deckRow(2, { theoryEnabled: true, cardCount: 0, lastVariant: "theory" }),
-      deckRow(3, { cardCount: 0, lastVariant: "theory" }),
+      deckRow(2, { theoryEnabled: true, cardCount: 0 }),
+      deckRow(3, { cardCount: 0 }),
     ];
+    useTileLists.setState({ theory: new Set([2, 3]) });
 
     const byDeck = tilePips(decks, live, theory);
 
@@ -186,10 +188,19 @@ describe("tilePips", () => {
   });
 
   it("draws no bar for a tile turned to a plan with no costs, though its cards have some", () => {
-    const decks = [deckRow(1, { theoryEnabled: true, cardCount: 4, lastVariant: "theory" })];
+    const decks = [deckRow(1, { theoryEnabled: true, cardCount: 4 })];
+    useTileLists.setState({ theory: new Set([1]) });
     const planless = new Map<number, ReturnType<typeof pips>>();
 
     expect(tilePips(decks, live, planless).has(1)).toBe(false);
+  });
+
+  /** The list the editor last opened on is not the tile's (issue #1769): a deck the editor left on
+   *  its plan still shows its Actual list until its own chip is turned. */
+  it("never reads the deck's lastVariant", () => {
+    const decks = [deckRow(1, { theoryEnabled: true, cardCount: 4, lastVariant: "theory" })];
+
+    expect(tilePips(decks, live, theory)).toBe(live);
   });
 
   /** An empty Actual list is shown as it is — no automatic switch to the plan. */
