@@ -408,9 +408,99 @@ function sandboxLibraryRows(
 }
 
 /** What the game menu reads of a game: the reader's graveyard and exile, the deck's tokens,
- *  whether there is anything to undo or redo, and whether the sandbox is on. */
+ *  whether there is anything to undo or redo, whether the sandbox is on, and the creatures on the
+ *  table, for the counters on each. */
 export type GameMenuView = Pick<PlaytestSeat, "graveyard" | "exile"> &
-  Pick<PlaytestView, "tokens" | "canUndo" | "canRedo" | "sandbox" | "hold">;
+  Pick<PlaytestView, "tokens" | "canUndo" | "canRedo" | "sandbox" | "hold"> & {
+    /** The creatures on the battlefield (`creaturesOf`): the reader's own, and every other
+     *  player's. */
+    creatures: { yours: readonly GameCard[]; theirs: readonly GameCard[] };
+  };
+
+/**
+ * The creatures on a battlefield as the engine counts them (CR 613: its `power`, after layers —
+ * an animated land is one), less a phased-out one (CR 702.26b), which `countersEach` passes over.
+ */
+export function creaturesOf(battlefield: readonly GameCard[]): GameCard[] {
+  return battlefield.filter((c) => c.power !== null && !c.phasedOut);
+}
+
+/**
+ * The kinds of counter the game menu puts on each creature (issue #1773), by the names the engine
+ * reads (`parse_counter_type`): the two that change P/T, the two the rules give a creature its own
+ * effect for (CR 122.1c shield, CR 122.1d stun), and the keyword counters (CR 122.1b) — phase's
+ * own list, `KEYWORD_COUNTERS`.
+ */
+export const EACH_COUNTERS = ["+1/+1", "-1/-1", "shield", "stun"] as const;
+export const KEYWORD_COUNTERS = [
+  "flying",
+  "first strike",
+  "double strike",
+  "deathtouch",
+  "lifelink",
+  "vigilance",
+  "trample",
+  "menace",
+  "reach",
+  "haste",
+  "hexproof",
+  "indestructible",
+  "exalted",
+  "shadow",
+  "decayed",
+] as const;
+
+/** "a +1/+1 counter", "an indestructible counter". */
+function aCounter(kind: string): string {
+  return `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind} counter`;
+}
+
+/**
+ * One of the game menu's counters submenus (issue #1773): a counter of each kind added to every
+ * creature in `creatures`, in one press, and one taken off each that has one — offered for every
+ * kind one of them carries, the P/T counters always (greyed while none has one). Greyed whole
+ * while the sandbox's moves do not work, or there is no creature to put one on.
+ */
+function countersEachMenu(
+  id: string,
+  label: string,
+  creatures: readonly GameCard[],
+  everyone: boolean,
+  edits: boolean,
+  onAct: Act,
+): MenuItem {
+  const each = (kind: string, delta: number) => () =>
+    onAct({ type: "countersEach", kind, delta, everyone });
+  const carried = new Set(creatures.flatMap((c) => c.counters.map((k) => k.kind)));
+  const removable = [
+    ...EACH_COUNTERS.slice(0, 2),
+    ...[...carried].filter((k) => k !== "+1/+1" && k !== "-1/-1").sort(),
+  ];
+  return submenu(
+    id,
+    label,
+    [
+      ...EACH_COUNTERS.map((kind) =>
+        action(`add-${kind}`, `Add ${aCounter(kind)} to each`, each(kind, 1)),
+      ),
+      submenu(
+        "keyword",
+        "Add a keyword counter to each",
+        KEYWORD_COUNTERS.map((kind) => action(`add-${kind}`, capitalised(kind), each(kind, 1))),
+      ),
+      { kind: "separator", id: "sepRemove" },
+      ...removable.map((kind) =>
+        action(
+          `remove-${kind}`,
+          `Remove ${aCounter(kind)} from each`,
+          each(kind, -1),
+          !carried.has(kind),
+        ),
+      ),
+    ],
+    !edits || creatures.length === 0,
+  );
+}
 
 /**
  * The game menu, under the board's top-left button. `view` is `null` while a game is being
@@ -420,7 +510,8 @@ export type GameMenuView = Pick<PlaytestSeat, "graveyard" | "exile"> &
  * table, not its opening hand and not over — opens the graveyard and exile to look through, which
  * is public and needs no sandbox; `sandbox` — the sandbox is on, the reader is playing or
  * declaring and nothing is with the engine — is every row that changes the game by hand: untapping
- * everything, a token, and looking through the library, which the rules never let a reader do.
+ * everything, a counter on each creature (issue #1773), a token, and looking through the library,
+ * which the rules never let a reader do.
  *
  * **The sandbox's own row is a setting, not a move**: a check mark that turns it on or off
  * (`setSandbox`) at any stage, the opening hand included, whatever the two flags say. Only a game
@@ -533,6 +624,22 @@ export function gameMenu({
     ...undoRows,
     holdRow,
     action("untap", "Untap everything", () => onAct({ type: "untapAll" }), !edits),
+    countersEachMenu(
+      "countersYours",
+      "Counters on your creatures",
+      view?.creatures.yours ?? [],
+      false,
+      edits,
+      onAct,
+    ),
+    countersEachMenu(
+      "countersEveryone",
+      "Counters on every creature",
+      [...(view?.creatures.yours ?? []), ...(view?.creatures.theirs ?? [])],
+      true,
+      edits,
+      onAct,
+    ),
     submenu(
       "token",
       "Create a token",

@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { MenuAction, MenuItem, MenuRadio, MenuSubmenu } from "@/components/menu/types";
 import type { GameCard } from "@/lib/ipc";
 import { gameCard, turnNineSeat, turnNineTokens } from "./fixtures";
-import { cardMenu, gameMenu, libraryMenu, rulesPlay, type GameMenuView } from "./menus";
+import {
+  cardMenu,
+  creaturesOf,
+  gameMenu,
+  KEYWORD_COUNTERS,
+  libraryMenu,
+  rulesPlay,
+  type GameMenuView,
+} from "./menus";
 
 /** The row with this label, at this level of the menu. */
 function row(items: MenuItem[], label: string): MenuAction | MenuSubmenu | MenuRadio {
@@ -36,6 +44,7 @@ function menuView(over: Partial<GameMenuView> = {}): GameMenuView {
   return {
     graveyard: seat.graveyard,
     exile: seat.exile,
+    creatures: { yours: creaturesOf(seat.battlefield), theirs: [] },
     tokens: turnNineTokens(),
     canUndo: true,
     canRedo: false,
@@ -715,6 +724,107 @@ describe("gameMenu", () => {
     expect(onAct).toHaveBeenLastCalledWith({ type: "setHold", on: false });
 
     expect(act(gameMenu({ ...base, view: null }), label).disabled).toBe(true);
+  });
+
+  describe("counters on each creature (issue #1773)", () => {
+    const elves = gameCard("Llanowar Elves", {
+      counters: [
+        { kind: "+1/+1", count: 2 },
+        { kind: "shield", count: 1 },
+      ],
+    });
+    const bears = gameCard("Grizzly Bears", { power: 2, toughness: 2 });
+    const giant = gameCard("Hill Giant", { counters: [{ kind: "stun", count: 1 }] });
+    const view = menuView({ creatures: { yours: [elves, bears], theirs: [giant] } });
+
+    it("puts a counter of each kind on every one of the reader's creatures in one press", () => {
+      const onAct = vi.fn();
+      const yours = sub(gameMenu({ ...base, view, onAct }), "Counters on your creatures");
+      expect(labels(yours)).toEqual([
+        "Add a +1/+1 counter to each",
+        "Add a -1/-1 counter to each",
+        "Add a shield counter to each",
+        "Add a stun counter to each",
+        "Add a keyword counter to each",
+        "Remove a +1/+1 counter from each",
+        "Remove a -1/-1 counter from each",
+        "Remove a shield counter from each",
+      ]);
+      act(yours, "Add a +1/+1 counter to each").onSelect();
+      expect(onAct).toHaveBeenLastCalledWith({
+        type: "countersEach",
+        kind: "+1/+1",
+        delta: 1,
+        everyone: false,
+      });
+      act(yours, "Remove a shield counter from each").onSelect();
+      expect(onAct).toHaveBeenLastCalledWith({
+        type: "countersEach",
+        kind: "shield",
+        delta: -1,
+        everyone: false,
+      });
+      // None of them has a -1/-1 counter to take.
+      expect(act(yours, "Remove a -1/-1 counter from each").disabled).toBe(true);
+    });
+
+    it("offers every keyword counter the engine knows, by its name", () => {
+      const onAct = vi.fn();
+      const keywords = sub(
+        sub(gameMenu({ ...base, view, onAct }), "Counters on your creatures"),
+        "Add a keyword counter to each",
+      );
+      expect(keywords).toHaveLength(KEYWORD_COUNTERS.length);
+      act(keywords, "First strike").onSelect();
+      expect(onAct).toHaveBeenLastCalledWith({
+        type: "countersEach",
+        kind: "first strike",
+        delta: 1,
+        everyone: false,
+      });
+      expect(act(keywords, "Indestructible").disabled).toBeUndefined();
+    });
+
+    it("reaches every player's creatures, and the counters they carry, from its own row", () => {
+      const onAct = vi.fn();
+      const every = sub(gameMenu({ ...base, view, onAct }), "Counters on every creature");
+      act(every, "Add a -1/-1 counter to each").onSelect();
+      expect(onAct).toHaveBeenLastCalledWith({
+        type: "countersEach",
+        kind: "-1/-1",
+        delta: 1,
+        everyone: true,
+      });
+      act(every, "Remove a stun counter from each").onSelect();
+      expect(onAct).toHaveBeenLastCalledWith({
+        type: "countersEach",
+        kind: "stun",
+        delta: -1,
+        everyone: true,
+      });
+    });
+
+    it("greys a submenu with no creature in it, or while the sandbox's moves do not work", () => {
+      const none = gameMenu({
+        ...base,
+        view: menuView({ creatures: { yours: [], theirs: [giant] } }),
+      });
+      expect(act(none, "Counters on your creatures").disabled).toBe(true);
+      expect(row(none, "Counters on every creature").kind).toBe("submenu");
+      const off = gameMenu({ ...base, view, sandbox: false });
+      expect(act(off, "Counters on your creatures").disabled).toBe(true);
+      expect(act(off, "Counters on every creature").disabled).toBe(true);
+      expect(act(gameMenu({ ...base, view: null }), "Counters on your creatures").disabled).toBe(
+        true,
+      );
+    });
+
+    it("counts the engine's creatures, less a phased-out one", () => {
+      const land = gameCard("Forest");
+      const animated = gameCard("Forest", { power: 3, toughness: 3 });
+      const phased = gameCard("Grizzly Bears", { power: 2, toughness: 2, phasedOut: true });
+      expect(creaturesOf([land, animated, phased, bears])).toEqual([animated, bears]);
+    });
   });
 
   it("greys the sandbox's rows while its moves do not work, and keeps the browsing", () => {

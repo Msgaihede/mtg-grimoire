@@ -513,7 +513,7 @@ checkpoint is dropped: the spell is cast, and the AI may already be answering it
 2026-10-17: **off by default against the AI, on against the goldfish**, and the reader's to turn on
 or off at any stage. Like `setStops` it changes nothing on the table, plays nothing on, and is not
 remembered by undo. Its actions are a hand on the table: move a card anywhere, tap, untap all,
-counters, token copies, preset tokens, draw, mill, shuffle, life totals and the pool's mana — phase's debug actions,
+counters, counters on each creature, token copies, preset tokens, draw, mill, shuffle, life totals and the pool's mana — phase's debug actions,
 which the engine permits for the reader's seat (`debug_permitted`) and never for the AI's.
 
 - **Off,** every one of them is refused: "That changes the game by hand. Turn the sandbox on in the
@@ -573,6 +573,17 @@ a planeswalker its loyalty and a battle its defense (CR 306.5b, 310.4b), phase's
 `intrinsic_etb_counters` added after the move (`enter_with_counters`). phase's debug move is inert
 and left them off, so a planeswalker put down had 0 loyalty and could never pay for a loyalty
 ability — its emblem's among them. Counters only: a put still fires no enter trigger.
+
+**A counter on each creature is one press** (`countersEach { kind, delta, everyone }`, issue #1773):
+the game menu's "Counters on your creatures" and "Counters on every creature" put one of a kind on
+— or take one off — each creature on the battlefield, the reader's own or every player's. Its
+kinds are the two P/T counters, shield and stun (CR 122.1c, 122.1d) and phase's keyword counters
+(`KEYWORD_COUNTERS`, CR 122.1b), each by the name `parse_counter_type` reads; a removal row is
+offered for every kind those creatures carry. A creature is the engine's (its types after layers,
+so an animated land is one), a phased-out one is passed over (CR 702.26b), and so is one with
+none of the kind to take; nothing left to change is a refusal. One edit is one fact,
+`countersEach { kind, delta, creatures, everyone }` — "Put a +1/+1 counter on each of your 4
+creatures" — and one undo.
 
 The AI may well notice: it reads the state as it is. Tokens wear each deck's own printings, every
 seat's ([goldfish.md](goldfish.md#the-table), _A token wears the deck's printing_). The hybrid model

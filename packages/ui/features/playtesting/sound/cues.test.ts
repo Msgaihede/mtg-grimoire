@@ -23,6 +23,14 @@ describe("soundOf", () => {
     [tapped, "tap"],
     [{ ...tapped, tapped: false }, "untap"],
     [{ type: "untappedAll" }, "untapAll"],
+    [
+      { type: "countersEach", kind: "+1/+1", delta: 1, creatures: 3, everyone: false },
+      "counterAdd",
+    ],
+    [
+      { type: "countersEach", kind: "+1/+1", delta: -1, creatures: 3, everyone: true },
+      "counterRemove",
+    ],
     [moved("battlefield", "graveyard"), "graveyard"],
     [moved("libraryTop", "graveyard"), "mill"],
     [moved("battlefield", "exile"), "exile"],
