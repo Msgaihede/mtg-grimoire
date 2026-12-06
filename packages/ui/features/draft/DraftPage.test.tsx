@@ -118,7 +118,7 @@ function setup(client = new QueryClient({ defaultOptions: { queries: { retry: fa
 }
 
 describe("DraftPage", () => {
-  it("offers the seven ways to start, and nothing in progress when there is none", async () => {
+  it("offers the eight ways to start, and nothing in progress when there is none", async () => {
     setup();
     expect(screen.getByRole("heading", { name: "Draft & Packs" })).toBeInTheDocument();
     const start = screen.getByRole("region", { name: "Start new" });
@@ -129,6 +129,7 @@ describe("DraftPage", () => {
       "Pod Draft",
       "Commander Draft",
       "Winston Draft",
+      "Chaos Draft",
       "Open Packs",
     ];
     const cards = within(start).getAllByRole("button");

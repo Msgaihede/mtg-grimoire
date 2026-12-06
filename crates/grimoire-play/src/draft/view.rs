@@ -14,7 +14,10 @@ use crate::Difficulty;
 /// pool (`sealed`), boosters dealt from a cube list with bots (`cube`), people from a lobby with
 /// bots in the empty seats (`pod`, in its [`PodFormat`]), a Commander draft — two cards a pick, a
 /// 60-card deck with a commander — with bots (`commander`), or a Winston draft against a bot
-/// (`winston`): one shared face-down stack dealt into three piles, each taken or declined.
+/// (`winston`): one shared face-down stack dealt into three piles, each taken or declined. A chaos
+/// draft (`chaos`, issue #1771) is a booster draft with bots in which every booster is from a set
+/// drawn at random — each seat's own, so a round names no one set (`pack_sets` are `""`, and
+/// `DraftSetup::seat_sets` says which set each booster is from).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DraftMode {
@@ -24,6 +27,7 @@ pub enum DraftMode {
     Pod,
     Commander,
     Winston,
+    Chaos,
 }
 
 /// What a pod drafts: boosters passed round the table (`booster`), a Commander draft
@@ -61,13 +65,18 @@ pub struct DraftSetup {
     pub seats: Vec<DraftSeatSetup>,
     /// `[seat][round]` → printing ids, in the booster's order.
     pub packs: Vec<Vec<Vec<String>>>,
-    /// Per round, the set code to show (`""` for a cube).
+    /// Per round, the set code to show (`""` for a cube, and for a chaos draft, whose seats open
+    /// boosters of different sets in one round).
     pub pack_sets: Vec<String>,
     /// The deck the pool is built into: 40 for Limited, 60 for a Commander draft.
     pub min_deck_size: u32,
     /// What a pod drafts; `booster` for every other mode.
     #[serde(default)]
     pub pod_format: PodFormat,
+    /// `[seat][round]` → the set code each booster was opened from: a chaos draft's (phase's
+    /// `SetLayout::Chaos` assignments), empty for every other mode.
+    #[serde(default)]
+    pub seat_sets: Vec<Vec<String>>,
 }
 
 impl DraftSetup {

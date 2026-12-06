@@ -30,7 +30,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The hub: the seven ways to start, and nothing in progress. */
+/** The hub: the eight ways to start, and nothing in progress. */
 export const Hub: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -41,6 +41,7 @@ export const Hub: Story = {
       "Pod Draft",
       "Commander Draft",
       "Winston Draft",
+      "Chaos Draft",
       "Open Packs",
     ]) {
       await expect(
@@ -95,6 +96,28 @@ export const Drafting: Story = {
     await waitFor(() =>
       expect(within(sideboard).getAllByRole("button", { name: /to the deck$/ })).toHaveLength(1),
     );
+  },
+};
+
+/**
+ * A chaos draft (issue #1771): nothing to choose but how far back the sets may go (any year here) —
+ * Start draws a
+ * set for every seat's every pack, and the first pack is on the table.
+ */
+export const ChaosDrafting: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /^Chaos Draft/ }));
+    await expect(await canvas.findByText("Every pack from a random set")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Any year" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const begin = canvas.getByRole("button", { name: /Start draft/ });
+    await waitFor(() => expect(begin).toHaveAttribute("aria-disabled", "false"));
+    await userEvent.click(begin);
+    const pack = await canvas.findByRole("list", { name: "Pack" }, { timeout: 5000 });
+    await expect(within(pack).getAllByRole("button").length).toBeGreaterThan(0);
   },
 };
 

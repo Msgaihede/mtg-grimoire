@@ -158,8 +158,8 @@ the pin, the hybrid model, the goldfish, the table's pieces) and
 
 - **phase's reducer is the authority on the draft** (`draft_core::session::apply`): passing, rounds,
   what a pick may name, the table's size. Never move a card between packs or pools in this crate.
-  Modes map onto phase's kinds — `quick` and `cube` are `Quick`, `sealed` is `Sealed`,
-  `commander` is `CommanderDraft`, `winston` is `Winston`, `pod` is its `PodFormat`'s (`booster`
+  Modes map onto phase's kinds — `quick`, `cube` and `chaos` (`SetLayout::Chaos` of `seat_sets`)
+  are `Quick`, `sealed` `Sealed`, `commander` `CommanderDraft`, `winston` `Winston`, `pod` its `PodFormat`'s (`booster`
   `Premier`, `commander` `CommanderDraft`, `winston` `Winston`) with `DraftSeat::Bot` seats — and
   its procedure table bounds the table: 2 to 8 seats from sets, any number for a cube (a cube
   source), six boosters for sealed, 3 to 8 for Commander, 2 to 4 and three boosters for Winston.
