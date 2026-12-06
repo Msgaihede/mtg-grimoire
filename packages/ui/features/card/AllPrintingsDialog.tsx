@@ -141,6 +141,7 @@ import { ownsArrowKeys } from "./arrowKeys";
 import { StepChevron } from "./StepChevron";
 import { useCardMenuDeps } from "./useCardMenuDeps";
 import { usePrintingGroupBy } from "./usePrintingGroupBy";
+import { usePrintingTerms } from "./usePrintingTerms";
 
 /**
  * The page size this modal asks for — the backend's own `MAX_PRINTINGS_HARD`.
@@ -156,6 +157,10 @@ import { usePrintingGroupBy } from "./usePrintingGroupBy";
  * anything sent to it anyway. It is also in the query key below, which is the point of spelling
  * it: the pane's read and this one are two different questions and get two cache entries, so the
  * modal cannot evict the pane.
+ *
+ * It is also how far `usePrintingTerms` sweeps `search_cards` for the box's Scryfall terms, whose
+ * pages stop at 200, and for this paragraph's reason: the terms are answered over the same list
+ * this reads, or a Forest past the 200th could never match a term at all.
  */
 const PRINTINGS_PAGE = 1000;
 
@@ -717,7 +722,21 @@ function Body({
     () => buildPrintingGroups(items, mode).flatMap((group) => group.printings),
     [items, mode],
   );
-  const shown = useMemo(() => filterPrintings(sorted, filter), [sorted, filter]);
+  /**
+   * The box, split the way every card search box in the app splits it (issue #1765): its free
+   * text (`needle`) narrows here on each keystroke, and its Scryfall terms — `a:avon`, `is:foil`,
+   * `atag:dragon` — are asked of Rust over this card's own paper printings, answering `matching`.
+   * See `usePrintingTerms` for the halves and the debounce.
+   *
+   * **Only the wall reads the split.** `filter` itself keeps the box as typed, so the count line,
+   * `Reset all`'s number and the empty state all go on counting what the reader can see in it —
+   * a box that holds `a:avon` is a narrowing whether or not its answer has landed yet.
+   */
+  const { needle, matching } = usePrintingTerms(request.oracleId, filter.text, PRINTINGS_PAGE);
+  const shown = useMemo(
+    () => filterPrintings(sorted, { ...filter, text: needle }, matching),
+    [sorted, filter, needle, matching],
+  );
   const rows = useMemo(() => printingRows(shown, request.name), [shown, request.name]);
 
   // The three option lists, built from the **fetched page** rather than from what survives the

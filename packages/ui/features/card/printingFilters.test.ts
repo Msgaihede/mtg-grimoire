@@ -141,6 +141,27 @@ describe("filterPrintings", () => {
     expect(filterPrintings(rows, all({ treatments: ["foil"] }))).toHaveLength(0);
     expect(filterPrintings(rows, EMPTY_PRINTING_FILTER)).toHaveLength(1);
   });
+
+  /**
+   * The box's Scryfall terms arrive as the ids Rust answered (`usePrintingTerms`), and they AND
+   * with every other control — the free text included — in the order the wall was given.
+   */
+  it("keeps only the printings the typed terms matched, ANDed with the rest", () => {
+    const rows = [
+      printing({ id: "a", setCode: "lea" }),
+      printing({ id: "b", setCode: "leb" }),
+      printing({ id: "c", setCode: "2ed", setName: "Unlimited Edition" }),
+    ];
+    const matched = new Set(["c", "a"]);
+    expect(filterPrintings(rows, EMPTY_PRINTING_FILTER, matched).map((p) => p.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(filterPrintings(rows, all({ text: "alpha" }), matched).map((p) => p.id)).toEqual(["a"]);
+    // `null` is no term narrowing; an empty set is a real answer and keeps nothing.
+    expect(filterPrintings(rows, EMPTY_PRINTING_FILTER, null)).toHaveLength(3);
+    expect(filterPrintings(rows, EMPTY_PRINTING_FILTER, new Set())).toHaveLength(0);
+  });
 });
 
 describe("the option lists", () => {

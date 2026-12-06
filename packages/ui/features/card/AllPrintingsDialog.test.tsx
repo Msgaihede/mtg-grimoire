@@ -12,6 +12,7 @@ import type {
   DeckVariant,
   Printing,
   PrintingsResponse,
+  SearchRequest,
 } from "@/lib/ipc";
 import { MARKETPLACES, type MarketplaceId } from "@/lib/marketplace";
 import { useNotifications } from "@/lib/notifications";
@@ -139,6 +140,13 @@ const collectionSetPrinting = vi.fn();
 /** The two reads a trade line's owned wall makes — the reader's copies and their folders. */
 const collectionList = vi.fn();
 const collectionFolderList = vi.fn();
+/**
+ * The box's Scryfall terms, asked of Rust over the card's own printings (issue #1765,
+ * `usePrintingTerms`). Plain words never reach it — every test that types free text alone is
+ * also the assertion that they do not, since a call to this would answer the empty default below
+ * and empty the wall it was asserting on.
+ */
+const searchCards = vi.fn();
 
 /**
  * Every command the modal's tree can reach, wrapped in an arrow apiece.
@@ -194,6 +202,7 @@ vi.mock("@/lib/ipc", async (original) => ({
     collectionSetPrinting: (id: number, cardId: string) => collectionSetPrinting(id, cardId),
     collectionList: (query: CollectionQuery) => collectionList(query),
     collectionFolderList: () => collectionFolderList(),
+    searchCards: (req: SearchRequest) => searchCards(req),
   },
 }));
 
@@ -207,6 +216,7 @@ import {
   TooltipProvider,
 } from "@/components/tooltip/TooltipProvider";
 import { useAppStore } from "@/lib/store";
+import { DEBOUNCE_MS } from "@/features/search/useCardSearch";
 
 /**
  * jsdom lays nothing out, so `@tanstack/react-virtual` measures a scroll container of zero height
@@ -247,6 +257,7 @@ beforeEach(() => {
   collectionSetPrinting.mockReset().mockResolvedValue({ id: 99, quantity: 3, removed: false });
   collectionList.mockReset().mockResolvedValue({ items: [], total: 0 });
   collectionFolderList.mockReset().mockResolvedValue([]);
+  searchCards.mockReset().mockResolvedValue({ items: [], total: 0, totalIsCapped: false });
   // The modal is driven by one store field and nothing else, so the store is the fixture.
   useAppStore.setState(useAppStore.getInitialState());
   // The stand-ins {@link deckCard} and {@link standInDialog} leave in the document. They are
@@ -509,6 +520,46 @@ describe("AllPrintingsDialog", () => {
     // The tile that fell out is gone from the wall, not merely uncounted.
     expect(screen.queryByRole("button", { name: /LEA/ })).toBeNull();
     expect(screen.getByRole("button", { name: /LEB/ })).toBeVisible();
+  });
+
+  /**
+   * **The box speaks Scryfall's syntax, and its two halves are answered in two places** (issue
+   * #1765). `a:avon` is Rust's: it is asked of `search_cards` over this card's paper printings and
+   * the wall keeps the ones it answered — the fixture's artists say nothing about Avon, so only
+   * the search can have picked LEB. `lea` is free text, matched here on each keystroke, and never
+   * leaves the webview.
+   */
+  it("narrows by a typed term through the search, and by plain words without one", async () => {
+    cardPrintings.mockResolvedValue(page([p("a", "lea", "Alpha"), p("b", "leb", "Beta")]));
+    searchCards.mockResolvedValue({ items: [{ id: "b" }], total: 1, totalIsCapped: false });
+    const user = userEvent.setup();
+    renderDialog();
+    open({ cardId: "card-1", oracleId: "o1", name: "Sol Ring", deck: null });
+
+    const box = await screen.findByRole("searchbox", { name: "Filter printings" });
+    await user.type(box, "a:avon");
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /LEA/ })).toBeNull());
+    expect(screen.getByRole("button", { name: /LEB/ })).toBeVisible();
+    expect(screen.getByText("showing 1 of 2 printings")).toBeVisible();
+    expect(searchCards).toHaveBeenLastCalledWith({
+      oracleId: "o1",
+      predicates: [{ field: "artist", op: "colon", value: "avon", negated: false }],
+      collapse: false,
+      limit: 200,
+      offset: 0,
+    });
+
+    await user.clear(box);
+    searchCards.mockClear();
+    await user.type(box, "lea");
+
+    expect(await screen.findByText("showing 1 of 2 printings")).toBeVisible();
+    expect(screen.getByRole("button", { name: /LEA/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /LEB/ })).toBeNull();
+    // Past the debounce, so a term the box had parsed out of `lea` would have been asked by now.
+    await new Promise((r) => setTimeout(r, DEBOUNCE_MS + 50));
+    expect(searchCards).not.toHaveBeenCalled();
   });
 
   /**

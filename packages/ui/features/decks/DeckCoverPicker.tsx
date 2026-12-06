@@ -154,9 +154,9 @@ export function DeckCoverPicker({
         // **Scryfall's syntax, same as every other card box.** A cover picker is a card search,
         // so `a:rebecca` here has to mean the artist rather than three words for FTS — and this
         // is the one surface where picking by illustrator is the obvious thing to want.
-        // {@link searchTerms} folds a tag term back into the free text, because this box has no
-        // chip row and no `tag_resolve` behind it. The key needs nothing: it is `query`, and
-        // both fields are a function of that string.
+        // {@link searchTerms} sends a tag term as a predicate Rust resolves by name, because
+        // this box has no chip row and no `tag_resolve` behind it. The key needs nothing: it is
+        // `query`, and both fields are a function of that string.
         ...searchTerms(query),
         // **`collapse: false`.** Collapsing folds every printing of a card into one row, and
         // different printings are *different art* — which is the entire choice being made here.

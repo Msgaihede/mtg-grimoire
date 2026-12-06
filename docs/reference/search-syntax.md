@@ -540,10 +540,10 @@ docked search column, and the Tags page. One hook, one parse.
 
 **Three hooks had the parse added** — `useCollection`, `useCollectionSearch` and `useWishlist`
 each debounced a raw string straight into their query and never called the parser. Their
-backends needed nothing, because of the one shared function above. These three have **no tag
-support and gain none here** — tags need `tag_resolve` wiring and a chip row — so a tag keyword
-typed into one of them is folded back into the free text rather than dropped, which would
-silently widen the search.
+backends needed nothing, because of the one shared function above. These three have **no chip
+row**, and until 2026-12-06 that meant no tags either: a tag keyword typed into one of them was
+folded back into the free text rather than dropped. **That fold was a bug on the wishlist** and is
+gone — see [Tags in the boxes with no chip row](#tags-in-the-boxes-with-no-chip-row-issue-1765).
 
 **Two call sites had it added** — `QuickAdd.tsx` and `DeckCoverPicker.tsx` call `ipc.searchCards`
 with raw text, so `t:creature` would otherwise reach FTS as two words.
@@ -562,11 +562,77 @@ the `c.rowid IN (…)` subquery that keeps an orphan out. The terms are debounce
 root so every deck write re-asks it. An orphan row answers the free text and its own set code, and
 no other term.
 
-**Four filters are explicitly out of it** — `printingFilters.ts`, `deckFilter.ts`,
+**Four filters were out of it until 2026-12-06** — `printingFilters.ts`, `deckFilter.ts`,
 `NoteCardsDialog.tsx` and the shared-collection web viewer all filter an already-fetched array
-in the client. They are not corpus searches, they have no backend to teach, and
-half-implementing the syntax in four hand-rolled `.includes()` filters would create four
-dialects. They keep their plain substring behaviour.
+in the client, and half-implementing the syntax in four hand-rolled `.includes()` filters would
+have created four dialects. **Two of them are card filters and speak it now** (issue #1765), by
+the deck filter's cut rather than by a dialect — the plain words stay the webview's substring
+test, every typed term is asked of Rust:
+
+- **The deck notes' card picker** (`NoteCardsDialog.tsx`) reads its find box through
+  `useDeckCardQuery` itself, so it and `Filter this deck` cannot read one term two ways. A row is
+  one card and stands for every printing of it the deck holds (`NoteCardChoice.printings`), and
+  passes when any of them answers; a card the note names that the deck no longer holds has no
+  deck row to ask, so a typed term hides it while its name still finds it.
+- **The All printings dialog** (`printingFilters.ts`, `usePrintingTerms.ts`) asks `search_cards`
+  with the card's `oracleId`, `collapse: false` and the terms alone — scoped exactly as
+  `card_printings`' `PRINTINGS_WHERE` (`oracle_id = ? AND is_paper = 1`), so the ids answered
+  intersect the wall with nothing lost either side — swept in pages of 200 up to the wall's own
+  1000. A refused search empties the wall rather than dropping the terms, because the tags ride
+  inside it. The free text keeps matching set name, set code, collector number and artist.
+
+**The other two are not card searches, and keep their substring.** `deckFilter.ts` narrows the
+deck gallery by *deck* name. The shared-collection viewer is a stranger's page over a snapshot
+that carries a name, a set code and a collector number per card and no corpus behind it, so
+there is nothing for `t:`, `cmc>=` or a tag to be asked of.
+
+## Tags in the boxes with no chip row (issue #1765)
+
+[Issue #1765](https://github.com/Msgaihede/mtg-grimoire/issues/1765), 2026-12-06:
+*filtering the wishlist by `atag:"star trek"` returns no results despite matching cards.*
+
+**The cause was the fold above, not the backend.** `searchTerms` — the one parse every box without
+a chip row calls — turned a top-level tag back into free text, on the argument that a dropped term
+silently widens a search. On the collection that cost precision (`atag:dragon` became a
+name-and-rules search for the word). On the wishlist it cost everything, because the wishlist's
+free text is a `LIKE` over the wish's own denormalised name: `atag:"star trek"` asked for wishes
+*called* "star trek", and there are none. The backend was never asked a tag question at all.
+
+**The fix sends the tag as the predicate Rust already answers.** A tag inside an `or` group has
+travelled as an `oracleTag`/`artTag` predicate since issue #909, resolved **in SQL** by its
+normalised name (`filters::tag_clause`: `slug_norm`, through the same `slug::normalize`
+`tag_resolve` uses, against the closure tables the chip arms read). `push_card_filters` answers
+that field wherever it stands, so a top-level tag in `searchTerms` is now the same predicate, and
+every caller gets it with no new plumbing:
+
+| surface | hook / call site |
+| --- | --- |
+| the wishlist page (desktop and the light app) | `useWishlist` |
+| the collection page (desktop and the light app) | `useCollection` |
+| the deck editor's collection column | `useCollectionSearch` |
+| Quick Add, the cover picker | `QuickAdd.tsx`, `DeckCoverPicker.tsx` |
+| the header's quick search (`Ctrl+K`) | `useQuickSearch` |
+| the trade picker, the price movers widget, the scanner's printing picker | `useTradeCandidates`, `PriceMoversWidget`, `PrintingPicker` |
+
+What that inherits, each a rule this file already had rather than a new one:
+
+- **It never widens.** The fold's one sound argument survives: the term is sent, not dropped.
+- **An unknown name matches nothing**, so the list empties — the narrowing failing closed, which
+  is the direction `tagQueryBlocked` already takes on the search page. These boxes have no chip
+  row to name the unknown tag on, so the empty list is their whole answer; the search page and
+  the deck filter still name it and offer the near misses.
+- **`-atag:` keeps what has no illustration**: `tag_clause` is *false*, not NULL, on a printing
+  with no `illustration_id`, so the `NOT (…)` keeps it — and an orphaned collection row or wish
+  with it, which is not tagged anything once its printing is gone.
+- **A positive tag fails an orphan**, `push_card_filters`' rule for every card-row claim.
+- **No weight floor**, as on the deck filter (`floor: "any"`): the syntax has no keyword for one.
+- **An unpinned wish is asked about the printing the list joined for it** — the cheapest —
+  which is the loose answer the set filter already gives a wish that names no printing. An
+  `atag:` over an any-printing wish is a question about that picture.
+
+`collection::tests::a_top_level_tag_predicate_narrows_all_three_card_searches` sends one tag at
+`search_cards`, `collection_list` and `wishlist_list` and holds all three to the same answer, in
+three spellings Scryfall folds together, negated, on the oracle side, and for a name no tag has.
 
 ## What the reader sees
 
@@ -786,7 +852,9 @@ panel sits inside the window (`right` 1769 of 1920, `bottom` 726 of 1080).
   refused is listed under [Still refused](#still-refused).
 - **Growing the in-memory facet index**, so every predicate but `t:` and `o:` could narrow a
   facet count.
-- **The four client-side array filters.**
+- ~~**The four client-side array filters.**~~ The two that filter cards speak it since
+  2026-12-06 (issue #1765); the deck gallery's name box and the shared-collection viewer are
+  not card searches. See [Where it is typed](#where-it-is-typed).
 
 ## The whole language (issue #909)
 

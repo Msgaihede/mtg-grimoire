@@ -26,6 +26,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "47",
     typeBucket: "Instant",
     copies: 1,
+    printings: ["70e7ddf2-5604-41e7-bb9d-ddd03d3e9d0b"],
   },
   {
     oracleId: "o-lotus",
@@ -35,6 +36,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "232",
     typeBucket: "Artifact",
     copies: 1,
+    printings: ["b0faa7f2-b547-42c4-a810-839da50dadfe"],
   },
   {
     oracleId: "o-forest",
@@ -44,6 +46,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "239",
     typeBucket: "Land",
     copies: 12,
+    printings: ["5dda1113-352c-471a-a7e0-a9a3cb3f19c5"],
   },
   {
     oracleId: "o-island",
@@ -53,6 +56,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "288",
     typeBucket: "Land",
     copies: 10,
+    printings: ["90a57c0e-fa61-45ef-955d-d296403967d5"],
   },
   {
     oracleId: "o-bolt",
@@ -62,6 +66,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "161",
     typeBucket: "Instant",
     copies: 4,
+    printings: ["d573ef03-4730-45aa-93dd-e45ac1dbaf4a"],
   },
 ];
 
@@ -95,6 +100,9 @@ const meta = {
   tags: ["autodocs"],
   args: {
     open: true,
+    // What a typed term in the find box is answered over (`useDeckCardQuery`); no story here
+    // types one, so the fake is never asked.
+    deckId: 1,
     title: "Mana base",
     // **The casts are what let the stories below exist.** `StoryObj<typeof meta>` takes each
     // argument's type from the value written here, so a bare `[]` would type `named` as `never[]`
