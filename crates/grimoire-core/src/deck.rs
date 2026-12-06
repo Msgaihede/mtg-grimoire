@@ -789,7 +789,9 @@ pub struct DeckPatch {
     ///   no cardboard cannot go on holding a drawer full of it, so every copy the group has is
     ///   filed into `Recently removed` and the `collection_folders` row goes — after which
     ///   [`owned_by_printing`] answers 0 for the deck with no new branch anywhere, because the
-    ///   join it makes finds no group. Ceasing to be virtual makes the group again, empty.
+    ///   join it makes finds no group. What it filed is recorded first (`deck_parked_copies`,
+    ///   issue #1768), and ceasing to be virtual makes the group again and takes those copies
+    ///   back.
     ///
     /// **No fence and no `valid_*` call**, [`Self::theory_mark_exact`]'s note: a bool has two
     /// values and both are answers. What is refused is not a *value* here but a *write
@@ -2408,13 +2410,15 @@ fn create_deck_group(tx: &Connection, deck_id: i64, name: &str) -> Result<(), St
 /// back without it: [`crate::deck_undo`]'s `Op::Deck`, on an undo or a redo of that press
 /// (issue #1113).
 ///
-/// * **Regular with no group** gets one, empty and named after the deck, which is what the press
-///   out of Virtual makes. The copies the press into Virtual filed into `Recently removed` stay
-///   there: which of a shared holding area's copies came from this deck is recorded nowhere.
-/// * **Virtual with a group** loses it — **only while it is empty**. A virtual deck holds no
-///   copies, and a group holding some is cardboard the reader filed since the press; deleting
-///   the row would scatter it to the root through `ON DELETE SET NULL`. That is refused in words
-///   here, and [`crate::deck_undo`]'s plan refuses the step before it gets this far.
+/// * **Regular with no group** gets one, named after the deck, and **the copies the press into
+///   Virtual parked come back into it** ([`reclaim_parked_copies`], issue #1768) — the same as the
+///   press out of Virtual does, so Ctrl+Z on an accidental switch to Virtual puts the deck's
+///   cardboard back where it was and not only its flag.
+/// * **Virtual with a group** loses it, its copies parked first ([`park_deck_group`]) — the press
+///   into Virtual's own act. Until issue #1768 a group holding copies was refused here, because
+///   nothing recorded where the copies had come from and dropping
+///   the row would have scattered them; now the ledger records them, so a redo of the switch to
+///   Virtual is the switch, whatever was filed into the deck since.
 /// * Anything else already agrees and is left alone, so a step applied twice is still one group.
 pub(crate) fn settle_deck_group(tx: &Connection, deck_id: i64) -> Result<(), String> {
     let (name, virtual_only): (String, bool) = tx
@@ -2425,36 +2429,182 @@ pub(crate) fn settle_deck_group(tx: &Connection, deck_id: i64) -> Result<(), Str
         )
         .map_err(|e| e.to_string())?;
     match (virtual_only, deck_group(tx, deck_id)?) {
-        (false, None) => create_deck_group(tx, deck_id, &name),
-        (true, Some(group)) => {
-            if deck_group_holds_copies(tx, deck_id)? {
-                return Err(GROUP_NOT_EMPTY.to_owned());
-            }
-            tx.execute(
-                "DELETE FROM collection_folders WHERE id = ?1",
-                params![group],
-            )
-            .map_err(|e| e.to_string())?;
-            Ok(())
+        (false, None) => {
+            create_deck_group(tx, deck_id, &name)?;
+            reclaim_parked_copies(tx, deck_id).map(|_| ())
         }
+        (true, Some(_)) => park_deck_group(tx, deck_id),
         _ => Ok(()),
     }
 }
 
-/// [`settle_deck_group`]'s refusal: a deck cannot go back to Virtual over copies filed into it.
-pub(crate) const GROUP_NOT_EMPTY: &str =
-    "This deck holds copies from your collection now, so it can't go back to being virtual.";
-
-/// Does the deck's group hold any collection rows? `false` for a deck with no group.
-pub(crate) fn deck_group_holds_copies(conn: &Connection, deck_id: i64) -> Result<bool, String> {
-    conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM collection_entries e
-                         JOIN collection_folders f ON f.id = e.folder_id
-                        WHERE f.deck_id = ?1 AND f.kind = ?2)",
-        params![deck_id, DECK_GROUP_KIND],
-        |r| r.get(0),
+/// **Becoming Virtual, for the deck's cardboard: record what the group holds, file it into
+/// `Recently removed`, and take the group away** — inside the caller's transaction (issue #1768).
+///
+/// The filing is [`update_deck`]'s since schema v40, moved here so the press and
+/// [`settle_deck_group`] (an undo or a redo of that press) are one act: [`sweep_group`] over the
+/// live list, then [`release_live_copies`], which between them empty the group (see the press's
+/// own comment for why in that order), then the `DELETE`.
+///
+/// **What is new is the ledger, written first** — one `deck_parked_copies` row per collection
+/// row the group held, at [`crate::schema::COLLECTION_GRAIN`]'s terms minus the folder, with its
+/// quantity. `Recently removed` is one shared folder, and a copy filed there folds into whatever
+/// already sits at its grain, so once the copies have moved nothing anywhere says which of them
+/// were this deck's. The ledger says it, and [`reclaim_parked_copies`] reads it when the deck
+/// stops being Virtual: switching a Theory + Actual deck to Virtual by accident and back no longer
+/// means assigning every card to it again (issue #1768).
+///
+/// **Appended, never replaced.** A deck can only be parked again once it has left Virtual, and
+/// leaving reclaims and clears — except where it left on another device and the flag arrived by
+/// sync, which runs none of this. A replacing write there would forget copies still waiting in
+/// `Recently removed`; an appending one remembers both parks, and the reclaim takes each row in
+/// turn, clamped at what is actually there.
+///
+/// A deck with no group has nothing to park and nothing to drop.
+pub(crate) fn park_deck_group(tx: &Connection, deck_id: i64) -> Result<(), String> {
+    let Some(group) = deck_group(tx, deck_id)? else {
+        return Ok(());
+    };
+    tx.execute(
+        "INSERT INTO deck_parked_copies
+             (deck_id, card_id, finish, condition, lang, altered, signed, proxy, misprint,
+              serial_number, grading, quantity)
+         SELECT ?1, card_id, finish, condition, lang, altered, signed, proxy, misprint,
+                serial_number, grading, quantity
+           FROM collection_entries
+          WHERE folder_id = ?2 AND quantity > 0
+          ORDER BY id",
+        params![deck_id, group],
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    sweep_group(tx, deck_id, &[LIVE])?;
+    release_live_copies(tx, deck_id, LIVE, None)?;
+    tx.execute(
+        "DELETE FROM collection_folders WHERE deck_id = ?1 AND kind = ?2",
+        params![deck_id, DECK_GROUP_KIND],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// **Ceasing to be Virtual, for the deck's cardboard: take back what [`park_deck_group`] filed
+/// into `Recently removed`** — every copy still waiting there, into the deck's group, which the
+/// caller has just made. Answers how many copies came back. Inside the caller's transaction.
+///
+/// **Only from `Recently removed`, and only up to what the ledger says**, so a reclaim can never
+/// take a copy that was not this deck's. Each ledger row is matched at the whole grain — the
+/// printing, finish, condition, language, the four flags, serial number and grading — and takes
+/// the smaller of what it parked and what that grain's row in `Recently removed` still holds: a
+/// copy the reader has since filed into a binder or another deck stays where they put it, which
+/// is their decision about it and not something an old switch may undo.
+///
+/// **The ledger is cleared whatever came back**: a row whose copies have gone elsewhere is a
+/// record of nothing any more, and one left standing would let a later switch take copies that
+/// arrived in `Recently removed` from somewhere else entirely.
+///
+/// A deck with no group cannot hold anything, and a database with no `Recently removed` (one
+/// edited by hand) has nowhere to take from; both answer 0 and leave the ledger alone.
+pub(crate) fn reclaim_parked_copies(tx: &Connection, deck_id: i64) -> Result<i64, String> {
+    let Some(group) = deck_group(tx, deck_id)? else {
+        return Ok(0);
+    };
+    let Some(removed) = removed_group(tx)? else {
+        return Ok(0);
+    };
+    type Parked = (
+        String,
+        String,
+        String,
+        String,
+        bool,
+        bool,
+        bool,
+        bool,
+        Option<String>,
+        Option<String>,
+        i64,
+    );
+    let parked: Vec<Parked> = tx
+        .prepare(
+            "SELECT card_id, finish, condition, lang, altered, signed, proxy, misprint,
+                    serial_number, grading, quantity
+               FROM deck_parked_copies WHERE deck_id = ?1 ORDER BY id",
+        )
+        .and_then(|mut s| {
+            s.query_map(params![deck_id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                    r.get(10)?,
+                ))
+            })?
+            .collect()
+        })
+        .map_err(|e| e.to_string())?;
+    let mut returned = 0i64;
+    for (
+        card_id,
+        finish,
+        condition,
+        lang,
+        altered,
+        signed,
+        proxy,
+        misprint,
+        serial,
+        grading,
+        want,
+    ) in parked
+    {
+        // At most one row: `idx_collection_grain` is unique on these terms plus the folder.
+        let waiting: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT id, quantity FROM collection_entries
+                  WHERE folder_id = ?1 AND card_id = ?2 AND finish = ?3 AND condition = ?4
+                    AND lang = ?5 AND altered = ?6 AND signed = ?7 AND proxy = ?8
+                    AND misprint = ?9 AND coalesce(serial_number, '') = coalesce(?10, '')
+                    AND coalesce(grading, '') = coalesce(?11, '')",
+                params![
+                    removed, card_id, finish, condition, lang, altered, signed, proxy, misprint,
+                    serial, grading
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        let Some((entry, held)) = waiting else {
+            continue;
+        };
+        let take = held.min(want);
+        if take <= 0 {
+            continue;
+        }
+        crate::collection_folders::take_copies(tx, entry, take, Some(group))?;
+        returned += take;
+    }
+    forget_parked_copies(tx, deck_id)?;
+    Ok(returned)
+}
+
+/// Drop a deck's parking ledger. [`reclaim_parked_copies`] ends with it; [`delete_deck`] and
+/// [`create_deck_with`] call it too, because `deck_parked_copies.deck_id`'s `ON DELETE CASCADE`
+/// only holds on a connection with `PRAGMA foreign_keys` on, and a deck id is a rowid a later
+/// deck can be given again.
+pub(crate) fn forget_parked_copies(tx: &Connection, deck_id: i64) -> Result<(), String> {
+    tx.execute(
+        "DELETE FROM deck_parked_copies WHERE deck_id = ?1",
+        params![deck_id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Make a deck — **the whole of it, in one statement** — and give it its four predefined
@@ -2580,6 +2730,8 @@ pub fn create_deck_with(
     if !virtual_only {
         create_deck_group(&tx, id, name)?;
     }
+    // A new deck has parked nothing, whatever an older deck that held this id left behind.
+    forget_parked_copies(&tx, id)?;
     // The first line of the deck's history, and the one place a `deck` row carries a `from` of
     // null: there was no previous name, because there was no deck. Recorded here rather than
     // left out so that a drawer scrolled to the bottom ends at the deck's own beginning
@@ -3203,7 +3355,7 @@ pub fn update_deck(conn: &Connection, id: i64, patch: &DeckPatch) -> Result<Deck
     // a row every reader has to remember is special. [`create_deck`] makes the same choice for a
     // deck born virtual.
     //
-    // **Ceasing to be Virtual makes the group again, empty**, which is the only way back: a deck
+    // **Ceasing to be Virtual makes the group again**, which is the only way back: a deck
     // that has been given a group can hold copies, and [`crate::collection_alloc::
     // collection_to_deck`] refuses in words when there is none. The **name** is the one the deck
     // is called *after* this patch, because the rename above has already run and a group made
@@ -3215,20 +3367,21 @@ pub fn update_deck(conn: &Connection, id: i64, patch: &DeckPatch) -> Result<Deck
     // theory half to `Some(false)` on the way in to virtual, and `before.virtual_only` is true
     // on the way out, so `will_move`'s `!before.theory_enabled` is the only other thing that
     // could have been true and a virtual deck's theory switch is already off.
+    //
+    // **And both arms are lossless since issue #1768.** The way in records what the group held
+    // before filing it ([`park_deck_group`]), and the way out takes back every copy of it still
+    // waiting in `Recently removed` ([`reclaim_parked_copies`]) — so a Theory + Actual deck
+    // switched to Virtual by accident and back has its lists *and* its cardboard where they were,
+    // rather than a group to fill again by hand, card by card.
     if virtual_only == Some(true) && !before.virtual_only {
-        sweep_group(&tx, id, &[LIVE])?;
-        release_live_copies(&tx, id, LIVE, None)?;
-        tx.execute(
-            "DELETE FROM collection_folders WHERE deck_id = ?1 AND kind = ?2",
-            params![id, DECK_GROUP_KIND],
-        )
-        .map_err(|e| e.to_string())?;
+        park_deck_group(&tx, id)?;
     } else if virtual_only == Some(false) && before.virtual_only && deck_group(&tx, id)?.is_none() {
         // **Only when there is none** (issue #1113). A virtual deck should have no group, but
         // one that was made Regular and then put back by a Ctrl+Z written before the journal
         // settled the group could still carry it, and an unconditional INSERT there failed
         // `idx_collection_folder_deck` on every later press — a deck wedged virtual for good.
         create_deck_group(&tx, id, name.as_deref().unwrap_or(&before.name))?;
+        reclaim_parked_copies(&tx, id)?;
     }
     let audit_id = record_deck_edit(
         &tx,
@@ -4060,6 +4213,9 @@ fn delete_deck_rows(conn: &Connection, id: i64) -> Result<(), String> {
             crate::collection_folders::refile_entry(&tx, entry, removed)?;
         }
     }
+    // The ledger goes with the deck: its copies are in `Recently removed` already, which is
+    // where a deleted deck's copies go anyway.
+    forget_parked_copies(&tx, id)?;
     tx.execute("DELETE FROM decks WHERE id = ?1", params![id])
         .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
@@ -4240,6 +4396,8 @@ pub fn duplicate_deck(conn: &Connection, id: i64) -> Result<DeckRow, String> {
     if !copy_is_virtual {
         create_deck_group(&tx, copy, &copy_name)?;
     }
+    // A copy parked nothing — the original's parked copies are the original's to reclaim.
+    forget_parked_copies(&tx, copy)?;
 
     // Read then write, one row at a time with `RETURNING id`, rather than one
     // `INSERT … SELECT`: the map from old id to new is the whole point, and a set insert
@@ -18084,6 +18242,149 @@ mod tests {
             "the group it had, not a second"
         );
         assert_eq!(count(&conn, "collection_folders WHERE kind = 'deck'"), 1);
+    }
+
+    /// Switch a deck's kind with one `deck_update`, as Deck settings' kind group does.
+    fn set_kind(conn: &Connection, deck: i64, theory: bool, virtual_only: bool) {
+        update_deck(
+            conn,
+            deck,
+            &DeckPatch {
+                theory_enabled: Some(theory),
+                virtual_only: Some(virtual_only),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+
+    /// **Issue #1768, the reporter's own press**: a Theory + Actual deck switched to Virtual by
+    /// accident and straight back. The lists always came back; the copies did not — the group
+    /// was made again empty, and every card had to be assigned to the deck again by hand. Now
+    /// every copy the group held, claimed and surplus alike, is back in it, `Recently removed` is
+    /// as it was, and the ledger that made it possible is gone.
+    #[test]
+    fn switching_to_virtual_and_back_gives_the_deck_its_copies_back() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Burn", "modern")).unwrap().id;
+        let main = main_of(&conn, deck);
+        add(&conn, deck, "bolt-lea", main, 2);
+        file_into_group(&conn, deck, "bolt-lea", 3);
+        file_into_group(&conn, deck, "serra-lea", 1);
+        set_kind(&conn, deck, true, false);
+        let removed = removed_group(&conn);
+
+        set_kind(&conn, deck, false, true);
+        assert!(!has_group(&conn, deck), "Virtual still holds no cardboard");
+        assert_eq!(folder_copies(&conn, removed, "bolt-lea"), 3);
+        assert_eq!(
+            count(&conn, "deck_parked_copies"),
+            2,
+            "one row per group row"
+        );
+
+        set_kind(&conn, deck, true, false);
+        let group = group_of(&conn, deck);
+        assert_eq!(
+            folder_copies(&conn, group, "bolt-lea"),
+            3,
+            "every Bolt is back"
+        );
+        assert_eq!(
+            folder_copies(&conn, group, "serra-lea"),
+            1,
+            "and the copy no list named, which was the deck's too"
+        );
+        assert_eq!(folder_copies(&conn, removed, "bolt-lea"), 0);
+        assert_eq!(folder_copies(&conn, removed, "serra-lea"), 0);
+        assert_eq!(count(&conn, "deck_parked_copies"), 0, "the ledger is spent");
+        // The lists are where they were too: the plan holds the Bolts, Actual holds nothing.
+        let plan = get_deck(&conn, deck, THEORY, ANY_MARKET).unwrap().unwrap();
+        assert_eq!(
+            plan.cards
+                .iter()
+                .filter(|c| c.card_id == "bolt-lea")
+                .map(|c| c.quantity)
+                .sum::<i64>(),
+            2
+        );
+    }
+
+    /// **Only this deck's copies come back** — `Recently removed` is shared, and a Bolt that was
+    /// already waiting there from somewhere else stays waiting after the switch back.
+    #[test]
+    fn switching_back_takes_only_what_this_deck_parked() {
+        let conn = seeded();
+        let removed = removed_group(&conn);
+        let elsewhere = own(&conn, "bolt-lea", 2);
+        crate::collection_folders::refile_entry(&conn, elsewhere, Some(removed)).unwrap();
+        let deck = create_deck(&conn, &input("Burn", "modern")).unwrap().id;
+        file_into_group(&conn, deck, "bolt-lea", 3);
+
+        set_kind(&conn, deck, false, true);
+        assert_eq!(
+            folder_copies(&conn, removed, "bolt-lea"),
+            5,
+            "folded into one row with the two already there"
+        );
+
+        set_kind(&conn, deck, false, false);
+        assert_eq!(folder_copies(&conn, group_of(&conn, deck), "bolt-lea"), 3);
+        assert_eq!(
+            folder_copies(&conn, removed, "bolt-lea"),
+            2,
+            "the two that were never the deck's stay put"
+        );
+    }
+
+    /// **A copy the reader moved on from `Recently removed` meanwhile stays where they put it**:
+    /// the switch back takes what is still waiting, clamped per row, and forgets the rest.
+    #[test]
+    fn switching_back_leaves_a_copy_the_reader_has_filed_elsewhere_since() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Burn", "modern")).unwrap().id;
+        file_into_group(&conn, deck, "bolt-lea", 3);
+        set_kind(&conn, deck, false, true);
+        let removed = removed_group(&conn);
+        let waiting: i64 = conn
+            .query_row(
+                "SELECT id FROM collection_entries WHERE folder_id = ?1 AND card_id = 'bolt-lea'",
+                params![removed],
+                |r| r.get(0),
+            )
+            .unwrap();
+        crate::collection_folders::take_copies(&conn, waiting, 1, None).unwrap();
+
+        set_kind(&conn, deck, false, false);
+        assert_eq!(folder_copies(&conn, group_of(&conn, deck), "bolt-lea"), 2);
+        assert_eq!(
+            count(
+                &conn,
+                "collection_entries WHERE folder_id IS NULL AND card_id = 'bolt-lea'"
+            ),
+            1,
+            "the one at the root is the reader's decision"
+        );
+        assert_eq!(count(&conn, "deck_parked_copies"), 0);
+    }
+
+    /// Deleting a parked deck takes its ledger with it — whether or not this connection enforces
+    /// the foreign key — so a later deck given the same id cannot reclaim its copies.
+    #[test]
+    fn deleting_a_parked_deck_forgets_its_ledger() {
+        let conn = seeded();
+        let deck = create_deck(&conn, &input("Burn", "modern")).unwrap().id;
+        file_into_group(&conn, deck, "bolt-lea", 3);
+        set_kind(&conn, deck, false, true);
+        assert_eq!(count(&conn, "deck_parked_copies"), 1);
+
+        delete_deck(&conn, deck).unwrap();
+        assert_eq!(count(&conn, "deck_parked_copies"), 0);
+        assert_eq!(
+            folder_copies(&conn, removed_group(&conn), "bolt-lea"),
+            3,
+            "and the copies wait in `Recently removed`, as a deleted deck's always do"
+        );
     }
 
     /// The group is made under the name the deck is called **after** the patch, because the

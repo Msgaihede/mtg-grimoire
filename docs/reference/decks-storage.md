@@ -11,7 +11,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   gone, and a deleted folder's sub-folders have nowhere else to be.
   **`deck_allocations.deck_id` and `deck_allocations.collection_entry_id` left that list at
   schema v25, with their table**, and the replacement is on both lists rather than on this one: a
-  deck no longer *claims* copies somebody else's row holds, the copies sit in that deck's group.
+  deck no longer _claims_ copies somebody else's row holds, the copies sit in that deck's group.
   So deleting a deck takes the group with it (`collection_folders.deck_id`, CASCADE) while the
   cards surface elsewhere (`collection_entries.folder_id`, SET NULL) — the whole difference
   between a claim and custody, written as two `ON DELETE` actions pointing opposite ways at one
@@ -70,9 +70,9 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **virtual ones deliberately not** (`WHERE virtual_only = 0`, schema v40): an archived deck is a
   deck about cardboard the reader has put away, where a virtual one is a deck there is no
   cardboard for and `deck::create_deck` gives it no group in the first place — this button
-  restores what a deck is *supposed* to have, and handing one to a deck that never had one would
+  restores what a deck is _supposed_ to have, and handing one to a deck that never had one would
   be it inventing a drawer nothing may write to. For the rest:
-  since v25 those rows are not the reader's filing but *where the app puts cards*, both
+  since v25 those rows are not the reader's filing but _where the app puts cards_, both
   `collection_alloc` writes look their destination up by `deck_id` and by `kind` and refuse in
   words when it is not there — so a database swept bare is one where **no deck can ever hold a
   card again and nothing can be put aside**, permanently, because those rows are made by a
@@ -83,7 +83,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   predict, because `deck_allocations.collection_entry_id` cascaded from the entries and every
   deck's reservation went with the collection. There is no such field and no such cascade — a
   deck's cards are `deck_cards` rows and they stay, because a deck is a list of cards and not a
-  list of *your* cards. The number answered is still the count of **cards**, never a folder, and
+  list of _your_ cards. The number answered is still the count of **cards**, never a folder, and
   the rebuilt rows are not in it either: they are the cabinet, not what was in it.
 - **Schema v8 replaced the zone with a category the user owns.** `deck_cards.category_id`
   points at a `deck_categories` row they name, reorder, switch off and delete; the fixed word
@@ -114,10 +114,10 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   always draw), and one Sideboard switch answered for both lists. Now:
   - **Each list has its own four zones** — `ensure_predefined_categories(conn, deck, variant)`,
     run for `theory` by `create_deck` on a deck born with a plan and by `update_deck` on every
-    switch-on — and its own names, order and switches; `CATEGORY_NAME_TAKEN` reads *This list
-    already has a category with that name.*
+    switch-on — and its own names, order and switches; `CATEGORY_NAME_TAKEN` reads _This list
+    already has a category with that name._
   - **Every write that files a card checks the pile's list**: `deck::category_of_deck` takes the
-    variant and answers `CATEGORY_WRONG_LIST` (*That category belongs to the other list.*) for the
+    variant and answers `CATEGORY_WRONG_LIST` (_That category belongs to the other list._) for the
     other list's pile, and `add_card`, `set_card_quantity`, `clear_category`, `move_card`,
     `swap_printing`, `set_card_finish`, the import commit and `collection_to_deck` all go through
     it or through the variant-scoped `category_for_name` — and `add_card_to_other_list` through
@@ -217,18 +217,18 @@ preferred_finish`'s nullability one table over.
   refuses one outright (`THEORY_HOLDS_NOTHING`) instead of moving zero copies and reporting
   success, and the theory list's write presses are refused or absent. What a plan's rows may now
   do is **count** — the copies the reader could put behind them, out of a pool of their own. The
-  *Owned is where the copies sit* bullet below carries the two pools and the measurement;
+  _Owned is where the copies sit_ bullet below carries the two pools and the measurement;
   `deck::get_deck` is the one line that picks between them, and `attribute_owned` no longer
   mentions the variant at all.
   - **Through 2026-09-08 `attribute_owned` zeroed every `theory` row**, and the test
-    `variant != LIVE` was true *by construction* rather than because a table lacked a column.
+    `variant != LIVE` was true _by construction_ rather than because a table lacked a column.
     It began as a fence around `deck_allocations` carrying no variant: a `theory` read walked the
-    *live* deck's stored claims, and without the filter a plan was handed the copies the sleeved
+    _live_ deck's stored claims, and without the filter a plan was handed the copies the sleeved
     deck had reserved. Schema v25 deleted the ledger and the fence outlived it, because a **group
     is not scoped to a variant either** — `owned_by_printing` answers the whole deck's copies
     whichever list is open, so a plan would have read as covered by the cardboard it is not the
     plan for. That reason was real and is answered rather than dropped: the plan gets a
-    *different map*, not the live one. `the_allocator_claims_nothing_for_the_theory_variant` was
+    _different map_, not the live one. `the_allocator_claims_nothing_for_the_theory_variant` was
     the test that pinned the old rule.
 - **Switching the theory list on _moves_ the live deck into it. It does not copy it.** The deck
   the reader has built **is the plan**, so it becomes the theory list — and `live`, what is
@@ -315,7 +315,7 @@ preferred_finish`'s nullability one table over.
     what it always meant; what changed is that the Compare dialog now has a reader who picked it.
     The id goes straight into `WishInput.folder_id`, a field on the wire since v23, so this is one
     argument passed and not a second way into the table. **It is an add and never a move**: the
-    grain's fourth term makes a card the reader already wants in `Ordered` a *second* wish here,
+    grain's fourth term makes a card the reader already wants in `Ordered` a _second_ wish here,
     with the first left at its own quantity — `wishlist_set_folder` stays the deliberate move.
     **A folder that is gone is refused by name up front**, `FOLDER_GONE`, inside the transaction
     and before the diff is walked: `add_wish` fences the column too, but per row, and a plan short
@@ -363,7 +363,7 @@ preferred_finish`'s nullability one table over.
   read the variant asked for; threading it into `list_categories` and not `list_labels` is exactly
   how they came to disagree once.
 - Category and label writes live in **`deck_meta.rs`**, and **none of them reallocates any more —
-  two of them used to.** `is_active` decided whether a card was allocated *for*, so
+  two of them used to.** `is_active` decided whether a card was allocated _for_, so
   `set_category_active` and `delete_category` each rebuilt the deck's claims inside their own
   transaction, the way every card write in `deck.rs` did. Schema v25 dropped `deck_allocations`:
   what a deck holds is where its collection rows physically sit, and switching a pile off changes
@@ -376,7 +376,7 @@ preferred_finish`'s nullability one table over.
   fills a missing `Option` argument with `None`**, so the deck editor's existing calls, which send
   a `deckId`, are unchanged and did not have to be found. The label itself was never a deck's —
   `deck_labels` has had no `deck_id` since schema v21 — so the id was only ever there for the
-  *side effects*, and with no deck to name they are all three simply not written: **no
+  _side effects_, and with no deck to name they are all three simply not written: **no
   `deck::touch_deck`, no `deck_audit` row and no `deck_undo` step.** The write to
   `deck_labels`, and the `deck_cards.label_id` clearing a delete does, are identical either way.
   **The reason is that the alternative would be a false entry, not that it was cheaper.** A rename
@@ -390,7 +390,7 @@ preferred_finish`'s nullability one table over.
   `a_deckless_label_write_records_no_audit_and_no_undo` is the fence.
   **A deck id that _is_ sent still means "where the reader was standing"** and never "what is
   being changed": the change is app-wide in both cases, and the history is honest rather than
-  arbitrary because the *act* happened somewhere.
+  arbitrary because the _act_ happened somewhere.
 - **`format_specs` is data, not code.** All 23 Scryfall legality keys plus `casual`/`limited`,
   seeded by `INSERT OR REPLACE` in the migration, with `restricted_semantic`
   (`max_one` | `banned_as_commander` — TRAP A, never inferred from the key), `commander_rule`,
@@ -403,7 +403,7 @@ preferred_finish`'s nullability one table over.
   judges nothing about it: `validateDeck` and `validateForMarks` return `[]` when
   `spec.validates` is false, read from the cell and never the key, and the check chip says
   **Not checked** in grey rather than "No issues" in green. `casual` could not serve: it is the
-  loosest *judged* row and still holds a commander zone and a companion to their rules. The
+  loosest _judged_ row and still holds a commander zone and a companion to their rules. The
   column is `NOT NULL DEFAULT 1`, so the other 25 rows keep 1 with no backfill. **The rung is
   shape-gated twice** (`validates_is_owed`, then `unspecified_format_is_owed`) because
   `split::finish` stamps head onto the frozen ladder's output; and **neither `FORMAT_SPECS_SEED`
@@ -459,7 +459,7 @@ preferred_finish`'s nullability one table over.
 
   **That statement narrowed to the printing on 2026-09-07**, because the count it answered and
   [the pull](#the-pull-filling-a-hole-the-list-already-has) that fills it were asking at
-  different grains: the count could read *N missing* while the pull, matching exactly, honestly
+  different grains: the count could read _N missing_ while the pull, matching exactly, honestly
   had nothing to offer for any of it — the disagreement [issue
   #351](https://github.com/Msgaihede/mtg-grimoire/issues/351) actually reported. The fix narrowed
   the count to meet the pull rather than widening the pull to meet the count:
@@ -493,14 +493,14 @@ preferred_finish`'s nullability one table over.
   ([issue #435](https://github.com/Msgaihede/mtg-grimoire/issues/435)). The reporter's deck was a
   theory-and-actual one with a 100-card plan and 62 of that plan's cards sitting in the deck's own
   box; the Theory tab read **100 of 100 missing**. It now reads **38 of 100 missing**. The old
-  answer was not a rounding error — the plan was told the reader owned *nothing*, on a deck most
+  answer was not a rounding error — the plan was told the reader owned _nothing_, on a deck most
   of which was already bought and filed.
 
   - **A `live` row is attributed from `deck::owned_by_printing`** — the statement above, the
     deck's own group and nothing else. Unchanged. What is sleeved up is answered by the cardboard
     in the box with the deck's name on it, and a copy in the binder is not in the deck.
   - **A `theory` row is attributed from `deck::available_by_printing`** — every copy the reader
-    owns that this deck *could* use: `e.folder_id IS NULL` (the root), **or** filed in this deck's
+    owns that this deck _could_ use: `e.folder_id IS NULL` (the root), **or** filed in this deck's
     own group, **or** anywhere else that is neither another deck's group (`kind <> 'deck'`) nor
     effectively locked (`collection_folders::LOCKED_FOLDER_IDS`). `Recently removed` is a `kind`
     of its own and therefore still counts, exactly as it does in `Allocation::Unallocated`.
@@ -520,7 +520,7 @@ preferred_finish`'s nullability one table over.
 
   **The ruling, 2026-09-09:** a plan counts from **available copies AND the deck's own cards**; an
   actual deck goes on counting only its own box. The asymmetry is the point rather than an
-  inconsistency — *what am I still short of* and *what is in this box* are two questions, and the
+  inconsistency — _what am I still short of_ and _what is in this box_ are two questions, and the
   Theory tab is only ever asking the first.
 
   **Since 2026-09-27 the finish half of that key is the finish each row _plays_, on both
@@ -533,7 +533,7 @@ preferred_finish`'s nullability one table over.
   read that translated NULL to `nonfoil` answered it wrongly:
 
   - `attribute_owned` read the row as **missing beside its own foil copy** in the deck's group;
-  - `release_unclaimed_copies` read that copy as **unclaimed**, so the next *Use this printing* or
+  - `release_unclaimed_copies` read that copy as **unclaimed**, so the next _Use this printing_ or
     finish change anywhere in the deck filed it into `Recently removed`;
   - `release_group_copies` found nothing behind the row, so a cut or a clear **stranded** the foil
     copy in a group that no longer listed the card;
@@ -550,7 +550,7 @@ preferred_finish`'s nullability one table over.
   `deck::entry_finish` is the same answer in the collection's spelling. **It reads a collection
   row's `nonfoil` exactly as it reads a deck row's NULL**, because both are the regular copy's
   spelling on their table and a printing sold only in foil has no regular copy. That half is what
-  keeps the change from taking copies away: the quick add, *Add missing to collection*, a
+  keeps the change from taking copies away: the quick add, _Add missing to collection_, a
   collection import that named no finish and the scanner's default finish all wrote `nonfoil` for
   such a card, every one of those rows answered an unsaid deck row while both sides translated to
   `nonfoil`, and keyed on the deck side alone they would stop counting — and be swept into
@@ -579,14 +579,14 @@ preferred_finish`'s nullability one table over.
   is the regular copy and a foil copy does not answer it (`sole_finish` answers only when there is
   no choice); the `deck_cards` column itself, so a foil-only printing may still sit in one pile as
   an unsaid row beside a `foil` row that `collection_to_deck` wrote — two rows on the grain that
-  every read above folds into one object; `wishlist::OWNED_SQL`, which decides whether a *wish* is
+  every read above folds into one object; `wishlist::OWNED_SQL`, which decides whether a _wish_ is
   filled and is its own finish rule; and the two collection writers that are not deck writes — the
   collection importer's `finish ?? "nonfoil"` and the scanner's default finish — which still
-  *write* `nonfoil` for an unsaid foil-only card. Those rows are now read correctly and still
+  _write_ `nonfoil` for an unsaid foil-only card. Those rows are now read correctly and still
   written wrongly, and fixing the writers is a separate change.
 
   ⚠️ **`deck_theory::OWNED_SPARE_SQL` deliberately did not follow, and "fixing" it to match is
-  the trap this paragraph exists for.** The shopping list is a *different* question and already
+  the trap this paragraph exists for.** The shopping list is a _different_ question and already
   nets the live list out: `theory_diff` computes `short = wanted − held`, where `held` is what the
   live list holds. Fold this deck's own group into `owned_spare` on top of that and the live list
   is counted twice — the exact double count `deck_theory.rs`'s module header and
@@ -609,12 +609,12 @@ preferred_finish`'s nullability one table over.
   accurate as the reader's filing.** The allocator guessed for them — it swept every collection
   row a deck's oracle ids matched and reserved greedily, so a card in the binder counted as "in
   the deck" whether or not the reader had ever sleeved it up. Now a copy counts for a deck when it
-  is *in that deck's group*, and a reader who has not filed their cards sees a deck full of red.
+  is _in that deck's group_, and a reader who has not filed their cards sees a deck full of red.
   That is the trade the release makes: a number that is wrong in a way nobody can see, exchanged
   for a number that is exactly the reader's own filing and can be corrected by dragging. **And
   since 2026-09-07 "the reader's own filing" is read down to the exact printing and finish
   too**: a deck listing the Alpha Bolt with only an M10 copy on the shelf reads as missing until
-  the reader drags the right printing in or presses *Use this printing*. **The theory list pays
+  the reader drags the right printing in or presses _Use this printing_. **The theory list pays
   that cost and its filing consequence is different, which is the pool split's whole point**: a
   plan is not something the reader has filed anywhere, so demanding they file it before it could
   count was demanding a thing the app never asked them to do. Its rows are still read down to the
@@ -624,7 +624,7 @@ preferred_finish`'s nullability one table over.
 
   - **Two decks could both count the same copy**, because a claim was a reservation and drafts
     all planned against the same shared binder. A placement is custody, one row sits in one
-    folder, and `collection_to_deck` decrements the *other* deck's live list when it takes a copy
+    folder, and `collection_to_deck` decrements the _other_ deck's live list when it takes a copy
     out of its group.
   - **The stored claim could out-count the row it claimed.** Nothing refused it: the read clamped
     with `min(allocation, entry.quantity)`, so a collection row stepped down under a claim was
@@ -642,14 +642,14 @@ preferred_finish`'s nullability one table over.
   release in this crate uses: a partial take on a row the eleven-term grain would otherwise
   collide on, never a bare `UPDATE`. "Claimed" means every **live** row, switched-off piles
   included — `attribute_owned` hands an inactive pile no copies, but the switch decides what is
-  *counted*, not what is *claimed*, and reading it the other way would turn flipping a category
+  _counted_, not what is _claimed_, and reading it the other way would turn flipping a category
   off into a press that evicts that pile's cards from the deck. `swap_printing` and
   `set_card_finish` are the two callers, each running it **after** its own rewrite and inside the
   same transaction — the only two commands that change a live row's identity while touching no
-  collection table, so before this sweep existed the group still held the *old* printing's
+  collection table, so before this sweep existed the group still held the _old_ printing's
   copies once the reader swapped away from it (`release_group_copies`'s own doc already recorded
-  the consequence: "after *Use this printing* the group still holds the *old* printing's row").
-  A sweep after the rewrite rather than a targeted release before it, because a swap can *fold*
+  the consequence: "after _Use this printing_ the group still holds the _old_ printing's row").
+  A sweep after the rewrite rather than a targeted release before it, because a swap can _fold_
   into a line the deck already has — reading the finished list against the group answers both
   the plain case and the folded one with one query, where a targeted release on the old identity
   would have to reason about the fold to get the quantity right. A deck with no group holds
@@ -695,28 +695,28 @@ preferred_finish`'s nullability one table over.
   `deck::PLAYED_KEY`, `coalesce(c.oracle_id, dc.card_id)`** — oracle-first with the printing as
   the fallback, so an Alpha Bolt fills a deck listing the M10 one and a `deck_cards` row whose
   printing has left the corpus is still matched by its own id. **This is a different question
-  from attribution and answers it on purpose**: PLAYED_KEY asks *does the deck play this card at
-  all*, never which copies count toward it, and until 2026-09-07 it was `release_group_copies`'s
+  from attribution and answers it on purpose**: PLAYED_KEY asks _does the deck play this card at
+  all_, never which copies count toward it, and until 2026-09-07 it was `release_group_copies`'s
   own oracle-grain fallback rule reused rather than re-spelled. That rule left
   `release_group_copies` the day the exact-grain change made it a bug there (above), so
-  PLAYED_KEY is the rule's only home now. **Live only**: a plan holds no *cardboard* — nothing is
+  PLAYED_KEY is the rule's only home now. **Live only**: a plan holds no _cardboard_ — nothing is
   filed into it and nothing can come out of it — so a theory-only listing refuses. That much is
   untouched by 2026-09-09's pool split, which changed what a plan may **count** and not what it
-  may hold. **And a *virtual* deck is refused ahead of the card question entirely**
+  may hold. **And a _virtual_ deck is refused ahead of the card question entirely**
   (`deck::VIRTUAL_HOLDS_NOTHING`, schema v40) — there is no binder these copies could come out of
   and no shelf for them to go on to, so every fence below would be answering a question that
   cannot arise. See [the deck-kind section](#the-third-deck-kind-a-deck-with-no-cardboard-behind-it).
   Two thin reads over the same expression serve the surfaces that say it early —
   **`deck_played_keys(deckId)`**, every key a deck's live list plays, and
-  **`deck_ids_playing(keys)`**, every deck that plays *every* key given (`GROUP BY … HAVING
-  count(DISTINCT …)`, an empty list answering nothing rather than everything). Neither takes a
+  **`deck_ids_playing(keys)`**, every deck that plays _every_ key given (`GROUP BY … HAVING
+count(DISTINCT …)`, an empty list answering nothing rather than everything). Neither takes a
   marketplace or a variant, because the answer is priced by nothing
   and scoped to one list by definition. `collection-folders.md` carries the placement argument and
   what the two greyed surfaces do with it.
 
   **The run list is not replaced by a shorter run list; it is replaced by nothing.** There is no
   derived table to keep in step, so no write "runs the allocator" and none can forget to. What
-  moves a row *across* the deck boundary is the pair in `collection_alloc.rs` —
+  moves a row _across_ the deck boundary is the pair in `collection_alloc.rs` —
   `collection_to_deck` and `deck_to_collection` — **and, since 2026-09-03, three more that are not
   members of that pair**: `deck_pull.rs`'s `deck_pull_from_collection`, the third (see
   [the pull](#the-pull-filling-a-hole-the-list-already-has)), `deck_quick_add.rs`'s
@@ -730,7 +730,7 @@ preferred_finish`'s nullability one table over.
   the reader is throwing away, every one of them into `Recently removed`: `delete_deck`,
   `deck_meta::delete_category`'s cascade arm, `deck::clear_category`, `deck::clear_variant`,
   `import::commit_import`'s `replace` arm, and Settings' `reset::clear_decks`. The five that
-  release *one card at a time* share `deck::release_group_copies`, the crate's one walk over a
+  release _one card at a time_ share `deck::release_group_copies`, the crate's one walk over a
   group's rows, which matches the exact `(card_id, finish)` and nothing looser since 2026-09-07
   (it fell back to the oracle card before that day; see above) — the four bulk ones reach it
   through `release_live_copies`, which asks the `live` question for all of them, and the cut
@@ -771,7 +771,7 @@ preferred_finish`'s nullability one table over.
   `Allocation::Unallocated`.
 
   - **The asking deck's own group is the whole difference from `deck_theory::OWNED_SPARE_SQL`**,
-    which drops every deck group including its own. Both statements mean *what can be counted on*
+    which drops every deck group including its own. Both statements mean _what can be counted on_
     and they disagree about one arm because they are asked from different chairs: the shopping
     list has already netted the sleeved deck out (`short = wanted − held`) and would count it
     twice if it counted the group as spare on top, while the deck builder's search has netted
@@ -813,6 +813,7 @@ preferred_finish`'s nullability one table over.
     almost always typed something, which is the state the `owned` filter costs 0.1 ms in. Nobody
     has taken the numbers against the real 116 k-row database; `search.rs`'s existing plan table
     is where they belong if it ever bites.
+
 - Deck cards ride **`images::prewarm_keys`' UNION** (one arm, `grid` only, like the collection
   and wishlist arms) and the reconciler's **three-table sweep**
   (`collection_entries`, `wishlist_entries`, `deck_cards`).
@@ -855,9 +856,9 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   (`record_deck_edit`, pinned by `a_patch_that_changes_two_fields_records_both`), and it
   satisfies that test only because every one of its cases changes exactly one field —
   **which since schema v40 is a narrower escape than it sounds**, because a patch that moves the
-  deck's *kind* changes two by construction: `deck_kind` writes `virtual_only` and
+  deck's _kind_ changes two by construction: `deck_kind` writes `virtual_only` and
   `theory_enabled` as a pair, so a deck going from theory to virtual leaves a `theory` row and a
-  `virtualOnly` row for one press. Two rather than one *"changed the deck's kind"* row, because
+  `virtualOnly` row for one press. Two rather than one _"changed the deck's kind"_ row, because
   "turned the plan off" and "made this a virtual deck" are two things a reader would want to find
   separately months later, and a single row would have to invent a vocabulary for a value that is
   stored nowhere. The sweep's `deck_update` case is a rename, so it is untouched;
@@ -926,7 +927,7 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
     changes rather than toggling one.
   - **`undone_at` persists and the redo queue does not.** Undo therefore survives a restart and
     carries on below where it stopped; redo is a list of ids in the webview (`useDeckUndo`),
-    thrown away with the window and cleared by any other write *that window* makes. A
+    thrown away with the window and cleared by any other write _that window_ makes. A
     database-backed redo would offer to resurrect a fortnight-old branch of edits the reader had
     forgotten making.
   - **The journal keeps each deck's newest 200 steps and the history keeps everything** (issue
@@ -970,7 +971,7 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
     every id is a rowid alias somebody else's insert may hold, and every restore already remaps a
     taken id — and **the three view-state columns are never a reason to refuse** (a tab switch
     files no step and is not an edit).
-  - **A delete on the side being *applied* is asked what it would take.** A pile delete CASCADEs
+  - **A delete on the side being _applied_ is asked what it would take.** A pile delete CASCADEs
     every card under it and a label delete SET-NULLs it in every deck, so undoing "New category",
     or a quick add that invented its pile, took a card the Collection tab filed there since, and
     undoing "New label" stripped it off a card another deck labelled since. Such a delete may take
@@ -996,7 +997,7 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
     sides; writing them all back reverted a folder delete's SET NULL, a tab switch and columns
     another device synced — and put a deleted folder's id into a real foreign key, which failed
     and left the cursor on a step that could never succeed. The rule reads the step, so every step
-    already on disk keeps working. A `folder_id` the reversal *would* write that names a deleted
+    already on disk keeps working. A `folder_id` the reversal _would_ write that names a deleted
     folder is refused (and retired, like any refused undo) rather than skipped: a skipped column
     would report an undo that left the deck where it was.
   - **Three things are deliberately out of reach, and each has a reason rather than a gap** (it
@@ -1018,15 +1019,15 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
     than assumed. `read_deck_row` records **all** of `DECK_FIELDS` into every step, so every step
     already on a reader's disk names that column, and `apply` refuses a step naming a field the
     list does not carry. Handed an `Op::Deck` naming only `cover_image_path`, `apply` answers
-    `Ok(())` with the entry present and *"`cover_image_path` is not a deck column an undo step
-    may write"* without it — so taking it off breaks Ctrl+Z for every deck edit made before the
+    `Ok(())` with the entry present and _"`cover_image_path` is not a deck column an undo step
+    may write"_ without it — so taking it off breaks Ctrl+Z for every deck edit made before the
     upgrade, on every existing database, while a fresh worktree (whose steps were all written
     after) stays green.
 - **`deck_create` makes a whole deck in one INSERT, not a name to be configured afterwards**
   (changed 2026-08-14). `DeckInput` carries `name`, `formatKey`, `gameKey`, `description`,
   `coverCardId`, `folderId`, `theoryEnabled` and — since schema v40 — `virtualOnly`,
   (**`notes` was on this list until user schema v43**, which replaced the one column with a table
-  — see *Notes* at the foot of this page; a deck is still born with none, and now that is a fact
+  — see _Notes_ at the foot of this page; a deck is still born with none, and now that is a fact
   about a list rather than a `NULL`),
   because the "New deck" dialog now hosts the same
   settings form the settings dialog does and would otherwise be create-then-patch-then-setFolder:
@@ -1038,11 +1039,11 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   deck at all (`deck_set_folder` is still the only command that reaches the root of an existing
   deck's tree). **(2)** `cover_kind` is not settable and keeps its DDL default `card_art` — which
   since 2026-08-31 is the only word this app writes at all, so the rule now costs nothing where
-  it used to cost a round trip. Until then the *other* word was reached by
+  it used to cost a round trip. Until then the _other_ word was reached by
   `deck_set_cover_image`, which took a **path** and a **deck id** and could therefore only ever
   be a follow-up call; custom deck covers went and that command with them, so a deck's cover is
   `coverCardId` and is born in the same INSERT as everything else. **`cover_kind` is still a
-  column, still spells `'custom'` in its `CHECK`, and still syncs** — nothing *produces* the word
+  column, still spells `'custom'` in its `CHECK`, and still syncs** — nothing _produces_ the word
   any more, and a row arriving from a device on an older rung that carries it is tolerated, read
   as card art, and repaired the next time the reader picks a cover. **(3)** `theoryEnabled` at create sets the column and **moves**
   nothing, there being no live cards to move — `update_deck`'s route runs
@@ -1055,10 +1056,10 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   is **not cross-checked against `theoryEnabled`**, where the patch route's `deck_kind` clears
   whichever half a press did not name: there is nothing to clear on a row that does not exist
   yet, and a create that silently rewrote one of the two fields it was handed would be answering
-  a question the caller did not ask. What it *does* change is the one statement in this function
+  a question the caller did not ask. What it _does_ change is the one statement in this function
   that is not part of the INSERT — **a deck born virtual is given no `collection_folders`
   group**, `create_deck_group` sitting behind an `if`, because a deck that owns no cardboard has
-  nothing for that row to hold and its *absence* is what makes every owned readout answer 0 with
+  nothing for that row to hold and its _absence_ is what makes every owned readout answer 0 with
   no branch anywhere. The patch route reaches the same place destructively (it empties the group
   into `Recently removed` and deletes it); a deck being born holds none and is simply never given
   one. **(5)** a deck's birth stays
@@ -1228,9 +1229,9 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
 - **`decks.theory_mark_exact`, `decks.theory_mark_name` and `decks.theory_mark_unplanned` are
   which of the theory mark's three tiers this deck draws, and all three are on by default**
   (2026-09-07, the third 2026-09-08). `INTEGER NOT NULL DEFAULT 1` each — a Live row's mark says
-  either *this is the printing you planned* (the **exact** tier, green, **schema v38**) or *this
-  is that card in a printing you did not name* (the **name** tier, blue, v38) or *the plan does
-  not ask for this at all* (the **unplanned** tier, a red X, **v39**), and a deck may switch any
+  either _this is the printing you planned_ (the **exact** tier, green, **schema v38**) or _this
+  is that card in a printing you did not name_ (the **name** tier, blue, v38) or _the plan does
+  not ask for this at all_ (the **unplanned** tier, a red X, **v39**), and a deck may switch any
   of them off. `DEFAULT 1` is the whole of each upgrade: every deck that already exists draws all
   three marks from the first launch on the new build, so there is no backfill because there is
   nothing for one to do, and no deck sits in a state its reader has to discover. They ride
@@ -1243,20 +1244,20 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   grain finer: all three are `INTEGER` among the row's other `INTEGER`s, so a column inserted
   anywhere but last hands a bracket to a bool and nothing goes red.
   **Three columns rather than one enumerated one**, and the reason is expressive rather than
-  tidy: `none | exact | both` cannot spell blue *without* green, and blue without green is a real
+  tidy: `none | exact | both` cannot spell blue _without_ green, and blue without green is a real
   answer — a reader who cares that a card is present and not which printing it is. The third
-  settles that argument rather than extending it: *is this card in the plan at all* is a different
-  question from *which printing of it*, so no ordering of a single field turns red on while
+  settles that argument rather than extending it: _is this card in the plan at all_ is a different
+  question from _which printing of it_, so no ordering of a single field turns red on while
   leaving green and blue where they were. It is also why the off states are not symmetric, which
   is entirely TypeScript's business: green off **re-resolves an exact row as a name row**, blue
   with blue's number; blue off silences a name-only row and leaves green alone; red off silences
-  only the rows in neither map — and a *planned* row never falls through to red, whichever of the
+  only the rows in neither map — and a _planned_ row never falls through to red, whichever of the
   other two is off. **Rust stores three booleans and concludes nothing from any of them** —
   `AUTO_CATEGORY`'s rule and `bracket`'s: which tier a row lands in, and what number or glyph it
   carries, is `theoryMatchMark`'s.
   **`duplicate_deck` carries all three across** and `archived` still resets, the same line
   `separate_x_group` and `bracket` sit on: what describes the deck comes over, what state the deck
-  is *in* does not. All three are on `deck_undo::DECK_FIELDS` for `bracket`'s reason — an ordinary
+  is _in_ does not. All three are on `deck_undo::DECK_FIELDS` for `bracket`'s reason — an ordinary
   `deck_update` writes them and an ordinary history row records them — and **all three, never a
   subset**: one Save can move the whole set, so a list carrying only some of them restores half a
   press, which is worse than restoring none of it because the drawer would still name the change
@@ -1265,14 +1266,14 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   camelCase, the third, fourth and fifth multi-word field names `record_deck_edit` writes after
   `"xGroup"` and `"defaultCategory"` — so the same silent-drift rule applies, and **unlike
   `bracket` these three have `auditText.ts` arms**, pinned by `auditText.test.ts`; the third reads
-  *"Started marking cards not in the theory list"* / *"Stopped marking cards not in the theory
-  list"*. Three arms rather than one, `record_deck_edit`'s own reason: a reader who moved two
+  _"Started marking cards not in the theory list"_ / _"Stopped marking cards not in the theory
+  list"_. Three arms rather than one, `record_deck_edit`'s own reason: a reader who moved two
   switches in one Save made two decisions, and a single row saying "changed the theory marks"
   could be worded into neither. The payload carries the **boolean** on both sides and there is no
   `detail`, `xGroup`'s shape: a boolean's `from` is whatever its `to` is not, so "was off" under
   "turned it on" is a line of history spent saying nothing.
   **All three columns are on `capture::TABLES`' `decks` spec and travel to paired devices**,
-  `bracket`'s precedent at v26: which tier a deck draws is an answer *about the deck*, and two
+  `bracket`'s precedent at v26: which tier a deck draws is an answer _about the deck_, and two
   devices showing one deck's marks differently with nothing on screen explaining it is the
   failure that edit prevents. That spec spells its field list out by hand and **there is no fence
   in the other direction** — nothing asserts that every column of a synced table is on its spec —
@@ -1284,18 +1285,18 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   that half.
 - **`decks.virtual_only` is the third deck kind, and the kind is a _pair_ of booleans rather than
   a column of its own** (`INTEGER NOT NULL DEFAULT 0`, **schema v40**, 2026-09-08,
-  [issue #401](https://github.com/Msgaihede/mtg-grimoire/issues/401)). What the kind *does* is
+  [issue #401](https://github.com/Msgaihede/mtg-grimoire/issues/401)). What the kind _does_ is
   [the section below](#the-third-deck-kind-a-deck-with-no-cardboard-behind-it); this bullet is
   the storage of it. `theory_enabled`/`virtual_only` reads `0/0` regular, `1/0` theory-and-actual,
   `0/1` virtual, and `1/1` names none of the three.
   **`DEFAULT 0` is v34's choice and not v38's**, which is the same question answered opposite
-  ways one column apart: v38 defaults a *mark* on because the default is what the reader gets,
+  ways one column apart: v38 defaults a _mark_ on because the default is what the reader gets,
   and this defaults off because a kind is what a deck **is**, so the upgrade leaves every
   existing deck exactly as it was. **The enum was the alternative and it lost on what it would
   have had to rewrite**: `theory_enabled` is already named by three commands, a sync spec, an
   undo journal and a history payload, and a rung that rewrote it would have bought a second
   spelling of a fact all four readers would then have to be taught. The price is two columns that
-  *can* disagree, and `deck::update_deck` is where they are stopped — `deck_kind` resolves a
+  _can_ disagree, and `deck::update_deck` is where they are stopped — `deck_kind` resolves a
   patch's two `Option<bool>`s into the pair the UPDATE binds, so setting either flag clears the
   other in the values that are bound. **Not a `CHECK`, and this rung could not have carried
   one**: SQLite's documented `ADD COLUMN` restrictions rule out a table-level constraint and the
@@ -1305,40 +1306,39 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   **The positional trap is v39's read one grain sharper, and this is the ninth time the rule has
   been owed.** The column is **last** in `DECK_SELECT`'s named list, `deck_row` reads it at the
   last index and `deck::IMAGE_COL` moved 25 → 26 with it — and the column it most reads like a
-  neighbour of is `theory_enabled`, the *other half of the same pair*, so an index that landed
+  neighbour of is `theory_enabled`, the _other half of the same pair_, so an index that landed
   there would not merely swap two switches: it would hand a deck's kind to its own opposite, with
   both fields still holding a `0` or a `1` and all three kinds still looking like answers. **The
-  *move* is named here because it is a fact about the rung; the index is not, because it is a fact
+  _move_ is named here because it is a fact about the rung; the index is not, because it is a fact
   about today's column list** — `separate_x_group`'s rule above, which has already been paid once.
   Read both off `deck_row`.
   **It rides `DeckInput`, `DeckPatch`, `DeckRow`, `DeckBefore` and `deck_undo::DECK_FIELDS`, and
   the last of those is beside `theory_enabled` and never without it** — `update_deck` writes both
   columns whenever either is turned on, so a list carrying one and not the other would let Ctrl+Z
   put a deck's plan back while leaving it virtual, which is the `1/1` the pair exists to keep
-  out. **What an undo restores is the column and the group row, never the copies** (issue
-  #1113). `Op::Deck` settles the deck's `collection_folders` group with the kind
-  (`deck::settle_deck_group`): undone to Regular, the deck gets its group back, empty; undone to
-  Virtual, the group the press made goes — and a step back to Virtual over a group the reader has
-  filed copies into since is refused (`deck_undo::group_can_go`) rather than scattering them.
-  Before that, the column alone left a deck undone to Virtual still holding a group, and every
+  out. **What an undo restores is the column, the group row and the copies** (issues #1113 and
+  #1768). `Op::Deck` settles the deck's `collection_folders` group with the kind
+  (`deck::settle_deck_group`), doing the press's own act in each direction: undone to Regular, the
+  deck gets its group back and takes back every copy the switch to Virtual parked
+  (`reclaim_parked_copies`); undone to Virtual, the group is parked (`park_deck_group`) and goes —
+  including copies the reader filed into it since, which until #1768 made the step refused
+  (`deck_undo::group_can_go`, now gone) because nothing recorded where they had come from.
+  Before #1113, the column alone left a deck undone to Virtual still holding a group, and every
   later switch to Regular failed `idx_collection_folder_deck`; `update_deck`'s Regular arm now
   makes a group only when there is none, so a database already in that state recovers on the next
-  press. The **copies** filed into `Recently removed` stay where the press put them — that is
-  `collection_alloc`'s two moves' own standing, they record a history row and file no step at
-  all — because a rebuild would have to decide which copies in a shared holding area had come
-  from this deck, which nothing records.
-  **`duplicate_deck` carries it across**, on this list twice over: it is not a way of *reading* a
+  press.
+  **`duplicate_deck` carries it across**, on this list twice over: it is not a way of _reading_ a
   deck but what the deck **is**, and its `DEFAULT 0` runs the failure the opposite way from the
-  theory marks' — a copy that came back an ordinary deck would be *more* connected to the
+  theory marks' — a copy that came back an ordinary deck would be _more_ connected to the
   collection than its original, and the app would immediately start offering to buy cards for it.
   A virtual copy is given no group either, `create_deck`'s `if` reached from the other side, and
   `virtual_only` comes back out of the INSERT's own `RETURNING` rather than being read twice.
   **The audit word is `virtualOnly`**, camelCase, the sixth multi-word key `record_deck_edit`
   writes after `xGroup`, `defaultCategory` and the three theory marks — so the same silent-drift
-  rule applies, and it has an `auditText.ts` arm (*"Made the deck virtual"* / *"Made the deck
-  track your collection again"*) pinned by `auditText.test.ts`. Booleans on both sides and no
+  rule applies, and it has an `auditText.ts` arm (_"Made the deck virtual"_ / _"Made the deck
+  track your collection again"_) pinned by `auditText.test.ts`. Booleans on both sides and no
   `detail`, `xGroup`'s shape. The copies the write releases and the group it takes away are
-  deliberately **not** recorded here: those land on the *collection*, and a reader looking for
+  deliberately **not** recorded here: those land on the _collection_, and a reader looking for
   where their cards went finds them in `Recently removed`, which is what that folder is for.
   **And it is on `capture::TABLES`' `decks` spec, which is the strongest case that hand-written
   list has ever had.** A deck that is virtual on the machine it was made on and an ordinary deck
@@ -1347,7 +1347,7 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   there is still **no fence in the other direction**, so the name needed a deliberate edit rather
   than travelling for free. **Only the flag travels**: the group `update_deck` deletes is a
   `collection_folders` row and the copies it releases are `collection_entries` rows, both synced
-  tables of their own, so both halves of the transition arrive as ops about *those* tables from
+  tables of their own, so both halves of the transition arrive as ops about _those_ tables from
   the same press and nothing re-derives a side effect from a boolean. `DEFAULT 0` is what makes
   the old-peer direction safe, `theory_mark_*`'s note verbatim: a deck built from an op a device
   one rung back sent arrives as an ordinary deck, which is the only thing that device can have
@@ -1359,7 +1359,7 @@ behind` true rather than hoped for; `every_deck_write_leaves_exactly_one_audit_r
   or a name**, id wins when both arrive, neither is refused in words, and the name is
   found-or-created (the word being TypeScript's `autoCategoryFor` to compute, because which
   pile a card belongs in is domain logic); `deck_add_card_to_other_list(deckId, cardId,
-  fromCategoryId, variant, finish, quantity)`, the add with a third way to name the pile — see
+fromCategoryId, variant, finish, quantity)`, the add with a third way to name the pile — see
   its own bullet below; `deck_set_card_quantity(deckId, cardId, categoryId,
 variant, quantity)`; `deck_move_card(deckId, cardId, fromCategoryId, toCategoryId,
 toCategoryName, variant)`, which stays inside one variant and takes **either an id or a name
@@ -1414,9 +1414,9 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
   source** when the target list lacks it (the rule in the one-list bullet above, and the owner's
   choice over a plain name match). It resolves inside the transaction and **after
   `touch_deck`**, so a deleted deck still answers `GONE` first. Two refusals of its own:
-  **`NO_OTHER_LIST`** (*This deck keeps one list, so there is no other list to add to.*) for a
-  deck whose `theory_enabled` is off, and **`SAME_LIST`** (*That category is already in the list
-  the card is going to.*) for a source pile of the target list; a pile that is not this deck's is
+  **`NO_OTHER_LIST`** (_This deck keeps one list, so there is no other list to add to._) for a
+  deck whose `theory_enabled` is off, and **`SAME_LIST`** (_That category is already in the list
+  the card is going to._) for a source pile of the target list; a pile that is not this deck's is
   `CATEGORY_GONE`, as in `counterpart_in` itself. The page sends a quantity of 1 — one copy per
   press, every other add's rule — and the grain folds it, so a second press is a second copy.
   - **The history row is an ordinary `add` in the target list**, naming the counterpart pile, and
@@ -1461,7 +1461,7 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
   empty a deck is the list in front of them.
   - **The undo step is one `Cell::pile` per pile that held cards, not one wide cell over the
     deck.** `clear_variant` runs a `SELECT DISTINCT category_id … WHERE deck_id = ?1 AND
-    variant = ?2` before the `DELETE` and makes a cell out of each id, so the step's scope is
+variant = ?2` before the `DELETE` and makes a cell out of each id, so the step's scope is
     exactly the columns that had something in them and a column that was already empty costs
     nothing. It is deliberately **not** `deck_undo::read_variant`, which would answer the same
     rows here: that reader pairs with `record_variant`'s `Op::Variant`, while `record_cells` reads
@@ -1485,7 +1485,7 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
     `release_group_copies` per row, read and released inside the same transaction and before the
     rows are gone, so a clear that fails half way has moved nothing. A `deck_cards` row is an
     intention and a row in the group is cardboard the reader owns; emptying the list does not stop
-    them owning it, and left undone this would put *every* copy of a cleared deck under a deck
+    them owning it, and left undone this would put _every_ copy of a cleared deck under a deck
     that has never heard of them. **`theory` releases nothing** and not as an optimisation: a plan
     holds no cards (`collection_alloc::THEORY_HOLDS_NOTHING`), so the loop never runs — and since
     2026-09-01 that `variant == LIVE` question is asked inside the helper rather than at each call
@@ -1539,7 +1539,7 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
   reader is worth stating plainly, because it is a real consequence rather than a detail**: the
   freshly imported rows own nothing until the copies are filed back by hand, exactly where
   **Clear actual list…** leaves them. The alternative is not "the copies stay attached" — a
-  `collection_entries` row is filed against a *printing* in a deck's group and the list that
+  `collection_entries` row is filed against a _printing_ in a deck's group and the list that
   replaced it may name none of them, so the choice was between copies sitting in a holding area
   the reader can see and copies filed under a deck that has no row for them, which since v25 means
   invisible on the Collection page and unavailable to every other deck. **`theory` releases
@@ -1588,14 +1588,14 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
   - **`label_id` coalesces where `quantity` sums**, in the same `ON CONFLICT`:
     `label_id = coalesce(deck_cards.label_id, excluded.label_id)`. That asymmetry is what a `merge`
     promises — two copies of a card are three copies, but a label the reader put on a row by hand
-    is a decision this import may not overturn. It is also what an *unticked* label sends: the
+    is a decision this import may not overturn. It is also what an _unticked_ label sends: the
     item simply carries no `label_name`, and an item that says nothing about a label leaves the row
     alone.
   - **A name with no colour beside it is refused rather than defaulted.** `deck_labels.color` is
-    NOT NULL and picking what a colour *is* belongs to the webview (the Rust/TS boundary), so
+    NOT NULL and picking what a colour _is_ belongs to the webview (the Rust/TS boundary), so
     inventing one here would be this module making a display decision. `toImportItems` sends the
     two together or neither, and `PlannedLabel` is where a group that carried no hex gets
-    `DEFAULT_LABEL_COLOR` — on the *step*, so the swatch the reader sees is the colour the row
+    `DEFAULT_LABEL_COLOR` — on the _step_, so the swatch the reader sees is the colour the row
     would really be made with.
   - **`ImportOutcome::labels_created` counts the rows the import _made_**, and the `add` audit row
     carries the same number as `labelsCreated`. A label the reader already had costs nothing and is
@@ -1605,11 +1605,12 @@ variant)`; `deck_missing_to_wishlist(deckId, folderId?)`, which reads `live` and
 
   **The undo step sweeps them.** `record_variant` takes a third "before" — `deck_undo::label_ids`,
   the whole table, since a label belongs to no deck — and `push_made_labels` diffs it exactly as
-  `push_made_categories` diffs the piles. On the **redo** side `Op::Labels` restores *before*
+  `push_made_categories` diffs the piles. On the **redo** side `Op::Labels` restores _before_
   `Op::Variant` inserts, and that order is not a nicety: `deck_cards.label_id` is a real foreign
   key and `insert_cards` writes each restored row's label through `remap.label`, so the cards have
   nowhere to point until the label is back. `deck_undo::tests::undoing_an_import_sweeps_only_the_
 labels_it_made` is the proof that the reader's own labels are not swept with them.
+
 - **`import_resolve` is the import's read half, and it answers the one question TypeScript
   cannot**: which printing in this app's corpus a name means. Six statements, prepared once and
   reused down the list, tried narrowest first — a set **and** a collector number; the set with the
@@ -1652,13 +1653,13 @@ labels_it_made` is the proof that the reader's own labels are not swept with the
   either direction** (issue #545, 2026-09-28), and Rust reading the file is why **no `fs:`
   permission is granted anywhere**. It was `import_read_file(path)` until then, taking the path the
   page's `open()` answered on the argument that a webview that can only _name_ a file needs no
-  filesystem permission — true, and beside the point: the command took *any* path a script in the
+  filesystem permission — true, and beside the point: the command took _any_ path a script in the
   page named, which made it a read of any text file up to 1 MB. `export_write_file` shared that
   shape and was fixed the same way (`export_save_file`); `deck_set_cover_image` shared it until
   custom deck covers went on 2026-08-31. The page is granted no `dialog:` permission now.
-  *(The next two sentences are the 2026-08-12 design, and issue #555 replaced both: the cap is a
+  _(The next two sentences are the 2026-08-12 design, and issue #555 replaced both: the cap is a
   bounded read rather than a metadata check, and the decode is never lossy for a Western European
-  file. `import.rs`'s `read_bounded` and `decode` are the current rules.)* The
+  file. `import.rs`'s `read_bounded` and `decode` are the current rules.)_ The
   1 MB cap (`MAX_IMPORT_BYTES`, shared with the paste path so the two cannot disagree) is read off
   the **metadata**, so a 200 MB file pointed at by mistake is refused without ever being pulled
   into memory. Decoding is `from_utf8_lossy` **deliberately**: a Windows-1252 apostrophe in one
@@ -1684,10 +1685,10 @@ labels_it_made` is the proof that the reader's own labels are not swept with the
   2026-08-16.
 
   | Fixture               | rows | headings | card lines | copies | `()` | `^label^` | `//` names | `{noDeck}` first |
-  | --------------------- | ---- | -------- | ---------- | ------ | ---- | ------- | ---------- | ---------------- |
-  | `ARCHIDEKT_SECTIONED` | 132  | 14       | 105        | 117    | 0    | 44      | 7          | 17               |
-  | `ARCHIDEKT_FLAT`      | 88   | 0        | 88         | 100    | 0    | 43      | 5          | 0                |
-  | `EMPTY_HINT_LIST`     | 88   | 0        | 88         | 100    | 33   | 0       | 0          | 0                |
+  | --------------------- | ---- | -------- | ---------- | ------ | ---- | --------- | ---------- | ---------------- |
+  | `ARCHIDEKT_SECTIONED` | 132  | 14       | 105        | 117    | 0    | 44        | 7          | 17               |
+  | `ARCHIDEKT_FLAT`      | 88   | 0        | 88         | 100    | 0    | 43        | 5          | 0                |
+  | `EMPTY_HINT_LIST`     | 88   | 0        | 88         | 100    | 33   | 0         | 0          | 0                |
 
   Three cross-checks fall out of that table and are worth more than any assertion invented for the
   purpose. **105 − 17 = 88 and 117 − 17 = 100**: the two flat lists are the sectioned one minus its
@@ -1740,11 +1741,11 @@ labels_it_made` is the proof that the reader's own labels are not swept with the
   preview half is measured; the **click → path half is not**, and with the cover command deleted
   on 2026-08-31 the import is the only `dialog:allow-open` caller left for that gap to be closed
   against (`export_write_file` goes through `allow-save`, and has the same gap of its own).
-  *(2026-09-28, issue #545: Rust opens both dialogs now — `import_pick_file` and
+  _(2026-09-28, issue #545: Rust opens both dialogs now — `import_pick_file` and
   `export_save_file` take no path, and the page is granted no `dialog:` permission — so neither
   command can be driven with a path any more. The gap is unchanged in kind: the click → chosen
   file half is the native window's, and the read and the write after it are unit-tested over real
-  files.)*
+  files.)_
 - **Driven in the shipped window 2026-08-12**, `pnpm tauri dev` — so a **debug** build with
   Vite serving the frontend (`/src/main.tsx` in the page's script list, which is the cheap proof
   that no stale embedded `dist/` is being measured — still `/src/main.tsx` since 2026-10-08, now
@@ -1928,8 +1929,8 @@ Halfling`, the one non-legendary creature among its 56 creatures, was correctly 
   printing, id and label — and land on `toCardId` in the same pile, variant and finish: a new row
   wearing the old one's label, or a fold onto a row already there (`label_id = coalesce(…)`, the
   swap's rule), answered as the same `SwapResult`. Every swap refusal applies, plus two of its
-  own: `SPLIT_NONE` for a quantity below one, and a quantity at or above the row's (*a split has
-  to leave at least one behind* — moving every copy is the swap). One transaction, one `swap`
+  own: `SPLIT_NONE` for a quantity below one, and a quantity at or above the row's (_a split has
+  to leave at least one behind_ — moving every copy is the swap). One transaction, one `swap`
   history row whose payload carries `split: <copies>` (`AUDIT_KINDS` is CHECK-constrained, so
   the count is what tells `auditText.ts`'s sentence apart), and one undo step over both cells.
   It runs `release_unclaimed_copies` for the swap's reason. The page presses it from
@@ -2172,7 +2173,7 @@ write lock (told `database is busy` past a few hundred), N undo steps against a 
   one at a time. **The step counts the journalled rows it covers** (`Step::covers`, absent from a
   single command's step and from a batch's filed before it), and `deck_undo_state` answers it beside
   each entry (`undoCovers` / `redoCovers`, `null` for one), so the buttons read `Undo — Moved 50
-  cards` in the keyed row's verb (`auditText.ts`' `stepSentence`) rather than naming the last card;
+cards` in the keyed row's verb (`auditText.ts`' `stepSentence`) rather than naming the last card;
   the reversal's history row carries it too (`{"field":"undo","of":…,"covers":50}`), and the drawer
   reads `Undid: Moved 50 cards`. A mixed batch — a drop of desk and search cards — is worded by its
   last op's verb, which is all the keyed row can tell.
@@ -2186,7 +2187,7 @@ write lock (told `database is busy` past a few hundred), N undo steps against a 
   (the backstop a single cut gets from `with_write`). A batch whose every landed op is a cut files no
   step. Any other removal (a theory row, a virtual deck) is the stepper's zero and is journalled like
   any write. `collectionMoved` tells the page to re-read the collection.
-- **`variant` is the list written.** For `addToOtherList` that is the list the copies go *into*, so
+- **`variant` is the list written.** For `addToOtherList` that is the list the copies go _into_, so
   those ops never share a batch with this list's writes.
 
 The page's side is `useDeckCore`'s `applyEdits` (the editor's own requests, planned on the single
@@ -2204,12 +2205,12 @@ wishlist at all: nothing in it is owned, missing, pullable or shoppable, because
 cardboard for any of those words to be about.
 
 The column itself, the pair it belongs to and everything it rides are in the
-`decks.virtual_only` bullet above; everything here is what the kind *does*.
+`decks.virtual_only` bullet above; everything here is what the kind _does_.
 
 ### It keeps one ordinary `live` list, and two SQL literals are why
 
 This is the decision most worth reading twice, because the wrong answer is the intuitive one. A
-virtual deck reads exactly like *a plan with no actual version*: the reader never meets the word
+virtual deck reads exactly like _a plan with no actual version_: the reader never meets the word
 `Actual`, there is no variant switch, there is one list. So the tempting shape is to keep its rows
 in `theory` and be done.
 
@@ -2268,7 +2269,7 @@ that never held a copy. None of them grew a fence, and none needed one.
 
 - **Becoming virtual releases the deck's copies and drops the group.**
   `release_unclaimed_copies` first, then `release_live_copies`, and **the order is the rule
-  rather than a preference**: the first releases what the group holds *over* what the live list
+  rather than a preference**: the first releases what the group holds _over_ what the live list
   claims, the second releases the claim itself, and running them the other way round computes the
   surplus against a group the second call has already emptied — leaving a group holding more
   copies than its list names, exactly where it was. Between them they are total, which is what
@@ -2279,10 +2280,24 @@ that never held a copy. None of them grew a fence, and none needed one.
   reaches the same place from the other side and re-files by hand because it is taking a whole
   sub-tree; a deck's group has no children and this deck is not going anywhere, so the two shared
   helpers are the whole of it.
-- **Ceasing to be virtual makes the group again, empty — and fetches nothing back.** The copies
-  are in `Recently removed` where the reader can see them, and a re-fetch would have to decide
-  which rows in a shared holding area had come from this deck, which nothing records. The group
-  is named with the name the deck is called *after* this patch, the rename above having already
+- **Becoming virtual records what it parks first** (user schema v70, issue #1768).
+  `park_deck_group` writes one `deck_parked_copies` row per collection row the group holds —
+  its grain minus the folder, and its quantity — before the two release calls file them into
+  `Recently removed`. That shared folder folds every copy into whatever already sits at its grain,
+  so the ledger is the only record of which copies were this deck's. Appended, never replaced: a
+  deck that left Virtual on another device (the flag arrives by sync and none of this runs) and
+  is parked again here keeps both records.
+- **Ceasing to be virtual makes the group again and takes its parked copies back.**
+  `reclaim_parked_copies` matches each ledger row at the whole grain in `Recently removed` and
+  moves the smaller of what it parked and what that row still holds into the new group, then
+  clears the ledger. Only `Recently removed` is read and only up to what the ledger names, so a
+  copy waiting there from elsewhere stays, and a parked copy the reader has since filed into a
+  binder or another deck stays where they put it. Before #1768 the group came back empty and the
+  reader had to assign every card again — the reporter's Theory + Actual deck switched to Virtual
+  by accident. The ledger is device-local; a switch back on a device that did not park makes an
+  empty group, as before. `delete_deck`, `create_deck` and `duplicate_deck` clear a deck id's
+  ledger by hand, because the foreign key's cascade only holds where `PRAGMA foreign_keys` is on
+  and a deck id is a rowid a later deck can be given. The group is named with the name the deck is called _after_ this patch, the rename above having already
   run in the same transaction: a group made with the old name would be a drawer labelled with a
   name the gallery stopped using one statement earlier.
 
@@ -2294,21 +2309,21 @@ only other thing that could have been true — and a virtual deck's theory switc
 ### Nine refusals, in words rather than in zeroes
 
 Every entry point that touches the collection or the wishlist on a deck's behalf refuses a virtual
-deck by name. One sentence, `deck::VIRTUAL_HOLDS_NOTHING` — *"A virtual deck keeps no cardboard,
-so it has nothing to compare with your collection."* — named on the crate rather than per call
+deck by name. One sentence, `deck::VIRTUAL_HOLDS_NOTHING` — _"A virtual deck keeps no cardboard,
+so it has nothing to compare with your collection."_ — named on the crate rather than per call
 site, because a sentence spelled six times is a sentence that will be spelled six ways.
 
-| Module | Where |
-| --- | --- |
+| Module             | Where                                      |
+| ------------------ | ------------------------------------------ |
 | `collection_alloc` | `collection_to_deck`, `deck_to_collection` |
-| `deck_missing` | `plan`, `to_collection` |
-| `deck_pull` | `plan`, `from_collection` |
-| `deck_quick_add` | `quick_add` |
-| `deck_theory` | `missing_to_wishlist` |
-| `deck` | `missing_to_wishlist` |
+| `deck_missing`     | `plan`, `to_collection`                    |
+| `deck_pull`        | `plan`, `from_collection`                  |
+| `deck_quick_add`   | `quick_add`                                |
+| `deck_theory`      | `missing_to_wishlist`                      |
+| `deck`             | `missing_to_wishlist`                      |
 
 **In words rather than by answering zero, and that was the tempting one.**
-`owned_by_printing` already answers 0 for a deck with no group, so a *"0 owned, all missing"*
+`owned_by_printing` already answers 0 for a deck with no group, so a _"0 owned, all missing"_
 readout is what a virtual deck would silently produce — and that is precisely the wrong answer,
 because it tells the reader they are short of a hundred cards they never meant to buy. The
 refusal is what turns that into a sentence.
@@ -2316,14 +2331,14 @@ refusal is what turns that into a sentence.
 Two of the nine are **reads**, and the argument for refusing there is one step further along.
 `deck_missing::plan` and `deck_pull::plan` both answer an empty vector in the ordinary course —
 a deck short of nothing is zero rows and is not a failure — so a virtual deck could have been
-handed that same emptiness. It is the *dishonest* one here, because those zero rows already
+handed that same emptiness. It is the _dishonest_ one here, because those zero rows already
 **mean** something: `deck_missing::plan`'s doc words its dialog's reading of them as a cheerful
-*All owned.*, and `deck_pull::plan`'s as *there is nothing in your collection this deck needs* —
+_All owned._, and `deck_pull::plan`'s as _there is nothing in your collection this deck needs_ —
 over a deck that owns nothing by definition, which is a reader being told they have finished
 collecting a deck that was never about collecting. The two reads refuse together or the two
 dialogs disagree about what a deck is.
 
-`deck::missing_to_wishlist` is the press that would otherwise have succeeded *loudly* and wrongly:
+`deck::missing_to_wishlist` is the press that would otherwise have succeeded _loudly_ and wrongly:
 `live_shortfall` reads what the deck plays against what its group holds, a virtual deck has no
 group, so every card comes back missing and one button would put the entire decklist on the
 reader's shopping list.
@@ -2340,7 +2355,7 @@ route's conditions held, and the refusal landed where a card should have been re
 back to this side: the absolute write, `deck_set_card_quantity`, is the right command for a deck
 with no group and is already what the same hook falls back to for a theory row, so the refusal
 below stays exactly as strict. What it says about these nine fences is that a refusal is a
-*backstop* rather than a design — a command that can only ever answer in words is one the near
+_backstop_ rather than a design — a command that can only ever answer in words is one the near
 side should not be calling — and this is the one of the nine whose caller was a write rather than
 a readout, which is why a sweep for owned figures could not have found it. Full note:
 [`packages/ui/features/decks/CLAUDE.md`](../../packages/ui/features/decks/CLAUDE.md)'s **Known open bugs**, which
@@ -2353,9 +2368,9 @@ keeps the account rather than the entry.
   `deck::GONE`. The stamp the fence then lets through rolls back with the transaction, so nothing
   is paid for it. `collection_to_deck`, `deck_missing::to_collection`, `deck_pull::from_collection`
   and `deck_quick_add::quick_add` are all this shape, and each of the last three calls the fence a
-  *rider* on the stamp rather than a numbered step of its own: the numbered steps are the press,
+  _rider_ on the stamp rather than a numbered step of its own: the numbered steps are the press,
   and this asks whether the press applies to this deck at all.
-- **Ahead of the group, the pile and the re-plan.** In all four the refusal names the *deck*
+- **Ahead of the group, the pile and the re-plan.** In all four the refusal names the _deck_
   rather than the folder it does not have, and in `deck_quick_add` it is specifically ahead of
   `plays_card`, which **cannot stand in for it**: a virtual deck's live list plays its cards
   perfectly well, and what it has none of is copies.
@@ -2382,7 +2397,7 @@ keeps the account rather than the entry.
 
 **`is_virtual` answers the fact and never the conclusion**, which is this crate's own boundary and
 the reason it is a `bool` rather than a `Result<(), String>` that refuses on the caller's behalf.
-Every one of the nine is a *different* refusal, and a helper that raised could not then be asked
+Every one of the nine is a _different_ refusal, and a helper that raised could not then be asked
 the question for any other purpose. `deck_group` is the neighbour that makes the same choice for
 the same reason.
 
@@ -2391,7 +2406,7 @@ the same reason.
 - **`deck_quick_add_wishes` takes no deck id at all.** It is a pure read of `wishlist_entries`
   for a printing and a finish, so a fence would mean inventing a parameter for the sole purpose
   of refusing on it. What keeps it off a virtual deck is the caller — the menu row leading there
-  is not offered on one — and the write it leads *to* refuses on its own account. The comment
+  is not offered on one — and the write it leads _to_ refuses on its own account. The comment
   where the fence would be is deliberate: this is where a reader looks for the missing one.
 - **`deck_theory::theory_slots` and `theory_diff` get none.** They are the plan-versus-live
   comparison, and a virtual deck's `theory_enabled` is `0` by construction, so they are already
@@ -2410,7 +2425,7 @@ the same reason.
 rules that bind it, including the trap this whole feature turns on: **`variant === "live"` no
 longer answers whether a deck reads the collection.** Ten or so surfaces used to ask it that way,
 and a virtual deck's rows are `live` rows on purpose, so every one of them needed a second fact
-about the *deck*.
+about the _deck_.
 
 ## The pull: filling a hole the list already has
 
@@ -2420,10 +2435,10 @@ A deck lists four Bolts and its group holds one, so the editor reads `3 missing`
 three more in a binder. One press moves them.
 
 **It writes no `deck_cards` row, and that is the whole of what separates it from
-`collection_to_deck`.** That command is *"add this card to the deck"*, so it folds the quantity
+`collection_to_deck`.** That command is _"add this card to the deck"_, so it folds the quantity
 into the list — `ON CONFLICT … DO UPDATE SET quantity = deck_cards.quantity + excluded.quantity` —
 as well as moving the cardboard. Pointing it at a four-copy line the reader is three short of
-would make the line seven. A shortfall is a fact about *where copies sit* and about nothing else,
+would make the line seven. A shortfall is a fact about _where copies sit_ and about nothing else,
 so the write that fills one touches one table.
 
 **Two commands, and the read is the interesting half.** `deck_pull_plan` answers what the live
@@ -2444,7 +2459,7 @@ before anything moves.
   owned/missing counts at, not a narrower one.** Through 2026-09-06, owned/missing was attributed
   at the **oracle** grain — `owned_by_oracle`, "a Bolt is a Bolt" — so an Alpha Bolt filed in the
   group made an M10 line read as owned while the pull, matching exactly, could offer nothing for
-  it: a deck could read *N missing* with a dialog that honestly had no candidates for any of it.
+  it: a deck could read _N missing_ with a dialog that honestly had no candidates for any of it.
   `owned_by_printing` closed that by narrowing the **count** to `(card_id, finish)` — the same
   pair `CANDIDATE_SQL` matches on — rather than by widening the
   pull, so the two no longer disagree about what "owned" means. What survives unchanged is the one
@@ -2471,8 +2486,8 @@ The root first, then `Recently removed`, then the reader's own folders by `sort_
 broken oldest-row-first, which is `take_copies`' own rule. It ranks by **how little of the
 reader's filing a pull disturbs**: the root is a decision nobody has made and the holding area is
 the app's own transient bin, where a folder somebody named is a decision they made on purpose. It
-is only a pre-pick — every candidate stays in the dialog's picker, which is the issue's *"prompt
-the user to choose which option to pull from"*.
+is only a pre-pick — every candidate stays in the dialog's picker, which is the issue's _"prompt
+the user to choose which option to pull from"_.
 
 ### All-or-nothing, and no undo step
 
@@ -2482,7 +2497,7 @@ already filled. One disagreement refuses the whole batch in words and moves noth
 
 That strictness is bought by the absence below rather than by taste. **The write files no
 `deck_undo` step**, for `collection_to_deck`'s reason exactly: `take_copies` files the copies
-*through the merge*, so a source row may have been folded into whatever the group already held
+_through the merge_, so a source row may have been folded into whatever the group already held
 and no longer exists to restore — and putting them back is a quantity moved between two folders,
 which is a command run backwards and the one design that journal rejects. So a half-applied pull
 would leave copies in neither place the reader was looking at, with no press that takes it back.
@@ -2502,7 +2517,7 @@ reader's whole deck history for a spelling. `commit_import` met this first and r
 third time and the third reuse.
 
 **`delta` is 0 and that is honest.** `delta` is what the drawer's day header adds up, and the
-deck's *list* gained nothing — only its custody did.
+deck's _list_ gained nothing — only its custody did.
 
 ## The quick add: recording cardboard nobody had written down
 
@@ -2538,7 +2553,7 @@ level down: a `collection_entries` row is created, and the facet index's `owned`
 rows.
 
 **And `NOT_IN_DECK` is doing real work here rather than being copied across.** Issue #358's
-invariant is *every copy in a deck's group is backed by a row in that deck's list*, and a write
+invariant is _every copy in a deck's group is backed by a row in that deck's list_, and a write
 that can conjure a placement out of nothing is precisely the write that could break it. The fence
 is the one `collection_to_deck` grew — `deck::plays_card`, `PLAYED_KEY`'s
 `coalesce(c.oracle_id, dc.card_id)`, the **live** list only — reused rather than respelled.
@@ -2564,7 +2579,7 @@ match reaches the picker.
 menu costs no round trip on a surface a reader opens constantly, and the key —
 `["wishlist", "forPrinting", cardId, finish ?? ""]` — is spelled once in `useDeck.ts` so that
 fetch and any observer of it cannot disagree about what they are sharing. **It names no deck**,
-because a wish does not: which deck the press came from decides where the *copies* are filed and
+because a wish does not: which deck the press came from decides where the _copies_ are filed and
 says nothing about which shopping lines could be cleared.
 
 ### Two wish predicates: the card for the picker, the printing for the batch
@@ -2575,13 +2590,13 @@ matches `w.card_id = ?1` or the wish's `oracle_id` equal to the pressed printing
 printing, another finish and an any-printing wish are all offered; `chooseWish` opens
 `QuickUnwishDialog` for **one or more** of them, and each row shows its picture, printing, finish
 and folder. The write's re-check (`take_wish`) was widened to match: a named wish must be for the
-same *card* and nothing else. The reason is the reader's report: the narrow read hid the line they
+same _card_ and nothing else. The reason is the reader's report: the narrow read hid the line they
 meant — a wish for another art, or one filed in a folder — and a lone match was cleared without
 their seeing which line it was. Whether M10 copies settle a wish for the Alpha printing is the
 reader's call, so the picker offers it and they make it.
 
 **The deck-wide batch keeps the narrow predicate below**, through `deck_quick_add::wishes`,
-because `deck_missing` clears a lone match *without asking*, and a guess is only safe where the
+because `deck_missing` clears a lone match _without asking_, and a guess is only safe where the
 wish names exactly the cardboard recorded. Everything in the rest of this section is about that
 narrow read.
 
@@ -2599,7 +2614,7 @@ neither an oversight:
 stopped asking when it stopped comparing itself to the collection at all; the predicate below is
 now this module's own and is the only place the shape is written.
 
-- **The narrowing is on the printing, and it is the pull's narrowing exactly.** A wish for *any*
+- **The narrowing is on the printing, and it is the pull's narrowing exactly.** A wish for _any_
   printing of the card is left standing after a quick add, the same way the pull leaves an Alpha
   Bolt out of an M10 line — and for the same trade: nothing is ever struck off a shopping list
   that is not the piece of cardboard the reader has just written down. Such a wish is simply left
@@ -2615,16 +2630,16 @@ regular and `collection_entries` stores the word, which is why the collection ha
 
 ### The order of the write is the rule
 
-`collection_to_deck`'s discipline, one transaction, and every step is *placed* rather than merely
+`collection_to_deck`'s discipline, one transaction, and every step is _placed_ rather than merely
 present:
 
 1. **Zero copies are refused** — `collection::ZERO_ADD`, widened rather than respelled. Adding
    zero is a no-op dressed as a write, and would conjure a row on a card nobody said they had.
 2. **`touch_deck` first**, so a stale editor holding a deleted deck's id hears `deck::GONE`.
-   *That deck is gone* and *that deck does not play this card* are different things to tell a
+   _That deck is gone_ and _that deck does not play this card_ are different things to tell a
    reader, and the order is the only thing that decides which one arrives.
 3. **`plays_card`, else `collection_alloc::NOT_IN_DECK`.** It reads the live list only, so a card
-   the deck merely *plans* is refused here with no theory fence of its own. The sentence is
+   the deck merely _plans_ is refused here with no theory fence of its own. The sentence is
    `NOT_IN_DECK` rather than `THEORY_HOLDS_NOTHING`, which is narrower than the whole truth and
    still the true answer to what was asked: this deck's live list does not play this card.
 4. **`deck_group`, else `collection_alloc::NO_DECK_GROUP`.**
@@ -2633,7 +2648,7 @@ present:
    instead of making a second one — schema v24's folder term is what makes that a fold rather than
    a move. **Every `EntryInput` field but the five this press knows is at its empty value**
    (`..Default::default()`, so a column added later needs no line here): a menu row records
-   *copies*, and a purchase price or an acquisition source it invented would be provenance nobody
+   _copies_, and a purchase price or an acquisition source it invented would be provenance nobody
    entered. The condition is `MENU_CONDITION` — TypeScript's, `"NM"`, the same constant every
    other menu add records at, imported rather than respelled so the two cannot drift.
 6. **The wish, re-read inside the transaction.** The dialog's answer is a round trip old, which is
@@ -2649,10 +2664,10 @@ its own.
 
 Two new sentences, each a sentence and never a constraint failure — `deck::set_folder`'s rule:
 
-| Constant | Sentence |
-| --- | --- |
-| `WISH_GONE` | That wishlist line is not there any more. |
-| `WISH_WRONG_CARD` | That wishlist line is not for this card. |
+| Constant          | Sentence                                  |
+| ----------------- | ----------------------------------------- |
+| `WISH_GONE`       | That wishlist line is not there any more. |
+| `WISH_WRONG_CARD` | That wishlist line is not for this card.  |
 
 ### The history row is the fourth reuse of `move`, and `AUDIT_KINDS` still stays at nine
 
@@ -2684,7 +2699,7 @@ after it; the list gained nothing and what backs it did.
 
 ### And there is no undo step, for a sharper reason than the pull's
 
-The pull files none because `take_copies` moves copies *through the merge* and a source row may
+The pull files none because `take_copies` moves copies _through the merge_ and a source row may
 no longer exist to restore. This one files none because there is nothing an undo step could
 express: `deck_undo` restores rows of `deck_cards` and touches no collection table at all, and
 this write changes **no** `deck_cards` row. A step carrying nothing is not a step. The way back is
@@ -2765,13 +2780,13 @@ against a shortfall of 4 are one refusal rather than two accepted writes.
 
 Five sentences, two of them borrowed from `deck_pull` rather than respelled:
 
-| Refusal | When |
-| --- | --- |
-| `NOTHING_PICKED` | an empty batch, refused before the transaction opens |
-| `collection::ZERO_ADD` | a pick of zero or fewer |
+| Refusal                        | When                                                           |
+| ------------------------------ | -------------------------------------------------------------- |
+| `NOTHING_PICKED`               | an empty batch, refused before the transaction opens           |
+| `collection::ZERO_ADD`         | a pick of zero or fewer                                        |
 | `deck_pull::NOT_SHORT_OF_THAT` | the card is in `cards`, and the deck is not short of that pair |
-| `deck_pull::MORE_THAN_MISSING` | the picks for one row sum past its shortfall |
-| `LEFT_THE_DATABASE` | the printing left `cards` between the read and the press |
+| `deck_pull::MORE_THAN_MISSING` | the picks for one row sum past its shortfall                   |
+| `LEFT_THE_DATABASE`            | the printing left `cards` between the read and the press       |
 
 The last two are told apart on purpose: "the deck does not want them" and "the card is gone" are
 different things for a stale dialog to hear, and one sentence covering both tells it nothing it
@@ -2805,11 +2820,11 @@ is on by default.
 
 The fifth reuse of `move` with a payload key nothing else writes:
 `{"quickAdd": {"copies": N, "wishes": M}}`, `card` NULL, `delta` 0 — byte for byte the quick add's
-shape with the batch's totals, so `auditText.ts`'s `quickAddLine` renders it as *"Recorded N copies
-for this deck"* with *"M copies off your wishlist"* under it and **needed no change at all**.
+shape with the batch's totals, so `auditText.ts`'s `quickAddLine` renders it as _"Recorded N copies
+for this deck"_ with _"M copies off your wishlist"_ under it and **needed no change at all**.
 
 **One row, not one per printing**, because the reader did one thing. `delta` is 0 and honest: the
-*list* gained nothing, since a 4-copy line the reader was 3 short of is still a 4-copy line.
+_list_ gained nothing, since a 4-copy line the reader was 3 short of is still a 4-copy line.
 
 `deck_missing_to_collection` is **not** in `every_deck_write_leaves_exactly_one_audit_row`'s case
 list, which matches the two crossings that landed before it; see the note on that sweep above for
@@ -2820,8 +2835,8 @@ why that omission is a known one rather than a fresh miss. Its own row is pinned
 
 `addMissingPlan.ts` holds the reader's **departures** from a full record and nothing else — rows
 switched off, and counts lowered — which is `pullPlan.ts`'s discipline with one difference worth
-naming: the pull's departure is a *source*, because the copies exist and sit somewhere; this one's
-is a *count*, because they do not exist yet and the reader may have bought two of the four.
+naming: the pull's departure is a _source_, because the copies exist and sit somewhere; this one's
+is a _count_, because they do not exist yet and the reader may have bought two of the four.
 
 **The clamp is the part that earns the file.** A stored count is clamped against the row's current
 `short` on every derivation, so a re-read that lowered a shortfall cannot leave the footer
@@ -2859,22 +2874,22 @@ singular both, on one gesture.
 
 **The press was deliberately partial** — 1 of Chimil's 4 and all 3 of Firemane's, with The One
 Ring switched off — because that is the shape that can go wrong silently. It answered
-*"Recorded 4 copies of 2 cards into Test Deck. 1 copy off your wishlist."* and the database agreed
+_"Recorded 4 copies of 2 cards into Test Deck. 1 copy off your wishlist."_ and the database agreed
 with every clause of it:
 
-| Claim | After |
-| --- | --- |
-| Chimil recorded 1 | `ownedQuantity` 0 → 1, plan `short` 4 → 3 |
-| Firemane recorded 3 | `ownedQuantity` 0 → 3, row gone from the plan |
-| The One Ring untouched | `ownedQuantity` 0, `short` still 2 |
-| the lone wish decremented | Chimil's wish 2 → 1 |
-| **the ambiguous pair left standing** | both Firemane wishes still 1, after a 3-copy press |
-| one history row for the press | `move`, `card` NULL, `{"quickAdd":{"copies":4,"wishes":1}}`, `delta` 0 |
+| Claim                                | After                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| Chimil recorded 1                    | `ownedQuantity` 0 → 1, plan `short` 4 → 3                              |
+| Firemane recorded 3                  | `ownedQuantity` 0 → 3, row gone from the plan                          |
+| The One Ring untouched               | `ownedQuantity` 0, `short` still 2                                     |
+| the lone wish decremented            | Chimil's wish 2 → 1                                                    |
+| **the ambiguous pair left standing** | both Firemane wishes still 1, after a 3-copy press                     |
+| one history row for the press        | `move`, `card` NULL, `{"quickAdd":{"copies":4,"wishes":1}}`, `delta` 0 |
 
 `ownedQuantity` is the proof the copies landed in the deck's **own** group rather than at the
 root, because `owned_by_printing` counts only rows filed there. The band re-read `5 of 9 missing`
-— down by exactly the four recorded — and the drawer worded the row *"Recorded 4 copies for this
-deck / 1 copy off your wishlist"* with **no change to `auditText.ts`**, which is the reuse of
+— down by exactly the four recorded — and the drawer worded the row _"Recorded 4 copies for this
+deck / 1 copy off your wishlist"_ with **no change to `auditText.ts`**, which is the reuse of
 `move` paying off rather than merely being asserted in a test.
 
 Escape closed the dialog and returned the caret to the button that opened it.
@@ -2882,7 +2897,7 @@ Escape closed the dialog and returned the caret to the button that opened it.
 **One behaviour worth writing down because it surprises on first sight and is correct**: a
 successful press leaves the dialog **open**, and it re-plans. The reader's departures survive that
 refetch — a row they had unticked stays unticked, a count they lowered stays lowered — so the
-footer immediately after the press above read `1 copy across 1 card`, which is Chimil's *new*
+footer immediately after the press above read `1 copy across 1 card`, which is Chimil's _new_
 shortfall of 3 still carrying the reader's stepper of 1, with The One Ring still switched off.
 That is `MissingChoice` holding only departures working exactly as designed, and it is the pull's
 behaviour too. Nothing about it is a bug; it is only unintuitive if you expect the dialog to reset.
@@ -2895,9 +2910,9 @@ other UI task in this repo's plans found something the suite could not.
 The deck wall wanted two facts `deck_list` has never answered — **what colours a deck is** and
 **what bracket it reads as** — and the only card-shaped read in the feature was `deck_get`, which
 is the heaviest read here and is per deck. Forty tiles is forty of those. So two reads were added
-that answer the *whole gallery* in one round trip each, plus one `app_meta` row for the order.
+that answer the _whole gallery_ in one round trip each, plus one `app_meta` row for the order.
 The plan is `docs/superpowers/plans/2026-09-07-deck-gallery-overview.md`; what the bar and the
-caption *look* like is [frontend-design.md](frontend-design.md), and what the estimate is allowed
+caption _look_ like is [frontend-design.md](frontend-design.md), and what the estimate is allowed
 to conclude is [commander-brackets.md](commander-brackets.md).
 
 **All three figures below were taken on the dev database under `tauri dev` (a _debug_ build),
@@ -2935,7 +2950,7 @@ Three narrowings are worth naming because each is a decision rather than a filte
   `deck_categories`.** Everywhere else a `LEFT JOIN cards` is discipline — an orphaned row is a
   card the reader still owns and must still see. Here it would buy a NULL cost, which the next
   two predicates drop anyway: `deck_cards` denormalizes the printing and the name, **never the
-  mana cost**, so a row whose printing has left `cards` has no *printed* cost to contribute and
+  mana cost**, so a row whose printing has left `cards` has no _printed_ cost to contribute and
   nothing this read could invent for it.
 - **A NULL or empty cost is dropped rather than shipped.** Every land is one and a Commander deck
   is a third lands, so shipping them would be ~35 rows per deck carrying no pip, for a bar that
@@ -2947,8 +2962,8 @@ Three narrowings are worth naming because each is a decision rather than a filte
 
 **Rust ships the cost strings and TypeScript counts the pips**, which is this crate's
 facts/conclusions boundary applied to a colour bar. What a `{W/U}` is worth to a bar is a display
-decision — it counts as one pip of *each* half, because the bar answers *what does this deck
-want* rather than what will be spent — and it is decided in `packages/ui/lib/mana.ts`'s `addPips`, over
+decision — it counts as one pip of _each_ half, because the bar answers _what does this deck
+want_ rather than what will be spent — and it is decided in `packages/ui/lib/mana.ts`'s `addPips`, over
 the one `{…}` `SYMBOL` tokeniser this app already has. `cost` is `cards.mana_cost` verbatim,
 including the one-string form a split or double-faced card carries (`"{3}{U} // {3}{R}"`), and
 `copies` is `sum(quantity)` and not a row count, so four Lightning Bolts across two printings are
@@ -2957,7 +2972,7 @@ one entry reading four.
 The statement's `ORDER BY dc.deck_id, c.mana_cost` is the grouping's and not a contract about
 presentation: rows arrive deck by deck so the fold in `pip_costs` is a single pass with no
 `HashMap`, and by cost within a deck so two runs over one database cannot answer in two different
-orders. What order the *segments* are drawn in is `MANA_KEYS`', on the other side of the wire.
+orders. What order the _segments_ are drawn in is `MANA_KEYS`', on the other side of the wire.
 
 ### `deck_bracket_reads` — the estimate's facts, over a different pile on purpose
 
@@ -3016,7 +3031,7 @@ Two contract details the caller depends on:
 - **A deck listing more than `combos::MAX_CARD_IDS` distinct printings fails the whole call**,
   with `combos::TOO_MANY_CARDS` — `match_combos`' own refusal, propagated rather than caught.
   That is `combos_for_cards`' behaviour unchanged, and the alternative, a silently truncated id
-  list, would answer a *wrong* combo set that reads exactly like a right one. The bound is 1 000
+  list, would answer a _wrong_ combo set that reads exactly like a right one. The bound is 1 000
   distinct printings against a Commander deck's hundred.
 
 ### `deck_sort` / `set_deck_sort` — one `app_meta` row, and a vocabulary Rust does not have
@@ -3024,7 +3039,7 @@ Two contract details the caller depends on:
 `crates/grimoire-core/src/decksort.rs`, ported from `listview.rs` whole: one key, `deck_sort`, holding a
 single string like `"updated:desc"`, with `DEFAULT = "updated:desc"` — today's order exactly, so
 the release that added a sort control does not quietly re-sort a reader's wall. **No migration**:
-`app_meta` is schema v6's key/value table — the *application's*, deliberately not `sync_meta`,
+`app_meta` is schema v6's key/value table — the _application's_, deliberately not `sync_meta`,
 where a row the sync did not write makes every later timing claim a fiction — and this is a key
 in it.
 
@@ -3032,8 +3047,8 @@ in it.
 module checks the word it is given against `LAYOUTS`, because a wall is drawn one of two ways and
 this build knows both. **This one checks nothing but emptiness**, because the words are
 `packages/ui/features/decks/deckSort.ts`' — six keys and two directions today, three of which are
-computed on the TypeScript side and have no SQL counterpart to check against — and *a database
-outlives the app*. A key a later build stops offering, or one an earlier build has never heard
+computed on the TypeScript side and have no SQL counterpart to check against — and _a database
+outlives the app_. A key a later build stops offering, or one an earlier build has never heard
 of, has to degrade to the default **on the reading side**; refused at the write end it would be a
 reader whose sort silently would not save, on a build that had every reason to think it had. So
 the row is **stored and answered verbatim** and TypeScript's `parseDeckSort` is what degrades it.
@@ -3072,7 +3087,7 @@ A deck that plays `Smothering Tithe` needs a Treasure; one that plays `Elspeth, 
 needs Soldiers **and** an emblem. Neither fact is in a column — Scryfall publishes it inside each
 printing's `all_parts` array, which this crate stores gzipped in `cards.raw` — so this module is
 `card::meld_parts`' sibling: the same inflate, the same parse, the same walk over `all_parts`, the
-same *every failure is an empty vec*, pointed at a different `component`. **Nothing is
+same _every failure is an empty vec_, pointed at a different `component`. **Nothing is
 downloaded**: 2 988 `token`, 137 `emblem` and 120 `double_faced_token` rows are already local, and
 **2 520 of the 2 523 distinct token printings some card's `all_parts` names resolve to a local
 `cards` row — 99.9 %**.
@@ -3082,8 +3097,8 @@ downloaded**: 2 988 `token`, 137 `emblem` and 120 `double_faced_token` rows are 
 shape unless they say otherwise. `deck_tokens` keeps what is the **token's** and shared by both
 lists — its state, `auto` / `hidden` / `manual` — and its `card_id` and `quantity` became
 **legacy**: read for an implicit entry's count, and written again only by the launch conversion
-that clears them (*The launch conversion*, below). What the reader keeps of a
-token moved to **`deck_token_printings`**: *entries*, one printing in one finish in one list with a
+that clears them (_The launch conversion_, below). What the reader keeps of a
+token moved to **`deck_token_printings`**: _entries_, one printing in one finish in one list with a
 quantity, so a deck can bring a Treasure in two arts, or a foil one, and the plan can ask for a
 different Treasure from the live list. The six commands replaced the four; every token write
 became a journalled deck write; a token dropped anywhere in the editor became a token entry rather
@@ -3094,7 +3109,7 @@ debug build, or `node:sqlite` read-only where it says so).
 **User schema v55 (2026-09-27, [the token-improvements spec](../superpowers/specs/2026-09-27-token-improvements-design.md))
 made the managed mode the only one, and quieter**, in place of token stacks' PR 3 (Collection
 tokens), which the reader dropped the same day. **An untouched token reads 0**, not 1
-(`implicit_quantity`, *The default*, below). **Dismiss and Reset printings are gone** —
+(`implicit_quantity`, _The default_, below). **Dismiss and Reset printings are gone** —
 `deck_token_state` and `deck_token_reset` left the IPC surface — and **`deck_token_remove`** takes
 one entry away instead, while a launch pass, `retire_hidden`, turns every old dismissal back into
 an ordinary token at zero. **A token added by hand is drawn only in a list that holds an entry of
@@ -3141,22 +3156,22 @@ What a name test would subtract instead is measured. Restricted to the **108 372
 hold (`legal_mask != 0`, non-token layouts), counting the `all_parts` entries that pass the keep
 rule **and** carry the producing card's own name:
 
-| what was counted | answer |
-| --- | --- |
-| same-name entries passing the keep rule | **154** |
-| distinct producer names | **55** |
-| their target layouts | `token` 154, and nothing else |
-| their producer layouts | `normal` 154, and nothing else |
-| target `id` == producer `id` | **0** |
-| target `oracle_id` == producer `oracle_id` | **0** |
+| what was counted                           | answer                         |
+| ------------------------------------------ | ------------------------------ |
+| same-name entries passing the keep rule    | **154**                        |
+| distinct producer names                    | **55**                         |
+| their target layouts                       | `token` 154, and nothing else  |
+| their producer layouts                     | `normal` 154, and nothing else |
+| target `id` == producer `id`               | **0**                          |
+| target `oracle_id` == producer `oracle_id` | **0**                          |
 
-**The last zero is the one that carries the argument.** A different *printing id* could still have
+**The last zero is the one that carries the argument.** A different _printing id_ could still have
 been the same card under another printing — that is exactly the trap `meld_parts` documents at
-`card.rs:635`, and it is why the rule there is a name test and not an id test. A different *oracle
-id* cannot be. So not one of the 154 is the card itself; every one is a genuinely different oracle
+`card.rs:635`, and it is why the rule there is a name test and not an id test. A different _oracle
+id_ cannot be. So not one of the 154 is the card itself; every one is a genuinely different oracle
 card wearing the producer's name, which is what an Embalm or Eternalize token is. They are
 `Timeless Dragon`, `Sacred Cat`, `Adorned Pouncer`, `Champion of Wits`, `Earthshaker Khenra`,
-`Temmet, Vizier of Naktamun`, `Manifold Mouse` and forty-eight more names, where the token *is* a
+`Temmet, Vizier of Naktamun`, `Manifold Mouse` and forty-eight more names, where the token _is_ a
 copy of the card and wears its name by rule.
 
 **The two cases are opposites and one word hides it.** In `meld_parts` a same-named entry **is the
@@ -3166,10 +3181,10 @@ tokens here and subtracts nothing else. `an_embalm_token_sharing_its_makers_name
 `a_cards_own_printing_never_reaches_the_wall` are the pair that hold both halves.
 
 **And the obvious objection, answered so nobody adds a fence for it.** Corpus-wide and
-*unrestricted*, there **are** 2 929 same-name kept entries that do share the producer's oracle id
+_unrestricted_, there **are** 2 929 same-name kept entries that do share the producer's oracle id
 — but every one of them has a producer layout of `token` (2 780), `emblem` (136),
 `double_faced_token` (7), `flip` (5) or `reversible_card` (1), and the six non-obvious `flip` and
-`reversible_card` ones were checked by hand: all are double-sided *token* cards on a flip frame,
+`reversible_card` ones were checked by hand: all are double-sided _token_ cards on a flip frame,
 all `legal_mask = 0`. So the only rows that can name themselves through the keep rule are tokens
 naming their own printing, and **those are never `deck_cards` rows**, because the search wall
 fences tokens behind `legal_mask != 0`. A deck that somehow listed a Spirit token and drew a
@@ -3180,7 +3195,7 @@ Spirit on its token wall would be right rather than wrong. No extra fence is nee
 The keep rule never sees a **game helper**. The Monarch, Undercity // The Initiative, City's
 Blessing, Day // Night and the dungeons are filed under `token` / `double_faced_token`, not
 `emblem`, and a real card names one as a `combo_piece` when it names it at all. So a deck that
-plays `Palace Jailer` derived no Monarch, although *All tokens* could already add one by hand.
+plays `Palace Jailer` derived no Monarch, although _All tokens_ could already add one by hand.
 Widening the keep rule to every `combo_piece` helper would also derive Morph for 402 cards and
 every Plot, Foretell and Adventure reminder, so the fix is narrower than that.
 
@@ -3190,15 +3205,15 @@ every Plot, Foretell and Adventure reminder, so the fix is narrower than that.
 
 `deck_tokens::MARKERS` is the table:
 
-| Phrase in the maker's text | Helper card names looked up |
-| --- | --- |
-| `become the monarch`, `becomes the monarch` | The Monarch |
-| `the ring tempts you` | The Ring, The Ring Tempts You, The Ring // The Ring Tempts You |
-| `the initiative` | Undercity // The Initiative, The Initiative // Undercity |
-| `venture into the dungeon` | Lost Mine of Phandelver, Dungeon of the Mad Mage, Tomb of Annihilation |
-| `city's blessing` | City's Blessing |
-| `daybound`, `nightbound`, `it becomes day`, `it becomes night` | Day // Night |
-| `start your engines!` | Start Your Engines! // Max Speed |
+| Phrase in the maker's text                                     | Helper card names looked up                                            |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `become the monarch`, `becomes the monarch`                    | The Monarch                                                            |
+| `the ring tempts you`                                          | The Ring, The Ring Tempts You, The Ring // The Ring Tempts You         |
+| `the initiative`                                               | Undercity // The Initiative, The Initiative // Undercity               |
+| `venture into the dungeon`                                     | Lost Mine of Phandelver, Dungeon of the Mad Mage, Tomb of Annihilation |
+| `city's blessing`                                              | City's Blessing                                                        |
+| `daybound`, `nightbound`, `it becomes day`, `it becomes night` | Day // Night                                                           |
+| `start your engines!`                                          | Start Your Engines! // Max Speed                                       |
 
 - **Names, not a face-name match.** `name IN (…)` uses `idx_cards_name`. Matching ` // X` inside
   the name would scan the whole corpus on every open of such a deck. `marker_printings` keeps
@@ -3219,7 +3234,7 @@ every Plot, Foretell and Adventure reminder, so the fix is narrower than that.
   is cut loses its `auto` entries like any token. A marker lookup never sets `unreadable`: a
   helper missing from the corpus has no entries anybody could hold.
 - **Dungeons are listed too.** `is_listed_token`'s helper arm, and its SQL and TypeScript twins,
-  also keep a face beginning `Dungeon`, so a dungeon can be picked from *All tokens* like
+  also keep a face beginning `Dungeon`, so a dungeon can be picked from _All tokens_ like
   The Initiative. A dungeon's line is never exactly `Card`.
 - The Storybook fake mirrors the table in `packages/fake/db.ts` (`TOKEN_MARKERS`).
 
@@ -3248,7 +3263,7 @@ CREATE UNIQUE INDEX idx_deck_tokens_uid ON deck_tokens (sync_uid);
   `every_plain_grain_constant_names_the_index_the_head_schema_carries` is the second fence, and
   the only one there was until the first `ON CONFLICT` interpolated the constant.
 - **`oracle_id` and not `card_id`**, because the row has to survive the reader changing which
-  printing they want: the art choice *is* one of the things it stores. Every token, emblem and
+  printing they want: the art choice _is_ one of the things it stores. Every token, emblem and
   double-faced-token row in the corpus carries an `oracle_id` (**0 missing of 3 245**), which is
   what makes the column safe as a grain in a way `card_id` would not be.
 - **Deliberately not grained on `variant`.** The derived list is per-variant because deck cards
@@ -3275,7 +3290,7 @@ CREATE UNIQUE INDEX idx_deck_tokens_uid ON deck_tokens (sync_uid);
   reaches the column now.
 - **The empty row is not representable.** `state = 'auto'` with no `card_id` and no `quantity`
   carries no information, so the state write (`set_token_override` until v52, `write_state` since)
-  **deletes** instead of writing it. That keeps *the reader has not deviated* one state rather than
+  **deletes** instead of writing it. That keeps _the reader has not deviated_ one state rather than
   two that have to be kept in agreement. **A quantity of zero was not that case**: it was a token
   the reader deliberately zeroed, and the row went on carrying the art they picked. Since v52 a
   zero lives on an entry (rule 3, below), and a legacy `0` left on a pre-v52 row still reads as the
@@ -3284,7 +3299,7 @@ CREATE UNIQUE INDEX idx_deck_tokens_uid ON deck_tokens (sync_uid);
   **v52's launch conversion leaves one row the old write path never made**: `state = 'auto'` with
   both legacy columns cleared, where the override's art moved out. It is harmless — the resolver
   reads it as
-  *no deviation* — and the next `auto` written to that token deletes it, as an empty `auto` row
+  _no deviation_ — and the next `auto` written to that token deletes it, as an empty `auto` row
   always was.
 
 ### Entries: `deck_token_printings`, per list, since user schema v52
@@ -3318,23 +3333,23 @@ CREATE UNIQUE INDEX idx_deck_token_printings_uid ON deck_token_printings (sync_u
   functions (`tokenDeckFinish`). `oracle_id` is a stored fact for grouping (and for an entry whose
   printing has left the corpus) and not a grain term, because a printing has one oracle.
 - **An entry is always a concrete printing**, so `card_id` is NOT NULL — and a token with **no**
-  entries in a list is drawn as one **implicit entry** instead, which is the *absence* of a row
+  entries in a list is drawn as one **implicit entry** instead, which is the _absence_ of a row
   rather than a NULL: the resolver's printing (below), in its `default_finish` — `nonfoil` where
   the printing is sold that way, else its first sold finish (its **sole** finish, for the 13 515
   foil-only and 892 etched-only printings), and `nonfoil` where `finishes` says nothing — at
   `deck_tokens.quantity ?? 0`. `default_finish` is one function because four readers must agree:
   the implicit entry, rule 2's materialisation, an add naming no finish, and the launch repair.
   **Only a token the list derives has an implicit entry** since v55: a token added by hand has no
-  default printing *for this deck* — nothing in it makes the token — so a list holding none of its
+  default printing _for this deck_ — nothing in it makes the token — so a list holding none of its
   entries draws nothing for it (`deck_token_rows`' hand-added tail), and a Soldier added to the
   live list is not on the plan's wall.
 - **The default is 0 since v55, and 1 until then** (the token-improvements spec §3.1) —
   `implicit_quantity` is `legacy.unwrap_or(0)`. A token is something the reader starts to use: a
-  Treasure the deck *can* make is not a Treasure on the table, so an untouched one counts nothing,
+  Treasure the deck _can_ make is not a Treasure on the table, so an untouched one counts nothing,
   stays out of the stacks, and the first `+` materialises it at one. **Nothing stored changes**: an
   untouched token was never written, so it simply reads 0 from this build on — no rung, no pass —
   and a peer still on v52 to v54 draws the same untouched token at 1, a difference in what two
-  builds *draw*, never in what they store. A legacy count set before v52 is still the reader's,
+  builds _draw_, never in what they store. A legacy count set before v52 is still the reader's,
   `0` included. TypeScript's `DEFAULT_TOKEN_QUANTITY` is `0` with it, read only by the Storybook
   fake's mirror of the resolver.
 - **The seven rules** (spec §4.2), all in `deck_tokens.rs`:
@@ -3354,8 +3369,8 @@ CREATE UNIQUE INDEX idx_deck_token_printings_uid ON deck_token_printings (sync_u
      entry's own grain writes and records nothing.
   5. **Adding a printing** materialises the implicit entry first, then inserts the printing at
      `quantity` or steps the held entry up by it; a token the list derives nothing for becomes
-     `manual`, and a `hidden` one it does derive comes back to `auto` (an add is *put this on the
-     wall*, and filing a printing that stays hidden would be a press nobody can see — since v55 a
+     `manual`, and a `hidden` one it does derive comes back to `auto` (an add is _put this on the
+     wall_, and filing a printing that stays hidden would be a press nobody can see — since v55 a
      `hidden` reaches a write only where the launch pass has not retired it yet, and every token
      write settles it the same way, `settle_hidden`). **It also
      deletes the token's zero-quantity entries in that list**, never the one it adds to: rule 3
@@ -3364,7 +3379,7 @@ CREATE UNIQUE INDEX idx_deck_token_printings_uid ON deck_token_printings (sync_u
      Undo restores them —
      `adding_a_printing_clears_the_tokens_zero_entries_in_that_list_and_undo_restores_them`.
   6. **Theory and live never share an entry**; every entry write names its list.
-  7. **A token nothing makes any more is removed** — *Rule 7*, below.
+  7. **A token nothing makes any more is removed** — _Rule 7_, below.
 
   **Remove printing** (v55, the token-improvements spec §3.4) is `remove_entry`: it deletes one
   stored entry **unconditionally** — the one write that can take a token's last entry, which rule
@@ -3384,8 +3399,9 @@ CREATE UNIQUE INDEX idx_deck_token_printings_uid ON deck_token_printings (sync_u
   refused (`ENTRY_GONE`) where there is not, because a write to a printing the reader was not
   looking at would be worse than a sentence. A write naming the implicit entry of a token that is
   not on the wall at all is `TOKEN_GONE`.
+
 - **Synced**, the seventeenth table, with `quantity` a **field** for the reason the next section
-  gives — NOT NULL this time, so a counter would be *possible*, and still wrong: two devices each
+  gives — NOT NULL this time, so a counter would be _possible_, and still wrong: two devices each
   setting a count of 4 mean 4. Its `apply::Meta` grain is `(deck_uid, variant, card_id, finish)`,
   its rank 16. **The rung converts nothing**: the v51 picks become entries in
   `deck_tokens::convert_legacy_picks`, a **captured** pass after `capture::install` — at launch on
@@ -3400,8 +3416,8 @@ CREATE UNIQUE INDEX idx_deck_token_printings_uid ON deck_token_printings (sync_u
 it is where this distinction is written out. Mechanically a counter carries `NEW - OLD` and this
 column is nullable, so there is no arithmetic to carry — `deck_cards.quantity` can be a counter
 precisely because it is `NOT NULL`. Semantically last-write-wins is what is wanted:
-`deck_cards.quantity` sums because two devices each sleeving a copy means two copies, but *how
-many Treasures I want to bring* is a **setting**, and two devices each setting it to 4 must mean 4
+`deck_cards.quantity` sums because two devices each sleeving a copy means two copies, but _how
+many Treasures I want to bring_ is a **setting**, and two devices each setting it to 4 must mean 4
 rather than 8. No counter also means no `Floor` in `apply::META`.
 
 **A new synced table owes TEN registrations, not nine.** That list said nine until this rung was
@@ -3418,20 +3434,20 @@ matching lines in `USER_SCHEMA_SQL`; an `UNDO_V<N>` for the rewind fixtures; `sc
 together, and they are the one part of the list a compile error catches. **It is twelve since
 v52's `deck_token_printings` counted them while landing**: the ten, plus `packages/ui/lib/userTables.json`
 (held to `schema::TABLES` by `changes.rs`) and `packages/ui/lib/crossWindow.ts`' `TABLE_KEYS` (held to that
-file by `crossWindow.test.ts`), which any new *user* table owes, synced or not —
+file by `crossWindow.test.ts`), which any new _user_ table owes, synced or not —
 [sync.md](sync.md) has the list.
 
 Three notes on the sync half that are this table's own:
 
 - **`oracle_id` is on the `capture::Spec`'s field list even though it is half the grain**, which
-  is `muted_tags`' and `device_names`' reason: the far device has to be able to *build* the row,
+  is `muted_tags`' and `device_names`' reason: the far device has to be able to _build_ the row,
   and the grain `apply::META` restates is a way of recognising one that is already there.
 
 - **`apply::META`'s `order` is 12, appended rather than slotted in behind `decks`.** The rank is
-  only ever *sorted* by, through `baseline::build`'s `order_of`, so what it has to say is "after
+  only ever _sorted_ by, through `baseline::build`'s `order_of`, so what it has to say is "after
   the deck this row hangs off" — which any number above `decks`' 1 says. Renumbering the tail to
   put it at 2 would move ten ranks to change nothing an emission can observe, and `baseline`'s
-  hard failure is on a *missing* rank rather than on a gap.
+  hard failure is on a _missing_ rank rather than on a gap.
 - **The `Grain` takes `deck_id` from `Source::Parent` and `oracle_id` from `Source::Field`.** A
   local deck id means nothing on the far device; an oracle id is Scryfall's and means the same
   thing everywhere. Without the grain, two devices that each picked an art for the same token in
@@ -3448,15 +3464,15 @@ top 100 by `edhrec_rank`, denser than a real deck): 71 `all_parts` entries scann
 distinct tokens needed, **4.9 / 4.9 / 5.3 ms in Node** — and Rust beats that, because only the
 cards in the open deck are ever inflated.
 
-A *stored* list would need a reconciliation pass on every deck edit and would go stale the next
+A _stored_ list would need a reconciliation pass on every deck edit and would go stale the next
 time a Scryfall sync changed a card's `all_parts`, with nothing to notice. What is written down is
-only the reader's deviation. **v52 is the one place that argument had to be paid anyway**: *which*
+only the reader's deviation. **v52 is the one place that argument had to be paid anyway**: _which_
 tokens a list needs is still derived, but the entries the reader keeps are stored, and an entry of
 a token nothing makes any more is exactly the stale row this paragraph warns about — so rule 7's
 reconcile (below) runs after card writes, against this same derivation.
 
-- **Active categories only** — `deck_categories.is_active = 1`. `is_active = 0` means *counts
-  toward nothing*, which is the whole of what the old `maybe` zone meant, so the **Maybeboard
+- **Active categories only** — `deck_categories.is_active = 1`. `is_active = 0` means _counts
+  toward nothing_, which is the whole of what the old `maybe` zone meant, so the **Maybeboard
   makes no tokens**. The Sideboard and the Companion are active and do contribute, which is right:
   you sleeve those.
 - **`CAST(raw AS BLOB)` is required, and this can never be done in SQL at all.** rusqlite will not
@@ -3476,7 +3492,7 @@ reconcile (below) runs after card writes, against this same derivation.
   `unreadable` is set by a maker that has left the corpus, a `raw` that will not inflate or parse,
   an `all_parts` that is not an array, or an entry naming a printing this corpus does not hold.
   The resolver ignores it (a wall short of one token beats a deck that will not open); **the
-  reconcile does not**, because the reconcile *deletes* (*Rule 7*, below).
+  reconcile does not**, because the reconcile _deletes_ (_Rule 7_, below).
 
 ### The default printing, and why the tie-break is the common path
 
@@ -3491,7 +3507,7 @@ printings of the same token: across **40 Treasure makers, 12 distinct Treasure p
 referenced, so a deck with two Treasure makers usually gives both a reference count of 1 and the
 tail is what actually chooses. `the_default_printing_is_stable_across_calls` and
 `the_most_referenced_printing_wins_before_the_tie_break` are the pair — the second asserts with
-the *older* printing referenced twice, so a rule that read only the tail would answer the newer
+the _older_ printing referenced twice, so a rule that read only the tail would answer the newer
 one.
 
 `newest_printing` is that same tail written as SQL, for the hand-added tail of the answer, so a
@@ -3520,26 +3536,26 @@ numbers** — Scryfall writes `*`, `1+*` and `∞`, and there is a real `*`-over
 never a JSON array, which is what `DeckCard.colors` already is.
 
 Two tiles announcing one accessible name is a bug that has already shipped here once, on the
-collection wall, where a 2X2 and an LEA Lightning Bolt both announced *"Copies of Lightning
-Bolt"* — neither suite caught it, because both names were **correct** and merely not unique.
+collection wall, where a 2X2 and an LEA Lightning Bolt both announced _"Copies of Lightning
+Bolt"_ — neither suite caught it, because both names were **correct** and merely not unique.
 
 ### The commands (four until user schema v52; two swapped at v55)
 
-| command | what it does |
-| --- | --- |
-| `deck_tokens(deckId, variant, marketplace)` | **one row per entry** since v52 — every stored entry of each token in that list, or its one implicit entry (`implicit: true`) — with the token's derivation, sources and effective state on every row of it, and each row's chin facts and price for **its entry's printing at its entry's finish** (*The chin and the price*, below). Read-only connection on the blocking pool, `card_meld_parts`' shape. **`marketplace` is `Option<String>` through `Marketplace::from_opt`**, `card_printings`' shape, so an id this build does not know lands on TCGplayer. It had no `marketplace` until 2026-09-26's PR 1, when nothing in the answer was priced |
-| `deck_token_set_quantity(deckId, variant, oracleId, entry, quantity)` | rules 2 and 3: `entry` is `{ cardId, finish }`, or `null` for the implicit entry, which is materialised in that list; `0` deletes the entry unless it is the token's last in the list. A negative number is the collection's sentence for one |
-| `deck_token_swap(deckId, variant, oracleId, from, to)` | rule 4: `from` as above, `to` always a printing and a finish; folds onto a held grain (the history row says `folded`) |
-| `deck_token_add_printing(deckId, variant, cardId, finish)` | rule 5, one copy, through `add_printing_in`: the token is read off the printing, which must be a token or an emblem (`NOT_A_TOKEN`); a `null` finish is the printing's default |
-| `deck_token_remove(deckId, variant, oracleId, entry)` | **v55** — Remove printing: `entry` is `{ cardId, finish }`, always a stored entry and never `null`; deletes it unconditionally (above), `ENTRY_GONE` where it is not there |
-| `token_printings(marketplace)` | **v55** — every paper token, emblem and game-helper printing in the corpus, for the picker's `All tokens` (*`token_printings`*, below). A read, on the read connection |
+| command                                                               | what it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deck_tokens(deckId, variant, marketplace)`                           | **one row per entry** since v52 — every stored entry of each token in that list, or its one implicit entry (`implicit: true`) — with the token's derivation, sources and effective state on every row of it, and each row's chin facts and price for **its entry's printing at its entry's finish** (_The chin and the price_, below). Read-only connection on the blocking pool, `card_meld_parts`' shape. **`marketplace` is `Option<String>` through `Marketplace::from_opt`**, `card_printings`' shape, so an id this build does not know lands on TCGplayer. It had no `marketplace` until 2026-09-26's PR 1, when nothing in the answer was priced |
+| `deck_token_set_quantity(deckId, variant, oracleId, entry, quantity)` | rules 2 and 3: `entry` is `{ cardId, finish }`, or `null` for the implicit entry, which is materialised in that list; `0` deletes the entry unless it is the token's last in the list. A negative number is the collection's sentence for one                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `deck_token_swap(deckId, variant, oracleId, from, to)`                | rule 4: `from` as above, `to` always a printing and a finish; folds onto a held grain (the history row says `folded`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `deck_token_add_printing(deckId, variant, cardId, finish)`            | rule 5, one copy, through `add_printing_in`: the token is read off the printing, which must be a token or an emblem (`NOT_A_TOKEN`); a `null` finish is the printing's default                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `deck_token_remove(deckId, variant, oracleId, entry)`                 | **v55** — Remove printing: `entry` is `{ cardId, finish }`, always a stored entry and never `null`; deletes it unconditionally (above), `ENTRY_GONE` where it is not there                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `token_printings(marketplace)`                                        | **v55** — every paper token, emblem and game-helper printing in the corpus, for the picker's `All tokens` (_`token_printings`_, below). A read, on the read connection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **Retired at v52: `deck_token_set`, `deck_token_clear` and `deck_token_add`** — the last had no
 caller at all (measured 2026-09-26). **Retired at v55: `deck_token_state`** (dismiss, restore,
 keep — shared by both lists, so it named no variant) **and `deck_token_reset`** (every entry of a
 token in one list, back to the implicit one): the dismiss went with the eye button, and one Remove
 per printing covers what Reset did. `desktop.rs`' handler list dropped all five. The rule the first
-one needed — *the page sends the whole triple, because the row is defined by what it carries* —
+one needed — _the page sends the whole triple, because the row is defined by what it carries_ —
 went with it: no write is a triple now.
 
 - **The wire key for the state word was `state`, and the Tauri wrapper named its managed
@@ -3566,7 +3582,7 @@ went with it: no write is a triple now.
   `playableOnly: false` either — **that flag belongs to `search_cards`**, which is what
   `DeckCoverPicker.tsx:148` passes it to, and reading the two as one command is how this picker
   would come back empty for every token in the game. **It still adds none at v52**, where the
-  picker's grain became the printing *and* the finish: `card_printings` already answers each
+  picker's grain became the printing _and_ the finish: `card_printings` already answers each
   printing's `finishes` and `finishPrices`, and the page expands one printing into one tile per
   finish (`packages/ui/features/decks/CLAUDE.md`). **`All tokens` added the one command it needed at v55**,
   because no command listed tokens across the corpus: `card_printings` answers one oracle id, and
@@ -3576,7 +3592,7 @@ went with it: no write is a triple now.
 
 `deck_tokens::list_token_printings(conn, market)` answers **every paper printing
 `is_listed_token` says yes to** — every token and emblem, and the game helpers a deck brings to
-the table (*What All tokens lists*, below) — as `TokenPrinting`: the picker's own `card::Printing`,
+the table (_What All tokens lists_, below) — as `TokenPrinting`: the picker's own `card::Printing`,
 `#[serde(flatten)]`ed so its tile code draws one with no branch, with the token's `oracle_id`,
 `name`, `type_line`, `colors`, `power`, `toughness` and `oracle_text` beside it for grouping and
 `tokenSubtitle`. **No `layout` of its own**: the flattened printing already carries one, and a
@@ -3591,7 +3607,7 @@ name), then newest printing first by `list_printings`' tail; a row with no `orac
   not; on the debug corpus that changes nothing (measured with `node:sqlite`, 2026-09-27). The
   helper arm is `instr`, case-sensitive like its Rust.
 - **What All tokens lists** (the reader's rule, 2026-09-28): **a token or an emblem** — a token
-  or two-sided layout with a type line or any ` // ` face beginning `Token` or `Emblem` — **or a
+  or two-sided layout with a type line or any `//` face beginning `Token` or `Emblem` — **or a
   game helper**: a `token` / `double_faced_token` printing outside a `memorabilia` or `minigame`
   set (a subquery on `sets`, so a set `sets` does not list is kept) that has a face whose
   type line is exactly `Card` and no checklist's `this card to represent `, has a face beginning
@@ -3615,15 +3631,15 @@ name), then newest printing first by `list_printings`' tail; a row with no `orac
 
 ### Every token write is a deck write: one history row, one undo step (v52)
 
-This reverses what the module said from #388 to v52 — *token writes record nothing* — because the
+This reverses what the module said from #388 to v52 — _token writes record nothing_ — because the
 reader asked for undo, and a token write is a deck write in every sense the editor draws.
 **`deck_tokens::journal_in` is the one place the four writes record** (five until v55 retired the
 state write and the reset and added the remove), inside the caller's
 transaction, so they cannot differ in how: a **read** of the deck, answering `deck::GONE` for a
 stale editor's dead id before any other sentence a dead deck could hear (`TOKEN_GONE`,
 `ENTRY_GONE`); a read of every entry of the token in the list and of its state; the write; the
-same read again; then, **only if something changed**, `touch_deck` (the gallery's *recently
-touched*), one `deck_audit` row and one `deck_undo` step keyed on it. **The fence is a read and the
+same read again; then, **only if something changed**, `touch_deck` (the gallery's _recently
+touched_), one `deck_audit` row and one `deck_undo` step keyed on it. **The fence is a read and the
 touch comes last** — `touch_deck` split in two — because its `UPDATE` stamps as it checks, and a
 swap onto the entry's own art would otherwise move the deck to the top of the gallery for a press
 that changed nothing. `write_tokens` wraps it in a transaction of its own for four of the
@@ -3639,17 +3655,17 @@ commands; `add_printing_in` calls it inside whatever transaction it was handed, 
   On v52 or later it **stalls that device's whole stream until it upgrades** — the delivery holds
   keep the cursor on a newer sender's deferral, and the relay's log with it — which is what this
   read before 2026-09-26 and is true again from v52 on, and is still a cost worth a sharper reason
-  than a rebuild ([sync.md](sync.md) *Held while it can resolve, skipped when it cannot*). `deck` is
+  than a rebuild ([sync.md](sync.md) _Held while it can resolve, skipped when it cannot_). `deck` is
   already the deck-level kind, so no reader takes a token for a deck card. `delta` is 0 — the day
   header's `+7 / −6` adds up cards — and the row names no card (`card_name` is `NULL`: a token is
   never a `deck_cards` row).
 - **The payload** is `{ field: "token", action, name, subtitle, card_id, finish, list, from, to }`
   plus one extra per action, snake_case throughout. `action` is `quantity`, `swap`, `add` or, since
   v55, `remove` — and `state` or `reset` on rows written before v55, which `auditText.ts` still
-  words; `card_id` / `finish` are the entry the row is about (the one a swap *landed* on) and
+  words; `card_id` / `finish` are the entry the row is about (the one a swap _landed_ on) and
   `null` for `state` and `reset`; `list` is `null` for `state`, shared by both lists. **`remove`
   carries `oracle_id`, `set_code` and `collector_number`** — the printing as the drawer names it,
-  *Removed Treasure's TMOM #12 printing*, read at the write because a history is read after the
+  _Removed Treasure's TMOM #12 printing_, read at the write because a history is read after the
   corpus has moved — with `from` the copies the entry held and `to` null. `add` records
   the entry's count before and after **and `quantity`, the copies added** — a second press on a
   held printing steps it by one, so `to` is not the number to word; `swap`'s `from` / `to` are
@@ -3676,13 +3692,13 @@ commands; `add_printing_in` calls it inside whatever transaction it was handed, 
   `undoing_a_token_write_the_deck_has_moved_past_is_retired`.
 - **A mode change was `Op::Deck { token_mode }`** — `token_mode` is on `deck_undo::DECK_FIELDS`, an
   arrangement the reader chose, on the rail index's footing. The page writes no mode since v55, and
-  the column stays on that list so that the steps already filed still apply (*`decks.token_mode`*,
+  the column stays on that list so that the steps already filed still apply (_`decks.token_mode`_,
   below).
 
 ### Rule 7: a token nothing makes any more is removed at zero and kept with copies, in two layers (v52, #671)
 
-The reader: *"if you cut all cards that create a token, so a token is no longer needed in the deck,
-simply remove all tokens of that type"*. `deck_tokens::reconcile_in(tx, deck, variants)` settles
+The reader: _"if you cut all cards that create a token, so a token is no longer needed in the deck,
+simply remove all tokens of that type"_. `deck_tokens::reconcile_in(tx, deck, variants)` settles
 every entry, in each list asked about, of a token that list no longer derives and **whose state is
 `auto`**, and **answers a `Reconciled`** — the rows it deleted, and the states of the tokens it
 kept, before and after — so the caller's step can put both back.
@@ -3709,8 +3725,8 @@ v55 nor is a `hidden` one**: `deck_token_rows`' hand-added tail draws any state 
 pre-v55 dismissal of a token nothing makes is on the wall like a `manual` one until `retire_hidden`
 settles it at the next launch, and a reconcile that took its entries would delete what the wall is
 drawing, capture the deletes for the group and, from the backstop, file them on no undo step. (Until
-then this read *a `hidden` token is taken like any other: a dismissal is still a token the deck
-makes, and once it is not, it has nothing left to be dismissed from* — true while a dismissal hid
+then this read _a `hidden` token is taken like any other: a dismissal is still a token the deck
+makes, and once it is not, it has nothing left to be dismissed from_ — true while a dismissal hid
 the token.) `a_reconcile_keeps_a_dismissed_token_nothing_makes`. Cutting the card and adding it back
 brings an `auto` token the reader never used back as its implicit entry. **A reconcile after every card write and never a
 read-time rule** — reading
@@ -3787,7 +3803,7 @@ of letting them follow the deck that became the plan. The switch runs in this or
    those can only be `manual` tokens' — because `theory_is_empty` asks about `deck_cards` alone and
    moving a live entry onto a theory one at the same grain would fail
    `idx_deck_token_printings_grain` and the whole press; then it moves every live entry to
-   `theory`. Replacing rather than folding is the switch's meaning: the deck the reader built *is*
+   `theory`. Replacing rather than folding is the switch's meaning: the deck the reader built _is_
    the plan.
 4. Both lists are reconciled again, and the entries read again.
 
@@ -3813,8 +3829,8 @@ six call sites and would miss the seventh, while here the card's own row is at h
 structural.
 
 - **The question is `deck_tokens::printing_is_token(conn, card_id)`** — `is_token_printing(layout,
-  type_line)` over the row: `token`, `double_faced_token` and `emblem` by themselves, **or** a
-  `flip` / `reversible_card` printing whose type line, or any ` // ` face of it, begins `Token` or
+type_line)` over the row: `token`, `double_faced_token` and `emblem` by themselves, **or** a
+  `flip` / `reversible_card` printing whose type line, or any `//` face of it, begins `Token` or
   `Emblem`. A layout-only first cut let six real tokens become deck cards through `add_card`.
   Measured read-only with `node:sqlite` over all 118 610 rows of the debug corpus, gunzipping each
   `raw`: the keep rule's 78 `flip` / `reversible_card` token entries resolve to **six** printings
@@ -3832,7 +3848,7 @@ structural.
   deck itself), so no pile is invented for a token.
   `a_token_card_added_to_a_pile_becomes_a_token_entry` (with a `reversible_card` Role case).
 - **A rerouted `collection_to_deck` moves no copy** and answers `MoveOutcome { entry_id: None,
-  from_deck: None, deck_card_id: None, quantity: 0 }`. It sits after the deck's `GONE` and virtual
+from_deck: None, deck_card_id: None, quantity: 0 }`. It sits after the deck's `GONE` and virtual
   fences and **before** `NOT_IN_DECK` — a deck never "plays" a token, so that fence would refuse
   every one. The entry is the row's printing in the row's finish, in the live list. The managed
   mode — the only one since v55 — touches the collection never; PR 3's Collection mode, which was
@@ -3855,18 +3871,18 @@ whose legacy `card_id` is set, one art shared by both lists — becomes entries 
 `capture::install` and before the finish repair below, **logged and left owing** on failure; and
 `convert_legacy_picks_after_pull`, which `sync_engine::client::pull` runs behind every pull that
 read everything. A device in no sync group converts at launch; a device in one converts behind its
-pulls, and at launch only once one has landed (*A paired device waits for a pull*, below). Its
+pulls, and at launch only once one has landed (_A paired device waits for a pull_, below). Its
 writes are **captured**, and that is the whole reason it is not in the rung.
 
 ⚠️ **Until 2026-09-26 the rung did the converting, uncaptured**, naming each entry
 `<override uid>-<list>` on the argument that every device climbs over the same synced picks and so
 derives the same rows under the same names. **A group with a device still on v51 broke that both
-ways, and each break stalled a sync stream for good.** A pick made on the v51 device *after* another
+ways, and each break stalled a sync stream for good.** A pick made on the v51 device _after_ another
 device climbed was converted by the picker alone, when it climbed, under a name the first device had
 never heard — so the picker's next count step reached it as a sparse `{quantity}` update for a row it
 could not find: deferred, and the picker's whole stream held behind it. A throwaway two-device test
 reproduced exactly that before the move (`deferred = 1`, the one op a `{quantity}` update for
-`u-pick-live`). And a pick the v51 device *reset* left the converter the only holder of an entry,
+`u-pick-live`). And a pick the v51 device _reset_ left the converter the only holder of an entry,
 whose own later steps stalled its stream the other way —
 `an_art_reset_on_a_v51_device_after_the_conversion_leaves_nothing_deferred` went red with
 `deferred = 1` against the rung-time conversion.
@@ -3888,8 +3904,8 @@ clear first — ⚠️ **provided B did not pull at v51 during the window**: a v
 deferred op rather than holding it, so a B that did still holds the pick after it climbs and
 reverts A the same way. The delivery holds that ship with v52 cannot reach back for that page; what
 they do is make the proviso hold for every laggard on v52 or later, whose held page comes back and
-applies before any advancing pull converts ([sync.md](sync.md) *Held while it can resolve, skipped
-when it cannot*).
+applies before any advancing pull converts ([sync.md](sync.md) _Held while it can resolve, skipped
+when it cannot_).
 Otherwise the clear leaves no pick to convert, and a pick B re-made after it reaches case 3 below
 as a **move** of the entry A named — a sparse update — never as an insert over it. The key is the
 `sync_state` row `token_picks_ready` (`deck_tokens::PICKS_READY`), set by the pull half and never
@@ -3912,7 +3928,7 @@ Per pick, per list, in `(deck_id, oracle_id)` order:
    the printing; a second row would be a second entry for one art.
    `a_list_already_holding_the_picked_printing_in_any_finish_keeps_it`.
 2. **Another token's entry holds the grain** — skipped. `deck_tokens`' grain is `(deck_id,
-   oracle_id)`, so two tokens of one deck can have picked one printing (a double-faced token carries
+oracle_id)`, so two tokens of one deck can have picked one printing (a double-faced token carries
    two), and the pick first in **`oracle_id` order, never rowid** has it. Every device sorts one
    synced row set alike, so each keeps the same winner under the same name. The loser keeps its
    count as its token's implicit one and loses only the art.
@@ -3959,8 +3975,8 @@ sender's later ops in that page unapplied, so it never applies a clear ahead of 
 on drawing its art. This read "until it upgrades — the accepted new-table stall"; ⚠️ it is a loss,
 not a stall: a v51 client advances its cursor past the deferral, so the entries and clears are
 dropped and the art stays after the upgrade too. The delivery holds that make a new table a stall
-again ship in v52 and run on the receiver, so they cannot help a v51 one ([sync.md](sync.md) *Held
-while it can resolve, skipped when it cannot*).
+again ship in v52 and run on the receiver, so they cannot help a v51 one ([sync.md](sync.md) _Held
+while it can resolve, skipped when it cannot_).
 (In a group of three or more it can lose that art early, cosmetically: a conversion finding every
 list already holding the pick — a third device's announced entries — writes no entry op, and with
 no other pick's entry ahead of it the clear reaches the v51 peer first.)
@@ -3989,7 +4005,7 @@ which lands on the legacy column a converted token no longer reads.
 The conversion files each art in its printing's own finish and falls back to **`nonfoil`** only
 where this device's corpus cannot say; a printing whose sold finishes change after its entry was
 filed is the other case nothing could decide at write time. (While the rung converted, the repair
-was the other half of *every* conversion: no migration rung reads the corpus, because
+was the other half of _every_ conversion: no migration rung reads the corpus, because
 `migrate_user` runs before `migrate_corpus`, so the rung wrote `nonfoil` for every art.)
 `deck_tokens::repair_entry_finishes` is that net, run from `schema::prepare_database` straight
 after the conversion and, like it, **logged and left owing** on failure. It moves every entry whose
@@ -4000,7 +4016,7 @@ printing gone from the corpus, or whose `finishes` says nothing, is left alone. 
 nothing the reader chose, because the picker only offers a finish a printing is sold in.
 **Idempotent**, so every later launch costs one read that finds nothing; and **behind
 `capture::suppressed`**, `apps/desktop/src-tauri/CLAUDE.md`'s rule for a write every device derives for itself —
-whether a printing is foil-only is a fact of *this* device's corpus, and a captured fold would
+whether a printing is foil-only is a fact of _this_ device's corpus, and a captured fold would
 arrive on the other device as a second sum.
 ⚠️ **The entry keeps its row, and so its `sync_uid`.** The finish is rewritten **in place**
 (`UPDATE … WHERE id`), and a fold is an `UPDATE` of the held row plus a `DELETE` of this one —
@@ -4026,8 +4042,8 @@ finish, and the repair then has nothing to move.
 ### `retire_hidden`: every dismissal comes back at zero, at launch (v55)
 
 **The dismiss went with the token-improvements spec §3.3, and a launch pass settles every
-dismissal already on disk.** The reader's rule is the whole of it: *a dismissed token comes back as
-an ordinary token at 0, its printings kept.* `deck_tokens::retire_hidden`, per token still `hidden`:
+dismissal already on disk.** The reader's rule is the whole of it: _a dismissed token comes back as
+an ordinary token at 0, its printings kept._ `deck_tokens::retire_hidden`, per token still `hidden`:
 
 1. **Its entries go to 0 in both lists**, at the printings they name — rewritten **in place**, each
    keeping its row and `sync_uid`, `repair_entry_finishes`' reason: the next captured step on it
@@ -4035,7 +4051,7 @@ an ordinary token at 0, its printings kept.* `deck_tokens::retire_hidden`, per t
 2. **So does its legacy count**: `deck_tokens.quantity` becomes `NULL` where the row carries no pick
    and `0` where a v51 pick still waits for conversion. `write_state` alone keeps a legacy count, so
    a dismissed Treasure counted at 3 before v52 would come back at 3 in every list with no entries;
-   and a paired device climbing from v51 runs this pass *before* the pull that converts its picks,
+   and a paired device climbing from v51 runs this pass _before_ the pull that converts its picks,
    so the `0` is what makes those entries arrive at zero rather than at the old `?? 1`.
 3. **Its state becomes `auto` where the deck still makes the token** — in either list, since the
    state is shared — **or where it holds nothing**, and `manual` where it holds an entry (or a pick)
@@ -4044,7 +4060,7 @@ an ordinary token at 0, its printings kept.* `deck_tokens::retire_hidden`, per t
    hold it; one nothing makes or holds is gone. That is the choice the retired `restore` made, by
    the same derivation.
 
-- **A pass and not a rung**, because *does the deck still make it* is `derive`'s answer over
+- **A pass and not a rung**, because _does the deck still make it_ is `derive`'s answer over
   `cards.raw`, and no rung reads the corpus — `migrate_user` runs before `migrate_corpus`.
   `schema::prepare_database` runs it after `repair_entry_finishes` (and, since the fan-in with
   `main`, after `deck_meta::refile_stray_theory_cards_at_launch`), through `retire_hidden_logged`:
@@ -4080,7 +4096,7 @@ an ordinary token at 0, its printings kept.* `deck_tokens::retire_hidden`, per t
 - **One edge case says something not literally true, and was accepted.** A token dismissed while
   the deck still made it, whose maker is then cut before the next launch, is kept by the reconcile
   (a `hidden` token is not the deck's to take) and retired as `manual` at 0, so it wears the
-  `NOT MADE BY DECK` badge — whose tooltip, *It was added by hand.*, the reader never did. Its
+  `NOT MADE BY DECK` badge — whose tooltip, _It was added by hand._, the reader never did. Its
   count and printings are right; only that sentence is loose.
 
 ### The chin and the price, since 2026-09-26
@@ -4095,18 +4111,18 @@ implicit entry), and the row also carries the entry's `finish`, its effective `q
 `implicit` flag and the token's effective `state` (`auto` where `deck_tokens` holds no row). The
 six:
 
-| field | what it is |
-| --- | --- |
-| `setCode` | the printing's set code |
-| `collectorNumber` | its collector number |
-| `setName` | the set's name — the chin's hover, since the code is what fits |
-| `rarity` | Scryfall's word (`common`, `rare`, …) |
-| `finishes` | the JSON **text** `cards.finishes` holds (`["nonfoil","foil"]`) — `packages/ui/lib/finish.ts`' `parseFinishes` input, not a second shape |
-| `unitPrice` | what one copy costs in the asked marketplace, or `null` |
+| field             | what it is                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `setCode`         | the printing's set code                                                                                                                  |
+| `collectorNumber` | its collector number                                                                                                                     |
+| `setName`         | the set's name — the chin's hover, since the code is what fits                                                                           |
+| `rarity`          | Scryfall's word (`common`, `rare`, …)                                                                                                    |
+| `finishes`        | the JSON **text** `cards.finishes` holds (`["nonfoil","foil"]`) — `packages/ui/lib/finish.ts`' `parseFinishes` input, not a second shape |
+| `unitPrice`       | what one copy costs in the asked marketplace, or `null`                                                                                  |
 
 - **All six are `null` together when an entry's printing has left the corpus**, which is the
   picture's own answer for that case: a stored `card_id` whose `cards` row is gone draws no art
-  and no chin rather than borrowing the resolver's. Where the entry *is* the resolver's printing,
+  and no chin rather than borrowing the resolver's. Where the entry _is_ the resolver's printing,
   the row's own columns answer and only the price is an extra read.
 - **Since v52 the price is the entry's, at the entry's finish, with no chain** — reversing PR 1's
   bullet that stood here. It goes through `sorting::price_expr(market, ?2)` with the finish bound
@@ -4115,14 +4131,14 @@ six:
   `None` rather than borrowing the nonfoil rate. PR 1 (2026-09-26, before a token had a finish of
   its own) priced through `sorting::printing_price_by_finish_expr` — `nonfoil → foil → etched`,
   first priced link wins — exactly as a deck row that names **no** finish is priced, because a
-  first cut at one *default finish* had read `—` on a printing whose nonfoil was unpriced while
+  first cut at one _default finish_ had read `—` on a printing whose nonfoil was unpriced while
   the same printing in the deck read its foil rate. The chain was right while the token named no
   finish, and the reason it was right is the reason it is gone: an entry always names one now.
   **The one case that moves** is an implicit entry on a printing listed nonfoil + foil with only a
   foil price — its default finish is `nonfoil`, so it reads unpriced where PR 1 read the foil
   rate; `an_entry_is_priced_at_its_own_finish_and_never_down_a_chain` pins the new rule and PR 1's
   test was rewritten. The foil-only case the chain existed for is unaffected, because such a
-  printing's default finish *is* its foil (**13 515 foil-only and 892 etched-only printings have no
+  printing's default finish _is_ its foil (**13 515 foil-only and 892 etched-only printings have no
   nonfoil price at any marketplace**, `printing_price_by_finish_expr`'s own record, measured
   2026-08-15) — `a_foil_only_token_is_priced_at_its_foil_price`. **Which finish the chin _marks_**
   is the entry's own since v52, passed to `playedFinish` by the page; nothing in Rust answers it.
@@ -4137,7 +4153,7 @@ six:
   the two sides cannot drift field for field, and its `deck_tokens` case pins the three argument
   names.
 - **The page puts the marketplace in the query key** (`["decks", "tokens", deckId, variant,
-  marketplace]`), which reverses the *no marketplace in the key, nothing this answers is priced*
+marketplace]`), which reverses the _no marketplace in the key, nothing this answers is priced_
   that `features/decks/CLAUDE.md` carried — that file has the argument.
 
 ### `decks.tokens_open`, and the one thing it does not do
@@ -4149,7 +4165,7 @@ travels the same way and for the same reason.
 
 It rides `DeckPatch` / `DeckRow` / `DECK_SELECT` and reaches `useDeck`'s `update` with no per-field
 arm anywhere, exactly as `separateXGroup` and `bracket` did. **`d.tokens_open` is the last
-*named* column of `DECK_SELECT` and `r.get(21)` the last positional read in `deck_row`**, which is
+_named_ column of `DECK_SELECT` and `r.get(21)` the last positional read in `deck_row`**, which is
 not a style preference: that read is positional, and a column added anywhere but the end shifts
 every later index into a field of the same SQLite type, silently — which is how `finish` (TEXT)
 once landed in `needs_review` (TEXT).
@@ -4157,7 +4173,7 @@ once landed in `needs_review` (TEXT).
 **It writes no `deck_audit` row and no undo step, and it is not on `deck_undo::DECK_FIELDS`.**
 `record_deck_edit` names the fields a history row is worth writing for and this is not one of
 them — a disclosure triangle is not an edit to the deck — and with no history row `update_deck`
-files no step either. What it *does* do, unlike `deck_set_view_state`'s three columns, is **move
+files no step either. What it _does_ do, unlike `deck_set_view_state`'s three columns, is **move
 `updated_at`**, because `update_deck` stamps that unconditionally: opening the token area lifts a
 deck to the top of a gallery sorted by most-recently-touched. Worth writing down rather than
 rediscovering, and cheap to change if it ever reads wrong.
@@ -4168,7 +4184,7 @@ User schema **v42** (2026-09-10, [issue #389](https://github.com/Msgaihede/mtg-g
 is `decks.stats_open INTEGER NOT NULL DEFAULT 1` — whether the editor's **Deck stats** band is
 expanded. Everything in the section above applies to it unchanged and by construction: it is on the
 `decks` capture `Spec`, it rides `DeckPatch` / `DeckRow` / `DECK_SELECT` with no per-field arm, it
-was appended after `virtual_only` as the last *named* column of that select and the last
+was appended after `virtual_only` as the last _named_ column of that select and the last
 positional read in `deck_row` when it landed, it writes no `deck_audit` row and no undo step, and it
 moves `updated_at` like every other `update_deck` write. **It has not been last since user schema
 v43**, which appended `notes_open` directly after it, and later rungs have appended more columns
@@ -4184,8 +4200,8 @@ which is the one thing a migration must never do quietly. `1` is today's behavio
 disclosure is purely additive.
 
 **Two places the number is written and they are not the same statement.** The `ALTER TABLE` in the
-v42 rung is what every *existing* database gets; the column on `USER_SCHEMA_SQL`'s `decks` tail is
-what a *fresh or converted* file is created with. They agree, and a reader changing one owes the
+v42 rung is what every _existing_ database gets; the column on `USER_SCHEMA_SQL`'s `decks` tail is
+what a _fresh or converted_ file is created with. They agree, and a reader changing one owes the
 other — the ladder and the head constant are checked against each other by
 `the_user_schema_is_byte_identical_to_what_the_ladder_builds`, which catches a shape mismatch but
 not a default that disagrees with itself. The Storybook fake is a third: `toDeckRow`'s
@@ -4234,8 +4250,8 @@ User schema **v52** (2026-09-26, [the token-stacks spec](../superpowers/specs/20
 ('managed','collection','hidden'))` — how the deck keeps its tokens. `managed` and `collection`
 draw the Tokens & Emblems pile in the four views; `hidden` takes it out of all four and leaves the
 band. It rides `DeckPatch.tokenMode` / `DeckRow.tokenMode` on the ordinary `deck_update` with no
-per-field arm, and is refused in words for any other word (`deck::BAD_TOKEN_MODE`, *"A deck's
-tokens are Managed, Collection or Hidden."*, checked by `valid_token_mode` before the transaction
+per-field arm, and is refused in words for any other word (`deck::BAD_TOKEN_MODE`, _"A deck's
+tokens are Managed, Collection or Hidden."_, checked by `valid_token_mode` before the transaction
 opens).
 
 - **The same rung dropped `token_stack` and added this, so the two were never two answers.**
@@ -4257,7 +4273,7 @@ opens).
   **`?21`**, the hole `token_stack` used, so nothing renumbered.
 - **Where it parts company with `token_stack`: a history row and an undo step.** `record_deck_edit`
   writes a `deck_audit` row with field **`tokenMode`** and the two words, which `auditText.ts`
-  reads as *"Hid Tokens & Emblems"* / *"Set Tokens & Emblems to Managed"*; `token_mode` is on
+  reads as _"Hid Tokens & Emblems"_ / _"Set Tokens & Emblems to Managed"_; `token_mode` is on
   `deck_undo::DECK_FIELDS`, so a change files one `Op::Deck { token_mode }` step and Ctrl+Z puts
   the mode back. A mode is an arrangement the reader chose, the rail index's footing rather than a
   disclosure's. Re-sending the same word writes no row. `duplicate_deck` carries it, as it carried
@@ -4290,7 +4306,7 @@ because `main` shipped its own v50 first — `price_snapshots.copies`. It rides
   last (`tokenRailSlot` in `views/tokenRail.tsx`). Rust stores the number it is handed and clamps
   nothing, so a rail that shrinks and grows back puts the pile where it was.
 - **`NOT NULL DEFAULT -1`, where the spec said nullable with `NULL` for last.** `update_deck`
-  writes every field through `coalesce(?n, col)`, which reads a bound `NULL` as *leave it* — so a
+  writes every field through `coalesce(?n, col)`, which reads a bound `NULL` as _leave it_ — so a
   nullable "last" could never be written back once the reader had moved the pile. `-1` is a value
   and `coalesce` passes it through; the page stores last as `-1` and never as the rail's length,
   so a pile put at the bottom stays there when a pile is switched on or off later.
@@ -4299,10 +4315,10 @@ because `main` shipped its own v50 first — `price_snapshots.copies`. It rides
   `token_stack`. A disclosure is where the reader left a deck and
   `token_stack` was a setting; this is an **arrangement the reader drags**, the footing a category
   reorder is on. So it is on `deck_undo::DECK_FIELDS` — a move files one `Op::Deck
-  { token_rail_index }` step, the shape every other deck field's undo takes, and Ctrl+Z puts the
+{ token_rail_index }` step, the shape every other deck field's undo takes, and Ctrl+Z puts the
   pile back — and `record_deck_edit` writes a `deck_audit` row with the field **`tokenRail`**
   (`from` and `to` the stored numbers, `-1` meaning last), which `auditText.ts` reads as
-  *"Moved Tokens & Emblems"*. A re-send of the same index writes no row. `duplicate_deck` carries
+  _"Moved Tokens & Emblems"_. A re-send of the same index writes no row. `duplicate_deck` carries
   it, as it carried `token_stack` and carries `token_mode`.
 - **Positional reads moved, again.** `DECK_SELECT` appends `d.token_rail_index` after
   `d.managed_wishlist_mode`; `deck_row` reads it at **29**, and `IMAGE_COL` moved **29 → 30**.
@@ -4313,7 +4329,7 @@ because `main` shipped its own v50 first — `price_snapshots.copies`. It rides
   Ctrl+Z assertion.
 - **How the page spends it** — Stacks' drag and grip, Grid and Text inserting the pile at that
   place, Table not spending it at all, and the optimistic move — is
-  [`packages/ui/features/decks/CLAUDE.md`](../../packages/ui/features/decks/CLAUDE.md)'s *Tokens & Emblems*.
+  [`packages/ui/features/decks/CLAUDE.md`](../../packages/ui/features/decks/CLAUDE.md)'s _Tokens & Emblems_.
 
 ### `decks.curve_creatures`, the Mana curve's creature split
 
@@ -4322,7 +4338,7 @@ User schema **v56** (2026-09-28, [the deck-stats band plan](../superpowers/plans
 curve** draws each bar as creatures and noncreatures, the `Creatures` toggle in that card's header.
 It is `stats_open`'s rules one control further in, and each of them is the reason for something:
 
-- **Storage only on this side.** What a creature *is* (`deckBuckets.isCreature`, the front face's
+- **Storage only on this side.** What a creature _is_ (`deckBuckets.isCreature`, the front face's
   `typeBucket`) and how a split bar draws are TypeScript's; Rust keeps a boolean and never reads it.
 - **On `DeckPatch`, not `deck_set_view_state`**, because a toggle a reader sets once and leaves is
   worth an `updated_at`, and it rides `DeckPatch.curveCreatures` / `DeckRow.curveCreatures` to
@@ -4350,7 +4366,7 @@ User schema **v57** (2026-09-28, [issue #617](https://github.com/Msgaihede/mtg-g
 is `decks.managed_wishlist_tokens INTEGER NOT NULL DEFAULT 0` — whether a theory deck's managed
 wishlist also files the token printings its plan is short of, in the **Tokens** subfolder. Until
 v57 that was a fact about `managed_wishlist_mode`: `all` filed tokens, `missing` and `other` did not,
-and a fifth word `tokens` filed them alone. So a reader who wanted their missing cards *and* their
+and a fifth word `tokens` filed them alone. So a reader who wanted their missing cards _and_ their
 tokens had no word for it. The mode is four words again (`off`, `all`, `missing`, `other`) and the
 switch sits beside it in Deck settings, drawn only when the mode is not `Off`.
 
@@ -4363,7 +4379,7 @@ switch sits beside it in Deck settings, drawn only when the mode is not `Off`.
   ([issue #675](https://github.com/Msgaihede/mtg-grimoire/issues/675)): `Missing` reads
   `token_diff` at `TokenPool::Name`, so a token row's `held_as_other_printing` is paid out of the
   deck's copies of any token **of that name** and the row wants `quantity −
-  held_as_other_printing`; `All` and `Other` read it at `TokenPool::Oracle` and want the whole
+held_as_other_printing`; `All` and `Other` read it at `TokenPool::Oracle` and want the whole
   exact printing-and-finish shortfall. `Grouped::pool` is the pool key, separate from the wish's
   oracle id for exactly this. The Compare dialog's own **Tokens** tab is unchanged — it reads
   `TokenPool::Oracle`.
@@ -4388,10 +4404,10 @@ switch sits beside it in Deck settings, drawn only when the mode is not `Off`.
   each correctly from its own tally (a card and a token never share a pool) — so the Compare
   dialog draws **two rows under one React key** (`rowKey` is the same `group_key`), and one
   **Send** of that key files **two wishes**, because `missing_to_wishlist` walks both arms and
-  matches each against the one key in `only`. It needs pre-reroute data *and* an entry on the same
+  matches each against the one key in `only`. It needs pre-reroute data _and_ an entry on the same
   grain, so it is rare; no code is owed until a reader has it. The fix, when one is, is to keep
   the two arms' keys apart (a token key the card arm cannot spell) rather than to fold the rows.
-- **A write that settles a dismissal leaves the *other* list's stored entries at their old
+- **A write that settles a dismissal leaves the _other_ list's stored entries at their old
   counts** (found by the re-review of v55's final fix wave, 2026-09-28; parked). `settle_hidden`
   and `add_printing_in`'s hidden → auto clear the legacy count (`clear_legacy_count`), but the
   entries the token holds in the list the write does not name keep the counts they had when it was
@@ -4424,7 +4440,7 @@ CommonMark body and a sort order — plus `deck_note_cards`, one row per card a 
 
 ### A card reference is a pointer the note holds, never a place the note lives
 
-That is the issue's own sentence — *"the card should only serve as a reference"* — and it is what
+That is the issue's own sentence — _"the card should only serve as a reference"_ — and it is what
 decides the schema. Attachments hang off the **note**, so the notes list is the complete list by
 construction and a note cannot become invisible by acquiring a card. The alternative shape, a note
 filed under a card, makes the issue's requirement an extra rule to remember rather than a property
@@ -4439,7 +4455,7 @@ the Theory list shows on the Live list and the other way round, because both hol
 id; and one note naming Lightning Bolt names it once, however many copies or finishes the deck
 holds.
 
-### …and *draws* one by `card_id`, which is a read-time convenience and nothing else
+### …and _draws_ one by `card_id`, which is a read-time convenience and nothing else
 
 Added 2026-09-20 with the band's redesign, so that a note card can draw a **44×32 `art` crop** of
 each card it names. `attachments_by_note` resolves a **representative printing** per attachment —
@@ -4459,7 +4475,7 @@ same `idx_deck_note_cards_grain` on `(note_id, oracle_id)` — so the synced-tab
 `apply::Meta` rank of 14 and `deck_undo`'s `attachments` snapshot are all untouched. The redesign
 that asked for the pictures added columns to a **read**, which is why it spent no schema rung.
 
-### ⚠️ The printing is picked as a *row*, and the design's `min()` aggregates are not what shipped
+### ⚠️ The printing is picked as a _row_, and the design's `min()` aggregates are not what shipped
 
 The statement chooses one `cards` row with a correlated subquery and takes every column off
 **that** row:
@@ -4482,7 +4498,7 @@ an aggregate of its own — `coalesce(min(c.name), nc.oracle_id)` beside
 luck rather than by construction**: every printing of one oracle card shares its name, so the name
 aggregate cannot disagree with anything, and the spec is right that the `GROUP BY` costs no rows.
 The picture was where the luck ran out, on the **third** column: `min(json_extract(c.image_uris,
-'$.art'))` was a `min()` over a *different* column of the same joined group, free to answer **one
+'$.art'))` was a `min()` over a _different_ column of the same joined group, free to answer **one
 printing's id beside another printing's art**, with nothing in either build able to see it. The
 picture columns left the read on 2026-09-27 with `DeckNoteCard.imageUris`, so what it selects now
 is only the pair the aggregates would have agreed on — and the subquery stays, because a single `id`
@@ -4496,7 +4512,7 @@ Four more things about it:
   — which is the deck's own printing where it has one and a plain `min(c.id)` where it has none.
   That is the spec's `coalesce(min(CASE WHEN dc.card_id IS NOT NULL THEN c.id END), min(c.id))`
   said as a **sort** instead of as two nested aggregates: same preference, same fallback, one
-  expression, and a *row* at the end of it rather than an id.
+  expression, and a _row_ at the end of it rather than an id.
 - **The `GROUP BY` is gone and no row count moved.** The grain gives one `deck_note_cards` row per
   attachment to begin with, and `p.id = (scalar)` matches at most one, so the printing
   multiplication the aggregate was collapsing cannot occur. `min(c.name)` went with it and lost
@@ -4565,16 +4581,16 @@ is the census.
 
 ### The eight commands
 
-| Command | Answers |
-| --- | --- |
-| `deck_notes(deckId)` | every note on the deck in `sort_order`, each with the oracle ids it names and — per id — a card name and a representative printing |
-| `deck_note_create(deckId, title, body, oracleIds)` | the new row |
-| `deck_note_update(deckId, id, title?, body?)` | the updated row |
-| `deck_note_delete(deckId, id)` | — |
-| `deck_note_attach(deckId, noteId, oracleId)` | the updated row |
-| `deck_note_detach(deckId, noteId, oracleId)` | the updated row |
-| `deck_note_reorder(deckId, ids)` | — |
-| `card_notes(oracleId)` | every note in **every** deck naming this card, each carrying its deck's id and name |
+| Command                                            | Answers                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `deck_notes(deckId)`                               | every note on the deck in `sort_order`, each with the oracle ids it names and — per id — a card name and a representative printing |
+| `deck_note_create(deckId, title, body, oracleIds)` | the new row                                                                                                                        |
+| `deck_note_update(deckId, id, title?, body?)`      | the updated row                                                                                                                    |
+| `deck_note_delete(deckId, id)`                     | —                                                                                                                                  |
+| `deck_note_attach(deckId, noteId, oracleId)`       | the updated row                                                                                                                    |
+| `deck_note_detach(deckId, noteId, oracleId)`       | the updated row                                                                                                                    |
+| `deck_note_reorder(deckId, ids)`                   | —                                                                                                                                  |
+| `card_notes(oracleId)`                             | every note in **every** deck naming this card, each carrying its deck's id and name                                                |
 
 ⚠️ **`deck_note_reorder` has no caller, and that is a stated gap rather than an oversight**
 (2026-09-10). The command is complete on every layer the rest of them reach — the Rust write, its
@@ -4585,15 +4601,15 @@ independently, and reordering was this plan's own addition rather than a request
 because deleting a working capability across six layers to remove one unpressed button is the
 worse trade, and it is written down here because an unwired command is exactly the kind of thing a
 green build never mentions. **What wiring it would take moved with the band's redesign**: this
-said *two `RowAction`s in `DeckNotesPanel`, on `CategoryRow`'s up/down arrangement*, which was an
+said _two `RowAction`s in `DeckNotesPanel`, on `CategoryRow`'s up/down arrangement_, which was an
 answer about a list of rows. The band is a masonry of cards now, where the next card is to the
 right on one line and at the foot of the shortest column on the next — so a pair of up/down
 arrows would name a direction the layout does not have, and the gesture a grid of cards wants is a
 drag. The command is unchanged either way; only the size of the surface that would press it moved.
 
 `card_notes` is the one read that is not deck-scoped, and it is what the card modal's `Notes` row
-asks. A card opened from the collection, from search or from another deck still answers *what have
-I written about this card*, which is the question that modal exists to answer completely.
+asks. A card opened from the collection, from search or from another deck still answers _what have
+I written about this card_, which is the question that modal exists to answer completely.
 
 **No command answers "which cards in this deck have notes".** The band already holds every note
 and every note holds its oracle ids, so the marks are a `Set` built in TypeScript from a read the
@@ -4604,8 +4620,8 @@ page has already made. A second command would be a second source of truth for a 
 `deck_note_cards` to `cards` across the deck's note ids, zipped in Rust. Where a `cards` row is
 missing — an oracle id the corpus has never seen — the name answers as the oracle id rather than
 failing the read. **It is still two statements now that each attachment also answers a printing**
-— the preference is a correlated subquery *inside* the second one, not a third query and not a
-round trip per card; *…and draws one by `card_id`* above has the whole of it.
+— the preference is a correlated subquery _inside_ the second one, not a third query and not a
+round trip per card; _…and draws one by `card_id`_ above has the whole of it.
 
 ### History rides the `deck` kind, and `AUDIT_KINDS` stays at nine
 
@@ -4633,7 +4649,7 @@ one-line history, which is what the old field's arm already said.
 `deck_undo::Op::Notes { restore, patch, delete, attachments }`, mirroring `Op::Labels` field for
 field. `restore` and `patch` are two lists for `Categories`' reason, and it transfers with full
 force: `deck_notes.id` is a rowid alias, so deleting the highest-numbered note and writing a new
-one reuses the number, and one list deciding by *is there a row at this id* would overwrite the
+one reuses the number, and one list deciding by _is there a row at this id_ would overwrite the
 reader's newest note with the one they deleted. `attachments` rebuilds the whole set for the notes
 in the step rather than a diff — the rows cascade away with the note, so an undo has to rebuild
 them — and lands through `INSERT OR IGNORE` so a replay is idempotent. **No `#[serde(alias)]`**:
@@ -4652,7 +4668,7 @@ This is the first rung on either ladder to take a column off a capture spec, and
 no rule written down. It turns out to need none. `apply::updates()` iterates the **local** spec's
 field list and looks each name up in the incoming op, so a field a v42 peer goes on sending and a
 v43 build no longer has is never visited — not an error, not a failed row, not a rolled-back
-savepoint. Unlike an unknown *table*, a dropped *column* cannot stall that peer's stream.
+savepoint. Unlike an unknown _table_, a dropped _column_ cannot stall that peer's stream.
 `a_field_this_build_no_longer_syncs_is_skipped_rather_than_stalling` is that paragraph made
 checkable, and it splices the field into a **real captured op** rather than hand-writing one,
 because a v43 build emits no `notes` and a test that merely hoped the field was present would pass
@@ -4670,7 +4686,7 @@ file shape: pure functions over a `Connection` first, the five command wrappers 
 
 ⚠️ **A to-do list is not a note, and since v59 it is shaped exactly like one.** A list has a title,
 a body and a card in the band, which is a deck note's shape to the letter, and it shares the
-notes' editor (`NoteEditor`'s checklist mode), their inline dialect and their card *look*. It has
+notes' editor (`NoteEditor`'s checklist mode), their inline dialect and their card _look_. It has
 no card attachments, no masonry drag, no Save button, no history row and no row in `deck_notes`. A
 **deck note** is a row of `deck_notes`; a **deck to-do list** is a row of `deck_todo_lists`, many to
 a deck; a **to-do** is one checkbox line of a list's body, with no id, no date and no sync uid of
@@ -4716,13 +4732,13 @@ The shape is `deck_notes`' (v43), column for column where the two mean the same 
 - **`body` is in the dialect `todoMarkdown.ts` reads**: headings, paragraphs and task lists,
   blocks separated by one blank line. **An empty body is still a list.** v58's `todosText` stored
   an emptied checklist as `''` so the deck left the home widget; it is gone, because a list that
-  holds only text, or only a title, is a list. What leaves the widget is a list with no *to-do*
+  holds only text, or only a title, is a list. What leaves the widget is a list with no _to-do_
   left to draw, which is TypeScript's conclusion.
 - **`sort_order` is written and never rewritten.** A new list lands at the end,
   `max(sort_order) + 1`, and nothing reorders lists yet; the column is there so a later drag is a
   command rather than a rung.
 - **No grain** — uid-only, as `deck_notes`. Two devices each creating a list on one deck while
-  apart make two lists, which is what two presses of *New to-do list* mean.
+  apart make two lists, which is what two presses of _New to-do list_ mean.
 - **A deck delete cascades**, and a deck undo restores no list, which is what the column did too:
   `deck_undo.rs` never carried `todos`.
 - **`duplicate_deck` copies no list**, #672's reason kept: a copy would draw every open to-do in
@@ -4749,7 +4765,7 @@ v52's captured launch pass:
 `UNDO_V59` sits at the front of every rewind chain — directly behind v60's `UNDO_V60` since
 2026-10-07, which drops `sync_orphans` ([data-and-sync.md](data-and-sync.md)), v61's
 `UNDO_V61` ahead of that since 2026-10-11, which drops `sync_heard`, and v62's `UNDO_V62` ahead
-of that again since the same day, which drops `decks.tags` (*Deck tags*, below) and leads them
+of that again since the same day, which drops `decks.tags` (_Deck tags_, below) and leads them
 now —
 and lands on v58's exact shape: it drops the
 table and both indexes, drops the `decks` triggers, and adds `todos` back as v58's `ALTER TABLE`
@@ -4761,17 +4777,17 @@ wrote it.
 `body` and `sort_order` (parent `deck` → `decks`, `Absent::Null`, not soft) and an `apply::Meta`
 with no grain; `todos` left the `decks` spec at the same rung. It owed the whole synced-table
 census, `userTables.json`, `syncedTables.json` and `TABLE_KEYS` included — [sync.md](sync.md) has
-the list, and `deck_tokens`' *A new synced table owes TEN registrations* says why it is longer than
+the list, and `deck_tokens`' _A new synced table owes TEN registrations_ says why it is longer than
 it looks.
 
 Last-writer-wins is **per field**, so a title edit on one device and a tick on another both
-survive. What it cannot do is merge *inside* a body: **two devices editing one list's body while
+survive. What it cannot do is merge _inside_ a body: **two devices editing one list's body while
 apart keep the later write whole** — the cost v58 accepted for one document per deck, and the one a
 deck note's body pays too. What v59 changes is the reach of it: two devices editing **two
 different lists** of one deck no longer touch the same field at all.
 
 ⚠️ **The mixed-version cost.** A v58 peer's edits to `decks.todos` are ignored by a v59 device —
-the field is off its spec, and *Dropping a synced column costs nothing on the wire* (above) is why
+the field is off its spec, and _Dropping a synced column costs nothing on the wire_ (above) is why
 that is a skip rather than a stall. A v58 peer holds a v59 sender's stream on the unknown table
 until it upgrades. The groups this app has are one reader's devices, and the cost ends at the
 update.
@@ -4795,13 +4811,13 @@ update.
 
 ### The five commands
 
-| Command | Args | Answers |
-| --- | --- | --- |
-| `deck_todo_lists` | `deckId` | the deck's `DeckTodoList[]` in `sort_order, id`; `[]` for a deck that is not there |
-| `deck_todo_list_create` | `deckId, title, body` | the new `DeckTodoList`, at the end; `DECK_GONE` for a deck that is not there |
-| `deck_todo_list_update` | `deckId, id, title?, body?, expected?` | `()`, or a refusal (below); a `null` title or body is left as it is |
-| `deck_todo_list_delete` | `deckId, id` | `()`, and `()` again for a list already gone |
-| `every_deck_todo_list` | — | `DeckTodoListEntry[]` — every list whose body is not empty, with its deck's name, `archived` and `todosOpen`; `updated_at DESC, id` |
+| Command                 | Args                                   | Answers                                                                                                                             |
+| ----------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `deck_todo_lists`       | `deckId`                               | the deck's `DeckTodoList[]` in `sort_order, id`; `[]` for a deck that is not there                                                  |
+| `deck_todo_list_create` | `deckId, title, body`                  | the new `DeckTodoList`, at the end; `DECK_GONE` for a deck that is not there                                                        |
+| `deck_todo_list_update` | `deckId, id, title?, body?, expected?` | `()`, or a refusal (below); a `null` title or body is left as it is                                                                 |
+| `deck_todo_list_delete` | `deckId, id`                           | `()`, and `()` again for a list already gone                                                                                        |
+| `every_deck_todo_list`  | —                                      | `DeckTodoListEntry[]` — every list whose body is not empty, with its deck's name, `archived` and `todosOpen`; `updated_at DESC, id` |
 
 `DeckTodoList` is `{ id, deckId, title, body, sortOrder, createdAt, updatedAt }`, and
 `DeckTodoListEntry` is `{ id, deckId, deckName, archived, todosOpen, title, body, updatedAt }`.
@@ -4813,13 +4829,13 @@ a `deck_todo_lists()` that took **no** argument and answered one row per deck fo
 `every_deck_todo_list`. A search of the history for `deck_todo_lists` finds both generations.
 
 - **The read answers `[]` for an unknown deck**, v58's standing and `deck_notes::list_notes`': the
-  read about the *deck* is what reports a deck gone, and a band drawn for one has nothing to show
+  read about the _deck_ is what reports a deck gone, and a band drawn for one has nothing to show
   either way. The create is where a missing deck is refused.
 - **Both reads are fallible**, where `sticky_notes`' read is not. A failed read that answered `[]`
-  would draw *No to-do lists yet* over a reader who has some, and a card or the widget ticks
+  would draw _No to-do lists yet_ over a reader who has some, and a card or the widget ticks
   against the body it read.
 - **`every_deck_todo_list` answers archived decks too**, and leaves out lists with an empty body;
-  whether an archived deck is drawn is the widget's *Include archived decks* switch, which
+  whether an archived deck is drawn is the widget's _Include archived decks_ switch, which
   TypeScript applies. `id` breaks the `updated_at` tie, because the stamp is whole seconds and two
   lists touched in one second are an ordinary state.
 - **Registration is `lib.rs`' module map and `desktop.rs`' `generate_handler!`**, and a miss is
@@ -4834,16 +4850,16 @@ a `deck_todo_lists()` that took **no** argument and answered one row per deck fo
 `update_list` reads the stored row and writes in **one transaction**, so nothing can land between
 the comparison and the `UPDATE`. It checks in this order:
 
-1. **A list that is not there is `TODO_LIST_GONE`** — *"That to-do list is not there any more."*
-2. **A list on another deck is `TODO_LIST_WRONG_DECK`** — *"That to-do list belongs to a different
-   deck."*
+1. **A list that is not there is `TODO_LIST_GONE`** — _"That to-do list is not there any more."_
+2. **A list on another deck is `TODO_LIST_WRONG_DECK`** — _"That to-do list belongs to a different
+   deck."_
 3. **With `expected`, a stored body that is not exactly `expected` is `TODOS_CHANGED`** — v58's
-   sentence kept, *"That to-do list changed since it was read. Try again."* — and a refusal writes
+   sentence kept, _"That to-do list changed since it was read. Try again."_ — and a refusal writes
    nothing.
 4. **A title and body both equal to the stored ones write nothing at all**: no `updated_at` on
    either row, no capture op, no mirror pass. The dialog flushes on blur and on close, so a write
    can carry exactly what is already stored, and one that changed nothing must not move the deck up
-   the widget's *Last edited* order.
+   the widget's _Last edited_ order.
 5. Otherwise it writes both columns and the list's `updated_at`, and moves the deck's `updated_at`
    in the same transaction.
 
@@ -4855,7 +4871,7 @@ gone and says that instead.
 **The dialog sends no `expected`.** It is the author's surface, and its autosave is the truth of
 what the reader typed. **A tick always sends the body it parsed** — from a card in the band, which
 ticks in place since v59, and from the home widget alike — because a tick is "flip the marker on
-line *n* of *this* text", and the text can move under it: the dialog autosaving in another window,
+line _n_ of _this_ text", and the text can move under it: the dialog autosaving in another window,
 the other surface's tick, or a sync apply. A line number against a moved body would flip the wrong
 to-do, so a stale tick is refused and the surface reads the list again rather than guessing.
 
@@ -4875,7 +4891,7 @@ undo, the call `sticky_notes.rs` made for the same reason. Three consequences fo
   does not take back the to-dos typed since, and a deck-level restore brings back no deleted list.
 - **A tick is not undoable from the deck**, from a card or from the widget. Nothing in the deck's
   history says it happened.
-- **A deleted list has no undo at all**, which is why both *Delete* on a card and *Delete list* in
+- **A deleted list has no undo at all**, which is why both _Delete_ on a card and _Delete list_ in
   the dialog confirm first.
 
 ### The mirror renders identical bytes for it
@@ -4946,7 +4962,7 @@ command: it rides `DeckRow` and `DeckPatch`.
 
 User schema **v69** (2026-11-02, [issue #1467](https://github.com/Msgaihede/mtg-grimoire/issues/1467))
 is `decks.draft INTEGER NOT NULL DEFAULT 0`, appended last — **1 on an unsaved draft deck**, the
-one Draft & Packs' *Build deck* makes, until the reader presses *Save deck*. A draft is a real deck
+one Draft & Packs' _Build deck_ makes, until the reader presses _Save deck_. A draft is a real deck
 row with a real subtree (categories, cards, the audit, its deck folder) so the deck editor works on
 it unchanged, and the flag is the whole of what keeps it apart. **The flag on the row is the only
 truth**: the `app_meta` `draft_decks` list it replaced is gone, deleted by the rung.
