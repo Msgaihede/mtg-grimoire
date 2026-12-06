@@ -11,7 +11,6 @@ describe("parseArgs", () => {
       jobs: null,
       neuralEvidence: null,
       neuralEvidenceMeta: null,
-      neuralFinish: false,
       noBuild: false,
     });
   });
@@ -20,7 +19,7 @@ describe("parseArgs", () => {
     const args = parseArgs([
       "--baseline", "first", "--save-baseline", "v2", "--only", "bolt", "--only", "abc",
       "--corpus", "c.db", "--jobs", "4",
-      "--neural-evidence", "ev", "--neural-evidence-meta", "n.json", "--neural-finish", "--no-build",
+      "--neural-evidence", "ev", "--neural-evidence-meta", "n.json", "--no-build",
     ]);
     expect(args).toEqual({
       baseline: "first",
@@ -30,7 +29,6 @@ describe("parseArgs", () => {
       jobs: "4",
       neuralEvidence: "ev",
       neuralEvidenceMeta: "n.json",
-      neuralFinish: true,
       noBuild: true,
     });
   });
@@ -40,6 +38,8 @@ describe("parseArgs", () => {
     // The hash bundle and the OCR models left with the Fast and Exact scanner.
     expect(() => parseArgs(["--bundle", "b.bin"])).toThrow('unknown argument "--bundle"');
     expect(() => parseArgs(["--models", "m"])).toThrow('unknown argument "--models"');
+    // The finish mark left with issue #1777.
+    expect(() => parseArgs(["--neural-finish"])).toThrow('unknown argument "--neural-finish"');
   });
 
   it("refuses a flag with no value, even when another flag follows", () => {

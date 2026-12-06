@@ -1,13 +1,11 @@
 /**
- * What finish a scanned card lands in — the one conclusion drawn from the scanner's two facts
- * about it.
+ * What finish a scanned card lands in — the one conclusion drawn from the scanner's fact about it.
  *
- * **Rust measures, TypeScript decides.** The session hands over the decided printing's finishes
- * from the corpus and the collector line's separator as it measured it (a ★ on a foil, a • on a
- * non-foil); which of those wins, and when neither is enough, is this module's and nobody
- * else's. `tray.ts` never sees the finish choice's `detect` (the desktop dock's Finish menu, the
- * phone's options sheet): the page asks {@link trayFinish} as each card lands and hands the
- * reducer a finish, or `unknown`.
+ * **Rust supplies the fact, TypeScript decides.** The session hands over the decided printing's
+ * finishes from the corpus; what they settle, and what happens when they settle nothing, is this
+ * module's and nobody else's. `tray.ts` never sees the finish choice's `detect` (the desktop
+ * dock's Finish menu, the phone's options sheet): the page asks {@link trayFinish} as each card
+ * lands and hands the reducer a finish, or `unknown`.
  */
 import { FINISH_LABEL, FINISHES, type Finish } from "@/lib/finish";
 import type { ScannerDecision, ScannerFinishPref, ScannerTrayFinish } from "../types";
@@ -15,7 +13,7 @@ import type { ScannerDecision, ScannerFinishPref, ScannerTrayFinish } from "../t
 /** The Finish choice's policy word — `scanner::DETECT_FINISH`, and not a finish. */
 export const DETECT: ScannerFinishPref = "detect";
 
-/** A tray row the scanner could not settle the finish of. */
+/** A tray row whose finish nothing settled, waiting for the reader. */
 export const UNKNOWN_FINISH: ScannerTrayFinish = "unknown";
 
 /** What the popover's menu calls each choice. `Detect` first, because it is the default. */
@@ -78,30 +76,22 @@ function asFinish(word: string): Finish | null {
  * The finish a new tray row takes for this decision.
  *
  * **A fixed preference is the answer wherever the printing exists in it** — Nonfoil, Foil or Etched
- * as the Finish choice is a reader saying "this pile is all one finish", and nothing the camera
- * reads overrules them. **The corpus does**: a preference the decided printing was never made in —
- * Nonfoil on a foil-only promo — is no answer for that card, so it is decided as `detect` would
- * decide it (issue #982).
+ * as the Finish choice is a reader saying "this pile is all one finish". **The corpus overrules
+ * it**: a preference the decided printing was never made in — Nonfoil on a foil-only promo — is no
+ * answer for that card, so it is decided as `detect` would decide it (issue #982).
  *
- * **Under `detect`, three rungs, first answer wins:**
+ * **Under `detect`, the corpus answers or the reader does:**
  *
- * 1. **A printing that exists in exactly one finish is that finish** — no read needed, and no
- *    misread can argue with it. A foil-only promo is foil whatever the separator looked like.
- * 2. **The separator, when it read `foil` or `nonfoil`, and only if the printing exists in that
- *    finish.** A star on a printing the corpus says was never foil is a misread, not a discovery,
- *    and the honest answer to a contradiction is to ask. An **empty** finish list is the corpus
- *    saying nothing, not a printing that exists in no finish, so it constrains nothing and the
- *    mark stands on its own.
- * 3. **Otherwise `unknown`** — no mark read, a mark between a dot and a star, or a contradiction.
+ * 1. **A printing that exists in exactly one finish is that finish** — a foil-only promo is foil,
+ *    an etched-only printing etched.
+ * 2. **Otherwise `unknown`** — a printing made in more than one finish, a corpus that said
+ *    nothing, or a finish this app does not know. The camera does not tell a foil copy from a
+ *    non-foil one, so the row waits for the reader.
  *
- * **Etched is never inferred from the mark**: the mark knows star from dot and nothing else, so a
- * star says foil and never which foil. Etched arrives by rung 1 — an etched-only printing — or by
- * the reader's hand.
- *
- * **An ambiguous decision skips rung 1 and the check in rung 2.** Its `finishes` belong to the
- * printing it wears provisionally, which the reader has not yet agreed to, and a pick among its
- * choices would leave the row stamped with a finish drawn from a printing it is no longer. The
- * separator is a fact about the cardboard, not about the printing, so it still stands — alone.
+ * **An ambiguous decision skips rung 1.** Its `finishes` belong to the printing it wears
+ * provisionally, which the reader has not yet agreed to, and a pick among its choices would leave
+ * the row stamped with a finish drawn from a printing it is no longer. It lands `unknown`, and the
+ * printing the reader picks settles it where that one is made in a single finish (`tray.ts`).
  */
 export function trayFinish(pref: ScannerFinishPref, decision: ScannerDecision): ScannerTrayFinish {
   const provisional = decision.outcome === "ambiguous" && decision.choices.length > 0;
@@ -111,11 +101,6 @@ export function trayFinish(pref: ScannerFinishPref, decision: ScannerDecision): 
 
   if (finishes.length === 1) {
     return asFinish(finishes[0]) ?? UNKNOWN_FINISH;
-  }
-
-  const reading = decision.finish_mark?.reading ?? "unknown";
-  if (reading === "foil" || reading === "nonfoil") {
-    return finishes.length === 0 || finishes.includes(reading) ? reading : UNKNOWN_FINISH;
   }
   return UNKNOWN_FINISH;
 }

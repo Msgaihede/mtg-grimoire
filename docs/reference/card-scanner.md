@@ -328,15 +328,11 @@ break (§4) or a reset forgets the previous decision, so the same card presented
 and adds; a filter change keeps it, which is the whole point of it. Asked once per decision.
 
 **Under the *Detect* finish choice — the desktop dock's Finish menu, the phone's options sheet
-(`scanner::DETECT_FINISH`) — a row's finish is
-`reader/trayFinish.ts`'s, in three rungs, first answer wins**: a printing that exists in one finish
-takes it; otherwise the decision's `finish_mark` (§10, *The finish mark*), when it read `foil` or
-`nonfoil` and the printing exists in that finish — a corpus that lists no finishes constrains
-nothing, and a contradiction is a misread that asks; otherwise `unknown`, for the reader to settle.
-An ambiguous decision skips the first rung and the contradiction check, since its finishes are a
-provisional printing's, and is read by its mark alone. The mark never says etched. **Until a host
-turns the session's finish switch on, `finish_mark` is always `null`**, so in practice the first
-rung and `unknown` are the whole rule.
+(`scanner::DETECT_FINISH`) — a row's finish is `reader/trayFinish.ts`'s, in two rungs**: a printing
+that exists in one finish takes it; otherwise `unknown`, for the reader to settle. An ambiguous
+decision skips the first rung, since its finishes are a provisional printing's. **The camera does
+not tell a foil from a non-foil**: the finish mark that once tried to (§10, *The finish mark*) was
+removed on 2026-12-06 (issue #1777).
 
 **Two rules on the page's side** (`useScanLoop`):
 
@@ -455,6 +451,21 @@ first frame until the stored filters have reached the session.
 6. **An ambiguous tray row's provisional name is its first choice, even when the choices span
    cards.** `tray.ts`'s `rowFromDecision` wears the best choice so the row has a picture while it
    waits. It still reads *Pick a printing* and blocks the commit, so nothing wrong is filed.
+7. **Why one phone's outline trails the card and another's keeps up is not measured on a device**
+   (issue #1777: a Pixel 10 seconds behind, a OnePlus 12 not). What was fixed on 2026-12-06 is what
+   the code showed: the finish mark's full-resolution copy asked on every undecided frame (§10, *The
+   finish mark*), the evidence's two CNNs on Android (§10, *Where the files come from*), and a
+   supporter's kept 1920 px encode awaited before the frame was sent (*The run*). The leads still
+   open, each to be measured on the device before anything is changed — the phone face draws no
+   timings (it has no Developer switch), so a frame's round trip there is a debug build's WebView
+   inspector's to read: **the round trip against the agreement's 850 ms gap** — past it nothing decides (§4), so a
+   phone a little slower than the gap never settles, a cliff rather than a slope; **rten's thread
+   pool**, which is rayon's global one, as many threads as cores, so on a big.LITTLE phone a frame's
+   convolutions wait on its slowest core (the Tensor G5 has two more small cores than the
+   Snapdragon 8 Gen 3); **the WebView's canvas readback** — `drawImage` of a video frame and `toBlob`
+   are GPU-to-CPU on Android, and a GPU driver new to Chrome (the G5's is not Adreno) can make them
+   slow where the network is not; **heat**, which a pump that never rests builds; and **the first
+   launch's card download** competing for the same cores.
 
 ## 9. App integration
 
@@ -480,7 +491,7 @@ with its measurement in the comment above the block. Read it; a list restated in
 | Command | In | Out |
 | --- | --- | --- |
 | `scanner_status` | — | `ScannerStatus` |
-| `scanner_frame` | the JPEG, as the raw body — and its full-resolution copy behind it when the last verdict asked, the frame's length in `x-scanner-full` | `Verdict` |
+| `scanner_frame` | the JPEG, as the raw body | `Verdict` |
 | `scanner_reset` | — | `()` |
 | `scanner_set_filters` | `ScanFilters` | `()`, or the session's sentence |
 | `scanner_capture` | a full-resolution frame, its `Sidecar` in the `x-scanner-capture` header | `Captured { saved }` |
@@ -508,18 +519,12 @@ unqualified `FROM cards`. The printing evidence is loaded after the recogniser; 
 and leaves the recogniser deciding without it. No labels is not a broken scanner: it recognises and
 answers ids, and refuses a filter.
 
-**A frame is the JPEG body — alone, or with its full-resolution copy behind it.** `scanner_frame`
-takes it as `InvokeBody::Raw` on the desktop; a JSON body is refused with a sentence. When the last
-verdict's `wants_full` asked (§10, *The finish mark*), the page puts the same video frame at up to
-1920 px wide behind the JPEG and says where the frame ends in `x-scanner-full`, the frame's decimal
-byte length; no header is the body whole, as the frame. One body rather than two calls, because the
-full copy must be the *same* video frame — the card's corners found in the small one are scaled onto
-it. The core's `scanner::frame_from` splits it for every host, and **a length that cannot split the
-body is a refusal, never a guess**, in these words: *the frame's length did not parse: …* (a header
-that is there and not text), *the frame's length is not a number: "…"*, *the frame's length is zero,
-so there is no frame before the full one*, and *the frame's length is N bytes but the body is M —
-there is no full frame behind the frame* (a length at or past the end). The web host's
-`scanProtocol.ts` repeats them word for word. **`scanner_capture` carries the other header**: the
+**A frame is the JPEG body, whole.** `scanner_frame` takes it as `InvokeBody::Raw` on the desktop;
+a JSON body is refused with a sentence. It carries no header: its options header went with the Fast
+and Exact modes (2026-10-24), and `x-scanner-full` — the same frame at up to 1920 px behind the JPEG,
+for the finish mark — went with the mark (issue #1777, 2026-12-06).
+
+**`scanner_capture` carries a header**: the
 JPEG raw, the sidecar as JSON in `x-scanner-capture`. An `x-scanner-capture` that is **present
 and unreadable** is refused, because a defaulted sidecar writes a JPEG with five empty fields and
 reports success — an *unlabelled* capture the reader believes they labelled; an absent one is
@@ -608,7 +613,7 @@ both to `invoke`. **A light host's wire: the headers ride as the arguments** (st
 | Host | The body | The headers |
 | --- | --- | --- |
 | Desktop (`tauriCore`) | the raw IPC body, `InvokeBody::Raw` | request headers, off Tauri's `HeaderMap` |
-| Android (`tableCore`, `packages/ui/lib/core/table.ts`) | base64 text in `core_call`'s `body`, decoded by the host — Tauri takes no raw body on Android | `core_call`'s `args`: `{"x-scanner-capture": "<json>"}`, `{"x-scanner-full": "<n>"}` for a frame with its full copy, `{}` for a frame alone |
+| Android (`tableCore`, `packages/ui/lib/core/table.ts`) | base64 text in `core_call`'s `body`, decoded by the host — Tauri takes no raw body on Android | `core_call`'s `args`: `{"x-scanner-capture": "<json>"}`, `{}` for a frame |
 | Web (`protocol.ts`) | a transferred buffer | the call message's `args`, the same object |
 
 On the last two the call is answered by the core's command table, where `scanner_frame` and
@@ -623,7 +628,7 @@ engine's table and in its shapes — `packages/ui/lib/core/web/scanner.ts`, over
 | Command | What the web host does with it |
 | --- | --- |
 | `scanner_status` | Builds the session if there is none — the labels out of the engine's Worker (`scanner_labels`), the recogniser's files from the app's origin (§10, *Where the files come from*), each buffer transferred to the scanner's Worker — and composes `ScannerStatus` from what loaded, `neural.source` `store` |
-| `scanner_frame` | The body split at `x-scanner-full` as the core splits it (`scanProtocol.ts`' `frameMessage`, the same refusals), the frame and its full copy — two views of one buffer — transferred, and handed to the module's `frame(jpeg, full?)`; the verdict is the crate's own serialisation |
+| `scanner_frame` | The body transferred to the scanner's Worker (`scanProtocol.ts`' `frameMessage`) and handed to the module's `frame(jpeg)`; the verdict is the crate's own serialisation |
 | `scanner_reset`, `scanner_set_filters` | The scanner's Worker; a refusal is the crate's sentence. With no session the filters are owed to the first one built, and a reset is nothing |
 | `scanner_capture` | Refused: a page keeps no files |
 | the prefs, the tray, its commit and archive, `scanner_hold`, `scanner_elsewhere`, `scanner_submit` | The engine, unchanged. `scanner_hold` is heard on its way past: it is how the web host knows the Scanner is open |
@@ -666,7 +671,7 @@ that does not exist trains a reader to disbelieve the table.
 | File | Owns |
 | --- | --- |
 | `ScannerPage.tsx` | The view: the HUD over the camera and the dock under it, the tray beside it, and the developer column |
-| `useScanLoop.ts` | The pump: one request in flight, later frames dropped, the rate over twenty round trips, `grab` for the capture (with a `catch` of its own — a throwing `drawImage`/`toBlob` outside one froze the loop with `error` still `null`), the reset on start and the decision gap (§5), the run a Send takes, and the full-resolution copy sent on the frame after a verdict's `wants_full` — the run's kept copy, copied, where the page keeps them, and one `grabKept` draw for that frame alone where it does not |
+| `useScanLoop.ts` | The pump: one request in flight, later frames dropped, the rate over twenty round trips, `grab` for the capture (with a `catch` of its own — a throwing `drawImage`/`toBlob` outside one froze the loop with `error` still `null`), the reset on start and the decision gap (§5), and the run a Send takes |
 | `useCamera.ts` | The stream: `getUserMedia`, or the reader's camera by `deviceId: { exact }` falling back to the default when it has gone; one `stopAll` every exit goes through; the wait for `loadedmetadata`. It opens nothing while its `deviceId` is `undefined`, which holds the camera shut until the stored choice has loaded. `useCameraDevices` lists the `videoinput`s, re-read on `devicechange` and once a camera is live |
 | `useScannerHold.ts`, `useScannerElsewhere.ts`, `useParked.ts`, `useWindowParked.ts` | The lease's heartbeat and gate; pause at once and let go after `PARK_GRACE_MS` |
 | `useScannerStatus.ts` | `scanner_status` once a session, and what a surface draws from it |
@@ -877,37 +882,19 @@ larger frame once the scan inbox stores one.
 
 ### The finish mark
 
-**2026-10-24, built and off.** Foil or not is the collector line's separator — `LTR ★ EN` on a
-foil, `LTR • EN` on a non-foil — and the session measures it (`src/finish.rs`, the removed OCR
-reader's `finish_mark` ported without the recogniser or `imageproc`): the band's two text lines are
-found by a projection, the second binarized at its Otsu level, and the mark after the set code's
-letters is a star (tall, large, not solid), a dot (short, small) or Unknown between them.
-**Only on a full-resolution frame**: in the ~960 px frame the recogniser reads, a card is about 300
-px tall and the separator three or four pixels, and on the 124 readers' scans the mark measured
-there read 1 of 15 foils and called 6 non-foils foil (the scanner lab's
-`docs\neural-improvements-2026-10-22.md`). So:
-
-- **A verdict asks for the next frame's full-resolution copy** (`wants_full`) while a card is in
-  front of the lens and undecided, and for `MARK_WAIT` (2) frames after each decision — with labels
-  loaded, which say how long the printing's set code is. The page sends the copy it keeps for
-  *Send scan…* (up to 1920 px wide) beside the frame (`Session::frame_with_full`); a page that
-  keeps none — a device that cannot send — draws a full copy for that one frame and keeps it
-  nowhere. The recogniser
-  never sees it: the card's collector band (`finish::COLLECTOR_BAND`, at 520×192) is cut from it
-  through the corners found in the small frame, scaled onto it, and kept with the card it is of.
-- **The mark is what the decided card's bands agree on** — the reading more of them gave, Unknown
-  on a tie — measured against the decided printing's set code when the decision is made, and again
-  on each later full frame of that card.
-- **It reaches a decision only with `Session::set_neural_finish` on, and no host turns it on**: it
-  waits on readers' scans kept at full resolution (from 2026-10-22). With it on, a decision whose
-  printing exists in more than one finish, or that is ambiguous, **waits** for a full frame — given
-  on the frame its mark comes, or `MARK_WAIT` frames later without one, `tracked.committed` false
-  meanwhile; a printing of one finish is decided at once. Off, the decision is made as before and
-  the marks are only reported (`Session::neural_finish_report`), which the replay scores.
-- **What the wait costs**, measured on the 124 readers' scans (2026-10-24), which are kept at the
-  pump's own size and so give no full frame: with the mark on, no outcome changed and 114 of the 119
-  decisions came two frames later — every printing but a single-finish one waits the whole
-  `MARK_WAIT` when no full frame comes; with one it is usually a frame.
+**Removed on 2026-12-06 (issue #1777).** From 2026-10-24 the session could measure the collector
+line's separator — `LTR ★ EN` on a foil, `LTR • EN` on a non-foil — on a full-resolution copy of the
+frame (`src/finish.rs`). It was built and off: no host ever turned `Session::set_neural_finish` on,
+so no decision carried a mark. **But its request was on**: every verdict on an undecided card asked
+for the next frame's full-resolution copy (`wants_full`), so on every host the page drew and encoded
+a second, 1920 px JPEG and sent it behind the frame for nothing — on a device that keeps no run, a
+draw and an encode of its own on the pump's path, every frame. A slow round trip feeds itself: one past
+the agreement's 850 ms gap can never decide (§4), so the card stays undecided and keeps asking for the
+full copy. That is the likeliest reading of a Pixel 10 whose outline trailed the card by seconds while
+a OnePlus 12 kept up (unmeasured on the device; the issue's other leads are §8's last gap). The mark, its header (`x-scanner-full`), the session's `frame_with_full`, the
+replay's `--neural-finish` and its *Finish mark* table went together. The finish is the corpus's or
+the reader's (*The tray*, above); a mark read from a sharper camera frame is a design to start again,
+not a switch to turn back on.
 
 ### Where the files come from on each host
 
@@ -917,8 +904,17 @@ nothing else to ship: the labels come from the host's own `corpus.db`.
 
 | Host | The recogniser | The evidence |
 | --- | --- | --- |
-| Desktop, Android | compiled in — `card_neural::bundled()` in `scanner::Embedded::neural` | compiled in — `bundled_evidence()` in `Embedded::neural_evidence` |
+| Desktop | compiled in — `card_neural::bundled()` in `scanner::Embedded::neural` | compiled in — `bundled_evidence()` (`card-neural`'s `bundled-evidence` feature) in `Embedded::neural_evidence` |
+| Android | compiled in, as the desktop's | **not carried** — `Embedded::neural_evidence` is `None` (issue #1777) |
 | Web | fetched from the app's own origin, `/scanner-neural/<set>/` (`packages/ui/lib/core/web/scanNeural.ts`, `assets.ts`' `NEURAL_*`), the first time a Worker needs them | the same, after the recogniser's, in the background with no frame waiting; a failed fetch leaves the recogniser deciding without it |
+
+**Android runs the recogniser alone** (issue #1777, 2026-12-06): three networks a frame — the
+detector and the embedder — rather than five, and 21.6 MB off the bundle. The evidence's two CNNs run
+on every voting frame, which a phone's cores pay for in how far the outline trails the card; without
+them a printing is settled from the recogniser's own neighbours, as before 2026-10-21 — on the 124
+readers' scans the card was right as often (119) and no printing was wrong either way, and 77 rather
+than 87 printings were settled, the other ten landing ambiguous for the reader's pick (the table in
+*The printing evidence*, above).
 
 **Built in or nothing on a native host**: no file in `data/scanner/` overrides them, since the four
 are one set (the gallery is the embedder's own and the thresholds were tuned on the pair) and a new
@@ -1239,7 +1235,7 @@ whatever the accuracy, 1 when nothing could be replayed.
 replay --corpus-dir <dir> --corpus <corpus.db> --out <dir>
        [--commit <sha>] [--only <text>]... [--jobs N]
        [--neural-models <dir>] [--neural-evidence <dir>] [--neural-evidence-meta <json>]
-       [--neural-finish] [--agreement <key=value,...>]
+       [--agreement <key=value,...>]
 ```
 
 **Two passes a run, a fresh `Session` each**: **As scanned**, under the label's filters, and
@@ -1273,18 +1269,6 @@ is the rule before 2026-10-25 (§4). **With the evidence
 loaded, each pass records `evidence`**: every candidate printing of the last decision, its look, its
 whole-card, symbol and band scores (`null` where the galleries hold no row, or no crop was read), and
 the printing the evidence decided.
-
-**The finish mark (2026-10-24).** A frame the verdict before asked a full copy for (`wants_full`) is
-fed with the frame as the inbox keeps it beside its pump-size copy (`Session::frame_with_full`), as a
-page sends its kept copy, and the frame says so (`full`). Each pass records `finish_mark`, the mark the
-decision held at the last frame carries, and `finish`, the marks measured on the decided card's
-full-frame bands and what they agree on, whether or not the decision carries them.
-**`--neural-finish`** (`pnpm scanner:replay --neural-finish`) turns `Session::set_neural_finish` on, so
-the decision carries the mark and waits for it (*The finish mark* above); the first-decision frames it
-moves are the wait's cost. The summary's **Finish mark** table scores both against the finish the
-reader named — right, the other finish, Unknown, none — and a wrong foil is the floor, as a wrong
-printing is. A run kept at the pump's own size has no full frame, so only scans received from
-2026-10-22 on can be measured; results written before the mark was recorded have no table.
 
 **The models are `crates/card-neural/models/`**, or `--neural-models`. The evidence is
 `--neural-evidence <dir>`, or — left out — the models' folder when it holds all four files and its
@@ -1523,11 +1507,7 @@ would be the scanner grading itself.
   and the page hearing it can send the last frame or two under the old filter's name.
 - **Never older than four seconds** (`RUN_MAX_AGE_MS`), at the ring and again at the press.
 - **A copy of each frame's bytes, taken before the call**: the web host *transfers* a frame's buffer to
-  its Worker, which leaves the page's array detached the moment `scanner_frame` is called. **And the
-  full copy a frame is sent with is a copy too** (`wants_full`, §10): where the run keeps full
-  frames, the pump sends a copy of the kept one, so the send never empties the ring. Where it does
-  not, the full copy drawn for that one frame goes to the scanner and the run keeps the pump's frame,
-  because a run is one size of picture.
+  its Worker, which leaves the page's array detached the moment `scanner_frame` is called.
 - **In memory only**, and gone when the pump stops — a shot's when the next shot starts, or the page
   goes. The privacy policy says so (*The camera*).
 

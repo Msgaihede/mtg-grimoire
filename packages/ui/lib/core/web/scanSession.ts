@@ -86,7 +86,7 @@ export function createScanSession(
           ),
         );
       case "frame":
-        return glue.frame(message.jpeg, message.full);
+        return glue.frame(message.jpeg);
       case "reset":
         return glue.reset();
       case "filters":
