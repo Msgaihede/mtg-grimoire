@@ -92,9 +92,9 @@ the pin, the hybrid model, the goldfish, the table's pieces) and
   (CR 302.6, which phase's layers do not see a debug change for) and refused in combat (no debug
   action takes it out of combat, CR 506.4). Mana by hand (`mana`, issue #1723) is the reader's
   pool alone — phase's `AddMana` to add, the pool's `spend` to take — and sets off nothing that
-  watches mana being made; only `tap_for_mana` does that. The board's `sandboxEditsAt`
-  (`packages/ui/features/playtesting/play/sandbox.ts`) mirrors the stages. Never check the sandbox
-  action by action, and never let a hand edit reach the engine some other way.
+  watches mana being made; only `tap_for_mana` does that. A player's counters by hand
+  (`player_counters`, issue #1775) are any seat's, never speed. The board's `sandboxEditsAt`
+  (`packages/ui/features/playtesting/play/sandbox.ts`) mirrors the stages. Never check the sandbox action by action, and never let a hand edit reach the engine some other way.
 - **What the rules offer is phase's classification, never ours**: a play or a cast is phase's
   play-or-cast family (`is_play`), an activation anything else of one object's, by phase's own
   `GameAction::source_object` (`names_source`) — never a list of field names of this crate's.

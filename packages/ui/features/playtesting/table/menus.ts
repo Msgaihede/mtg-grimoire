@@ -1,6 +1,6 @@
 /**
- * The board's three right-click menus — a card (or a pile), the library, and the game — as the
- * artboard `Goldfish · the table, turn 9` draws them (2026-10-12).
+ * The board's right-click menus — a card (or a pile), the library, the game — as the artboard
+ * `Goldfish · the table, turn 9` draws them (2026-10-12), and a player's plate (issue #1775).
  *
  * **Pure builders over the view**, the `features/decks/*Menu.tsx` arrangement: each returns
  * `MenuItem[]` and asks for everything through the callbacks, so the menus are tested as data and
@@ -20,7 +20,15 @@
  * refuse is not offered.
  */
 import type { MenuAction, MenuItem } from "@/components/menu/types";
-import type { GameCard, GamePlace, PlaytestAction, PlaytestSeat, PlaytestView } from "@/lib/ipc";
+import type {
+  GameCard,
+  GamePlace,
+  PlaytestAction,
+  PlaytestPlayer,
+  PlaytestPlayerCounter,
+  PlaytestSeat,
+  PlaytestView,
+} from "@/lib/ipc";
 import { countOf } from "./counterTotals";
 import { FELTS } from "./playmats";
 import type { ControlSeat, Playmat, ZoneLook } from "./types";
@@ -683,4 +691,68 @@ export function gameMenu({
     action("concede", "Concede", () => onConcede?.(), onConcede === null),
     action("back", backLabel, onBack),
   ];
+}
+
+/** The counts a player's plate menu reads: how many of each counter the player has. */
+export type PlayerCounts = Pick<
+  PlaytestSeat,
+  "poison" | "energy" | "experience" | "rad" | "tickets"
+>;
+
+/** Each counter a player's plate menu gives and takes, in its order: the count it reads, and the
+ *  words of its two rows. Speed is not among them — it is no counter (CR 702.179). */
+const PLAYER_COUNTERS: readonly {
+  kind: Exclude<PlaytestPlayerCounter, "speed">;
+  count: keyof PlayerCounts;
+  add: string;
+  remove: string;
+}[] = [
+  {
+    kind: "poison",
+    count: "poison",
+    add: "Add a poison counter",
+    remove: "Remove a poison counter",
+  },
+  {
+    kind: "experience",
+    count: "experience",
+    add: "Add an experience counter",
+    remove: "Remove an experience counter",
+  },
+  { kind: "energy", count: "energy", add: "Add an energy", remove: "Remove an energy" },
+  { kind: "rad", count: "rad", add: "Add a rad counter", remove: "Remove a rad counter" },
+  { kind: "ticket", count: "tickets", add: "Add a ticket", remove: "Remove a ticket" },
+];
+
+/**
+ * The menu on a player's plate (issue #1775): their counters given or taken by hand — poison,
+ * experience, energy, rad and tickets (CR 122.1) — the counters a card the engine does not play
+ * would have given, or a count set up to try a line. Any player's, the reader's and each
+ * opponent's, as their life stepper is (`playerCounters`, which the engine takes only with the
+ * sandbox on, the reader playing or declaring).
+ *
+ * **Sandbox moves alone**: `sandbox` off is an empty menu, which the plate does not open — the
+ * rules give counters, the reader does not. A Remove row is greyed while the player has none of
+ * that counter, as a card's is.
+ */
+export function playerMenu({
+  seat,
+  counts,
+  sandbox,
+  onAct,
+}: {
+  seat: PlaytestPlayer;
+  counts: PlayerCounts;
+  /** The sandbox's moves work now: it is on, the reader is playing or declaring, nothing is out. */
+  sandbox: boolean;
+  onAct: Act;
+}): MenuItem[] {
+  if (!sandbox) return [];
+  const change = (kind: PlaytestPlayerCounter, delta: number) => () =>
+    onAct({ type: "playerCounters", seat, kind, delta });
+  return PLAYER_COUNTERS.flatMap((c, i): MenuItem[] => [
+    ...(i === 0 ? [] : [{ kind: "separator" as const, id: `sep-${c.kind}` }]),
+    action(`add-${c.kind}`, c.add, change(c.kind, 1)),
+    action(`remove-${c.kind}`, c.remove, change(c.kind, -1), counts[c.count] === 0),
+  ]);
 }

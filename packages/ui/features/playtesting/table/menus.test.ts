@@ -8,8 +8,10 @@ import {
   gameMenu,
   KEYWORD_COUNTERS,
   libraryMenu,
+  playerMenu,
   rulesPlay,
   type GameMenuView,
+  type PlayerCounts,
 } from "./menus";
 
 /** The row with this label, at this level of the menu. */
@@ -890,5 +892,58 @@ describe("gameMenu", () => {
     expect(onNewGame).toHaveBeenCalled();
     act(items, "Back to deck").onSelect();
     expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe("playerMenu", () => {
+  const none: PlayerCounts = { poison: 0, energy: 0, experience: 0, rad: 0, tickets: 0 };
+
+  it("gives and takes each of a player's counters, an experience counter among them", () => {
+    const onAct = vi.fn();
+    const items = playerMenu({
+      seat: "opponent2",
+      counts: { ...none, experience: 2 },
+      sandbox: true,
+      onAct,
+    });
+    expect(labels(items)).toEqual([
+      "Add a poison counter",
+      "Remove a poison counter",
+      "Add an experience counter",
+      "Remove an experience counter",
+      "Add an energy",
+      "Remove an energy",
+      "Add a rad counter",
+      "Remove a rad counter",
+      "Add a ticket",
+      "Remove a ticket",
+    ]);
+    act(items, "Add an experience counter").onSelect();
+    act(items, "Remove an experience counter").onSelect();
+    act(items, "Add a ticket").onSelect();
+    expect(onAct.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      { type: "playerCounters", seat: "opponent2", kind: "experience", delta: 1 },
+      { type: "playerCounters", seat: "opponent2", kind: "experience", delta: -1 },
+      { type: "playerCounters", seat: "opponent2", kind: "ticket", delta: 1 },
+    ]);
+  });
+
+  it("greys removing a counter the player does not have", () => {
+    const items = playerMenu({
+      seat: "you",
+      counts: { ...none, poison: 1, tickets: 3 },
+      sandbox: true,
+      onAct: vi.fn(),
+    });
+    const greyed = items.flatMap((i) => (i.kind === "action" && i.disabled ? [i.label] : []));
+    expect(greyed).toEqual([
+      "Remove an experience counter",
+      "Remove an energy",
+      "Remove a rad counter",
+    ]);
+  });
+
+  it("is empty with the sandbox's moves not working", () => {
+    expect(playerMenu({ seat: "you", counts: none, sandbox: false, onAct: vi.fn() })).toEqual([]);
   });
 });

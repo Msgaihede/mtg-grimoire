@@ -7,6 +7,7 @@ import { Battlefield, type CardMark, type TablePick } from "../table/Battlefield
 import type { DropAim, TableAim, TableDrag } from "../table/tableDrag";
 import type { Across, ZoneSize } from "../table/layout";
 import { LifePlate } from "../table/LifePlate";
+import { playerMenu } from "../table/menus";
 import type { ControlSeat, Pointed, ZoneLook } from "../table/types";
 import { OpponentCommand, OpponentHand, OpponentLibrary, OpponentPile } from "./OpponentZones";
 import { PlateFrame } from "./PlateFrame";
@@ -37,7 +38,8 @@ export const AREA_ZONE: ZoneSize = { width: 40, height: 56, compact: true };
  * sandbox's card menu — tap, counters, a token copy, control handed to another player (`control`,
  * issue #1713), a move to its owner's zones — the graveyard's
  * and exile's cards the reader's own places (issue #1521), and with the
- * sandbox on (`steppers`) the plate has a life stepper; nothing of theirs is ever dragged — but
+ * sandbox on (`steppers`) the plate has a life stepper — and, with its moves working, a
+ * right-click menu of their counters (`playerMenu`, issue #1775); nothing of theirs is ever dragged — but
  * the reader's cards are carried onto theirs, and onto the plate, to attack or aim (`aim`).
  * **A player who is out** (`seat.out`) stays drawn, dimmed, with "Out" across their table: the
  * others play on, and what they left behind is still worth a look.
@@ -140,6 +142,9 @@ export function OpponentArea({
           onUnpoint={onUnpoint}
           compact
           aim={plateAim}
+          buildMenu={() =>
+            playerMenu({ seat: seat.player, counts: seat, sandbox: sandbox && !seat.out, onAct })
+          }
           className="max-w-full min-w-0"
         >
           <LifePlate

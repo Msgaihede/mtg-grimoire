@@ -760,6 +760,14 @@ export type PlaytestAction =
   | { type: "shuffle" }
   | { type: "setLife"; seat: PlaytestPlayer; life: number }
   /**
+   * Give a player counters of `kind` by hand (`delta` above zero) or take them away (below zero;
+   * issue #1775) — poison, energy, experience, rad or tickets, on any seat, as a life total is:
+   * the counters a card the engine does not play would have given, or a count set up to try a
+   * line. Taking more than they have takes what there is; taking from none, or touching speed
+   * (not a counter), is a refusal. Told as the rules' own `playerCounters`.
+   */
+  | { type: "playerCounters"; seat: PlaytestPlayer; kind: PlaytestPlayerCounter; delta: number }
+  /**
    * Add mana of `kind` to the reader's pool by hand (`delta` above zero) or take it away (below
    * zero; issue #1723): mana a card the engine does not play would have made, or a pool set up
    * to try a line. It floats until a cast spends it or the step ends. Taking more than is
