@@ -1090,6 +1090,81 @@ fn a_reader_with_a_trick_is_stopped_after_blocks() {
 }
 
 #[test]
+fn a_reader_with_a_trick_is_stopped_after_attacks_before_blocks() {
+    let (attacked, cast, elves) = engine(|| {
+        let (mut game, _) = kept(3);
+        put_down(&mut game, "Forest");
+        put_down(&mut game, "Llanowar Elves");
+        let growth = in_hand(&mut game, "Giant Growth");
+        // To the reader's next turn, when the Elves can attack.
+        let mut step = to_main(&mut game);
+        while step.view.active != PlaytestPlayer::You {
+            step = to_main(&mut game);
+        }
+        assert_eq!(step.view.stage, Stage::Main);
+        let offered = game.act(A::Pass).unwrap();
+        assert_eq!(offered.view.stage, Stage::Attack);
+        let elves = find(&offered.view.you.battlefield, "Llanowar Elves")
+            .unwrap()
+            .id;
+        let attacked = game
+            .act(A::Attack {
+                attacks: vec![PlaytestAttackPair {
+                    attacker: elves,
+                    target: None,
+                    player: None,
+                }],
+            })
+            .unwrap();
+        // Issue #1767: the instant is castable here, before the opponent declares blockers.
+        let cast = (attacked.view.stage == Stage::Respond).then(|| {
+            let asked = game.act(A::Play { id: growth }).unwrap();
+            let prompt = asked.view.prompt.expect("a target for Giant Growth");
+            let on_elves = prompt
+                .options
+                .iter()
+                .find(|o| o.cards.iter().any(|c| c.id == elves))
+                .expect("the Elves are a target")
+                .index;
+            game.act(A::Choose { index: on_elves }).unwrap()
+        });
+        (attacked, cast, elves)
+    });
+    assert_eq!(
+        attacked.view.stage,
+        Stage::Respond,
+        "{:?}",
+        attacked.happened
+    );
+    assert_eq!(attacked.view.phase, PlaytestPhase::Combat);
+    assert_eq!(
+        attacked.view.step,
+        Some(PlaytestStopStep::Attackers),
+        "stopped in the declare-attackers step, before the opponent blocks"
+    );
+    let combat = attacked.view.combat.as_ref().expect("in combat");
+    assert!(
+        combat.blocks.is_empty(),
+        "stopped before blockers: {combat:?}"
+    );
+    assert!(find(&attacked.view.you.hand, "Giant Growth").is_some_and(|c| c.castable));
+    let cast = cast.expect("stopped with the trick castable");
+    let grown = cast
+        .view
+        .you
+        .battlefield
+        .iter()
+        .find(|c| c.id == elves)
+        .expect("the Elves survive");
+    assert_eq!(
+        (grown.power, grown.toughness),
+        (Some(4), Some(4)),
+        "{:?}",
+        cast.happened
+    );
+}
+
+#[test]
 fn a_scry_is_answered_with_the_cards_kept_on_top() {
     let (asked, answered) = engine(|| {
         let mut deck = green();

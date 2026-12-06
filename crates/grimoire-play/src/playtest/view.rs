@@ -238,8 +238,8 @@ pub enum PlaytestStage {
     /// The reader is the defending player: declare blockers.
     Block,
     /// The reader has priority with something to answer: the opponent's spell or ability on the
-    /// stack, combat after blockers, or a step the reader asked to stop at — and an instant or an
-    /// ability they could use. Pass, or play something.
+    /// stack, combat after attackers or after blockers, or a step the reader asked to stop at —
+    /// and an instant or an ability they could use. Pass, or play something.
     Respond,
     /// The engine asks the reader something: a target, a mode, a "may", a card to discard.
     Prompt,

@@ -106,6 +106,7 @@ The owner's choice of 2026-10-13, Arena's arrangement. With priority, the reader
 | Their own main phase, the stack empty                      | `main`    | Always                               |
 | A step they asked to stop at (`setStops`), the stack empty | `respond` | Once per step                        |
 | The opponent's spell or ability on top of the stack        | `respond` | If they have something they could do |
+| Combat, once attackers are declared, the stack empty       | `respond` | If they have something they could do |
 | Combat, once blockers are declared, the stack empty        | `respond` | If they have something they could do |
 | Their own spell or ability on top, holding priority        | `respond` | If they have something they could do |
 
@@ -176,7 +177,7 @@ with no deck of the reader's in it.
   seat whose decision it is, including an attack of one AI on another and its blocks.
 - **Stops are per side, not per opponent.** `PlaytestStop.seat` stays `Seat`: an `opponent` stop
   stops on each opponent's turn. The smart stops are unchanged: any opponent's spell on top, and
-  any combat after blocks, when the reader could answer it.
+  any combat after attacks and after blocks, when the reader could answer it.
 - **Attacks name a player.** `PlaytestAttacker.players` lists the players a creature can attack,
   and a `PlaytestAttackPair` carries `player`, the one attacked when `target` is `null`. From the
   reader, a `null` player is the first opponent the creature can attack.
@@ -520,7 +521,7 @@ which the engine permits for the reader's seat (`debug_permitted`) and never for
   game menu to do it." `run` checks it first (`is_sandbox`), so no action slips past.
 - **On,** they are taken **wherever the game waits on the reader to play or to declare** (issue
   #1522, 2026-11-10; until then the main phase only): their main phase, `respond` — the opponent's
-  spell, combat after blocks, or any step they stopped at, so a reader who wants to change the
+  spell, combat after attacks or after blocks, or any step they stopped at, so a reader who wants to change the
   table in the opponent's upkeep sets a stop there — and the `attack` and `block` steps (`edit`).
   phase's `apply` takes a debug action whatever it waits for, and re-reads the declare steps'
   attackers and blockers after one (`refresh_combat_declaration_waiting_for`), so a creature

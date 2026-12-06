@@ -11,7 +11,8 @@
 //! needs the reader (`PlaytestStage`): the opening hand, their main phase with an empty stack,
 //! their declare-attackers and declare-blockers steps, a question the engine asks them, and —
 //! `stops_here`'s smart stops and toggles — a moment to respond: the opponent's spell on the stack
-//! or combat after blocks when they could answer it, or a step they asked to stop at. Everything
+//! or combat after attacks or after blocks when they could answer it, or a step they asked to
+//! stop at. Everything
 //! else — most of the AI's turn, a spell resolving, combat damage — happens inside the one call,
 //! and comes back as what happened and as replay frames (`PlaytestFrame`), the table after each
 //! thing worth showing.
@@ -4940,8 +4941,8 @@ impl Playtest {
     /// - at a step they asked to stop at (`setStops`), once per step, the stack empty;
     /// - and, when they have something they could do (phase's `has_meaningful_priority_action`:
     ///   an instant, an ability, not a mana ability), whenever the opponent's spell or ability
-    ///   is on top of the stack, and in combat once blockers are declared — the combat trick's
-    ///   moment.
+    ///   is on top of the stack, and in combat once attackers are declared and again once
+    ///   blockers are — the combat trick's moments, either side of the blocks.
     ///
     /// Their own spell on top stops them only while they hold priority (`setHold`, issue #1751
     /// — phase's full control), and then only when they could respond: otherwise it resolves,
@@ -4968,10 +4969,12 @@ impl Playtest {
             .stack
             .last()
             .is_some_and(|top| top.controller != self.you || self.hold);
-        let after_blocks = s.stack.is_empty()
-            && s.phase == Phase::DeclareBlockers
+        // Both combat windows (CR 508.8, 509.6): after attacks, before blocks — a removal spell on
+        // an attacker, a trick before the defender chooses (issue #1767) — and after blocks.
+        let in_combat = s.stack.is_empty()
+            && matches!(s.phase, Phase::DeclareAttackers | Phase::DeclareBlockers)
             && s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
-        (theirs || after_blocks) && has_meaningful_priority_action(s, &legal_actions(s))
+        (theirs || in_combat) && has_meaningful_priority_action(s, &legal_actions(s))
     }
 
     /// What the goldfish does with whatever it is asked: nothing. It keeps its hand, passes every
