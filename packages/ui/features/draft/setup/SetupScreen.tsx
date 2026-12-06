@@ -1,5 +1,6 @@
 import { useId, useState, type JSX } from "react";
-import { Play } from "lucide-react";
+import { Play, Shuffle } from "lucide-react";
+import { useBoosterSets } from "@/features/draft/sets";
 import { ConfirmDialog } from "@/features/settings/ConfirmDialog";
 import { FOCUS } from "@/lib/focus";
 import {
@@ -16,6 +17,9 @@ import { viewMemory } from "@/lib/viewMemory";
 import { MODE_TITLE } from "../pick/DraftSession";
 import { hostsDraftingPod, POD_HOLDS_TABLE, whereOf } from "../table";
 import {
+  CHAOS_ERAS,
+  chaosPool,
+  type ChaosEra,
   COMMANDER_DECK_SIZE,
   COMMANDER_SETS,
   cubeCards,
@@ -32,14 +36,25 @@ import {
   WINSTON_SEATS,
 } from "./deal";
 import { AddPackWall, PackOrder } from "./PackOrder";
-import { FIELD, FlowBar, InlineError, LABEL, PrimaryButton, Segmented, SeatPicker } from "./parts";
+import {
+  FIELD,
+  FlowBar,
+  InlineError,
+  LABEL,
+  PANEL,
+  PrimaryButton,
+  QUIET_BUTTON,
+  Segmented,
+  SeatPicker,
+} from "./parts";
 import { useDealDraft } from "./useDealDraft";
 
 /** The modes the setup's tabs switch between. A pod has a lobby of its own (`lobby/`). */
-export type SetupMode = "quick" | "sealed" | "cube" | "commander" | "winston";
+export type SetupMode = "quick" | "sealed" | "cube" | "commander" | "winston" | "chaos";
 
-/** The modes whose packs come from sets — each with its own pack order. */
-type SetMode = Exclude<SetupMode, "cube">;
+/** The modes whose packs the reader chooses from sets — each with its own pack order. A chaos
+ *  draft's packs are drawn, not chosen. */
+type SetMode = Exclude<SetupMode, "cube" | "chaos">;
 
 const TABS: readonly { id: SetupMode; label: string }[] = [
   { id: "quick", label: "Quick Draft" },
@@ -47,6 +62,7 @@ const TABS: readonly { id: SetupMode; label: string }[] = [
   { id: "cube", label: "Cube Draft" },
   { id: "commander", label: "Commander" },
   { id: "winston", label: "Winston" },
+  { id: "chaos", label: "Chaos" },
 ];
 
 /** What the setup holds, for the window's life (`lib/viewMemory.ts`): a reader who drafts, builds,
@@ -60,6 +76,8 @@ interface SetupHeld {
   commanderSeats: number;
   difficulty: PlaytestDifficulty;
   cube: CubeHeld;
+  /** How far back a chaos draft's sets may go (issue #1771). */
+  chaosEra: ChaosEra;
 }
 
 interface CubeHeld {
@@ -78,6 +96,7 @@ const FRESH: SetupHeld = {
   winston: [],
   commanderSeats: POD_SEATS.commander.start,
   difficulty: DEFAULT_DIFFICULTY,
+  chaosEra: "any",
   cube: {
     name: "",
     seats: TABLE_SEATS,
@@ -95,7 +114,8 @@ const memory = viewMemory<SetupHeld>("draft.setup");
  * allowed), Sealed (six boosters straight into the pool), Cube Draft (a pasted list, dealt into
  * boosters), Commander Draft (three boosters each round a table of 3–8, two cards a pick, a
  * 60-card deck — Commander Legends' sets first on the wall) and Winston Draft (you and one bot,
- * three boosters each shuffled by the host into one shared stack). Start deals the boosters here
+ * three boosters each shuffled by the host into one shared stack) and Chaos Draft (you and seven
+ * bots, every booster from a set drawn at random — issue #1771). Start deals the boosters here
  * and hands them to the host (`draft_start`), and the page moves on to the pick screen with the
  * view it answers.
  *
@@ -141,15 +161,22 @@ export function SetupScreen({
     setError(null);
     setMissing(null);
   }
-  const { dealSets, dealCubeDraft } = useDealDraft();
+  const { dealSets, dealCubeDraft, dealChaos } = useDealDraft();
+  const boosterSets = useBoosterSets();
+  const pool = chaosPool(boosterSets.sets, held.chaosEra, new Date().toISOString().slice(0, 10));
 
   const packsFor = mode === "sealed" ? SEALED_PACKS : DRAFT_PACKS;
-  const setMode: SetMode = mode === "cube" ? "quick" : mode;
+  const setMode: SetMode = mode === "cube" || mode === "chaos" ? "quick" : mode;
   const chosen = held[setMode];
   const setChosen = (next: BoosterSetSummary[]) =>
     setHeld({ [setMode]: next } as Partial<SetupHeld>);
 
-  const ready = mode === "cube" ? held.cube.list.trim() !== "" : chosen.length === packsFor;
+  const ready =
+    mode === "cube"
+      ? held.cube.list.trim() !== ""
+      : mode === "chaos"
+        ? pool.length > 0
+        : chosen.length === packsFor;
 
   /** The start the reader is asked about, and the saved draft it would put away. */
   const [replacing, setReplacing] = useState<{
@@ -209,6 +236,10 @@ export function SetupScreen({
 
   const start = async () => {
     setMissing(null);
+    if (mode === "chaos") {
+      await begin(() => dealChaos({ pool, difficulty: held.difficulty, seats: soloSeats() }));
+      return;
+    }
     if (mode !== "cube") {
       await begin(() =>
         dealSets({
@@ -232,9 +263,7 @@ export function SetupScreen({
     }
     const list = readCubeList(held.cube.list);
     if (list.lines.length === 0) {
-      setError(
-        "No cards found in the list. Write one per line, like “1 Lightning Bolt”.",
-      );
+      setError("No cards found in the list. Write one per line, like “1 Lightning Bolt”.");
       return;
     }
     setBusy(true);
@@ -264,6 +293,15 @@ export function SetupScreen({
           <ModeTabs mode={mode} onMode={onMode} />
           {mode === "cube" ? (
             <CubeList value={held.cube.list} onChange={(list) => setCube({ list })} />
+          ) : mode === "chaos" ? (
+            <ChaosPool
+              era={held.chaosEra}
+              onEra={(chaosEra) => setHeld({ chaosEra })}
+              pool={pool.length}
+              loading={boosterSets.loading}
+              error={boosterSets.error}
+              onRetry={boosterSets.retry}
+            />
           ) : (
             <AddPackWall
               chosen={chosen}
@@ -292,10 +330,12 @@ export function SetupScreen({
               onPick={(commanderSeats) => setHeld({ commanderSeats })}
             />
           )}
-          {(mode === "commander" || mode === "winston") && <ModeRules mode={mode} held={held} />}
+          {(mode === "commander" || mode === "winston" || mode === "chaos") && (
+            <ModeRules mode={mode} held={held} />
+          )}
           {mode === "cube" ? (
             <CubeFields cube={held.cube} onChange={setCube} />
-          ) : (
+          ) : mode === "chaos" ? null : (
             <PackOrder chosen={chosen} max={packsFor} onChange={setChosen} />
           )}
           {missing !== null && (
@@ -356,7 +396,11 @@ export function SetupScreen({
               <p className="m-0 text-center text-xs text-dim">
                 {mode === "cube"
                   ? "Paste a cube list to start."
-                  : `Choose ${packsFor - chosen.length} more ${packsFor - chosen.length === 1 ? "pack" : "packs"} to start.`}
+                  : mode === "chaos"
+                    ? boosterSets.loading
+                      ? "Fetching sets from MTGJSON…"
+                      : "No sets to draw from. Pick another time span."
+                    : `Choose ${packsFor - chosen.length} more ${packsFor - chosen.length === 1 ? "pack" : "packs"} to start.`}
               </p>
             )}
           </div>
@@ -371,7 +415,7 @@ function ModeRules({
   mode,
   held,
 }: {
-  mode: "commander" | "winston";
+  mode: "commander" | "winston" | "chaos";
   held: SetupHeld;
 }): JSX.Element {
   const bots = held.commanderSeats - 1;
@@ -379,12 +423,71 @@ function ModeRules({
     <p className="m-0 text-xs leading-relaxed text-dim">
       {mode === "commander"
         ? `You and ${bots} ${bots === 1 ? "bot" : "bots"}, three packs each, two cards a pick. Build a ${COMMANDER_DECK_SIZE}-card deck with a commander. Any set works; Commander Legends sets are made for it.`
-        : "You and one bot share a face-down stack of six packs, dealt into three piles. On your turn, take a pile or decline it and look at the next. Decline the last and you take the stack's top card."}
+        : mode === "chaos"
+          ? `You and ${TABLE_SEATS - 1} bots, three packs each, every pack from a random set. You see a pack's set when you open it. Build a ${MIN_DECK_SIZE}-card deck.`
+          : "You and one bot share a face-down stack of six packs, dealt into three piles. On your turn, take a pile or decline it and look at the next. Decline the last and you take the stack's top card."}
     </p>
   );
 }
 
-/** Quick Draft | Sealed | Cube Draft | Commander | Winston — the setup's ways to sit down
+/**
+ * What a chaos draft draws from (issue #1771): every booster set MTGJSON lists, or those released
+ * in the last ten or five years. The sets are drawn at Start, one per pack, so nothing is chosen
+ * here but the span.
+ */
+function ChaosPool({
+  era,
+  onEra,
+  pool,
+  loading,
+  error,
+  onRetry,
+}: {
+  era: ChaosEra;
+  onEra: (era: ChaosEra) => void;
+  pool: number;
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}): JSX.Element {
+  return (
+    <div className={cn(PANEL, "flex max-w-[42rem] flex-col gap-5 p-5")}>
+      <div className="flex items-start gap-3">
+        <Shuffle className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
+        <div className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-base font-semibold">Every pack from a random set</h3>
+          <p className="m-0 text-sm text-dim">
+            Each player, bots included, gets three packs, each from a set drawn at random. No two
+            players need open the same set, and packs are passed as in any draft.
+          </p>
+        </div>
+      </div>
+      <Segmented label="Draw sets from" options={CHAOS_ERAS} value={era} onPick={onEra} />
+      {loading ? (
+        <p role="status" className="m-0 text-sm text-dim">
+          Fetching sets from MTGJSON…
+        </p>
+      ) : error !== null ? (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="m-0 text-sm text-destructive">
+            {error}
+          </p>
+          <button type="button" onClick={onRetry} className={QUIET_BUTTON}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <p className="m-0 text-sm text-dim">
+          <span className="font-mono tabular-nums text-text">{pool}</span>{" "}
+          {pool === 1 ? "set" : "sets"} to draw from. A set with no draft or play booster is
+          skipped.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Quick Draft | Sealed | Cube Draft | Commander | Winston | Chaos — the setup's ways to sit down
  *  against bots. */
 function ModeTabs({
   mode,
@@ -445,7 +548,8 @@ function CubeList({
         className={cn(FIELD, "h-auto min-h-80 flex-1 resize-none py-2 font-mono leading-relaxed")}
       />
       <p className="m-0 text-xs text-dim">
-        One card per line, like “1 Lightning Bolt” or “1 Lightning Bolt (M10) 146” for a printing. Moxfield, Arena and CubeCobra lists work as pasted.
+        One card per line, like “1 Lightning Bolt” or “1 Lightning Bolt (M10) 146” for a printing.
+        Moxfield, Arena and CubeCobra lists work as pasted.
       </p>
     </div>
   );
@@ -555,7 +659,8 @@ function CubeFields({
         />
       </div>
       <p className="m-0 text-xs text-dim">
-        You and {cube.seats - 1} {cube.seats === 2 ? "bot" : "bots"}. Uses <span className="font-mono tabular-nums">{need}</span> cards from the list.
+        You and {cube.seats - 1} {cube.seats === 2 ? "bot" : "bots"}. Uses{" "}
+        <span className="font-mono tabular-nums">{need}</span> cards from the list.
       </p>
     </div>
   );

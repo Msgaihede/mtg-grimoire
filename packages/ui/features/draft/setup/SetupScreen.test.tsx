@@ -103,6 +103,54 @@ describe("SetupScreen", () => {
     expect(onStarted).toHaveBeenCalledWith(draft, VIEW);
   });
 
+  it("deals a chaos draft: three packs a seat, each from a set drawn from the wall", async () => {
+    const OTHER: BoosterSetSummary = { code: "oth", name: "Other Set", releaseDate: "2025-01-01" };
+    packsBoosterSets.mockResolvedValue([TEST_SET, OTHER]);
+    packsBoosterSet.mockImplementation((code: string) =>
+      Promise.resolve(code === "oth" ? { ...SET, code: "oth", name: "Other Set" } : SET),
+    );
+    const { onStarted } = setup("chaos");
+    expect(await screen.findByText("Every pack from a random set")).toBeInTheDocument();
+    await waitFor(() => expect(start()).toHaveAttribute("aria-disabled", "false"));
+    await userEvent.click(start());
+
+    await waitFor(() => expect(draftStart).toHaveBeenCalledOnce());
+    const setupArg = draftStart.mock.calls[0][0] as DraftSetup;
+    expect(setupArg).toMatchObject({
+      mode: "chaos",
+      packSets: ["", "", ""],
+      minDeckSize: 40,
+      podFormat: "booster",
+    });
+    expect(setupArg.label).toMatch(/^Chaos Draft · [12] sets?$/);
+    expect(setupArg.seats).toHaveLength(8);
+    expect(setupArg.packs).toHaveLength(8);
+    expect(setupArg.packs.every((seat) => seat.length === 3)).toBe(true);
+    expect(setupArg.seatSets).toHaveLength(8);
+    expect(
+      setupArg.seatSets?.every(
+        (seat) => seat.length === 3 && seat.every((c) => c === "TST" || c === "OTH"),
+      ),
+    ).toBe(true);
+    // Each set drawn is read once, however many packs it opens.
+    expect(packsBoosterSet.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(onStarted).toHaveBeenCalled();
+  });
+
+  it("draws again for a chaos set that has no booster to draft", async () => {
+    const DUD: BoosterSetSummary = { code: "dud", name: "Dud", releaseDate: "2025-01-01" };
+    packsBoosterSets.mockResolvedValue([TEST_SET, DUD]);
+    packsBoosterSet.mockImplementation((code: string) =>
+      Promise.resolve(code === "dud" ? { ...SET, code: "dud", name: "Dud", products: [] } : SET),
+    );
+    setup("chaos");
+    await waitFor(() => expect(start()).toHaveAttribute("aria-disabled", "false"));
+    await userEvent.click(start());
+    await waitFor(() => expect(draftStart).toHaveBeenCalledOnce());
+    const setupArg = draftStart.mock.calls[0][0] as DraftSetup;
+    expect(setupArg.seatSets?.flat().every((c) => c === "TST")).toBe(true);
+  });
+
   it("deals a sealed pool's six boosters to the reader's seat alone", async () => {
     setup("sealed");
     const wall = await screen.findByRole("list", { name: "Sets" });

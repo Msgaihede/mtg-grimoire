@@ -22,9 +22,10 @@ import type { LobbyTrade } from "./trade";
 /**
  * Which kind of draft: boosters with bots, sealed, a cube with bots, a pod of people, a Commander
  * draft with bots (two cards a pick, a 60-card deck with a commander), or a Winston draft against a
- * bot (a shared stack dealt into three piles, each taken or declined).
+ * bot (a shared stack dealt into three piles, each taken or declined), or a chaos draft with bots
+ * (every booster from a set drawn at random, issue #1771).
  */
-export type DraftMode = "quick" | "sealed" | "cube" | "pod" | "commander" | "winston";
+export type DraftMode = "quick" | "sealed" | "cube" | "pod" | "commander" | "winston" | "chaos";
 
 /** What a pod drafts. Read only when the mode is `pod`. */
 export type PodFormat = "booster" | "commander" | "winston";
@@ -44,12 +45,17 @@ export interface DraftSetup {
   seats: DraftSeatSetup[];
   /** `[seat][round]` → printing ids, in the order the booster was opened. */
   packs: string[][][];
-  /** Per round, the set code to show; `""` for a cube. */
+  /** Per round, the set code to show; `""` for a cube and for a chaos draft. */
   packSets: string[];
   /** 40 for Limited, 60 for a Commander draft. */
   minDeckSize: number;
   /** What a pod drafts; `"booster"` for every other mode. */
   podFormat: PodFormat;
+  /**
+   * `[seat][round]` → the set code each booster was opened from: a chaos draft's (phase's
+   * `SetLayout::Chaos` assignments). Left out for every other mode.
+   */
+  seatSets?: string[][];
 }
 
 /** One seat at the table: a person (this reader, or a lobby's peer) or a bot. */

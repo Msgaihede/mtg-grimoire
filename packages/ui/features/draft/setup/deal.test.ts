@@ -3,10 +3,15 @@ import { SET } from "@/features/draft/booster/fixture";
 import { mulberry32 } from "@/features/draft/booster/rng";
 import type { BoosterCard, BoosterSetSummary, ImportResolveRow } from "@/lib/ipc";
 import {
+  chaosLabel,
+  chaosPool,
   COMMANDER_SETS,
   cubeCards,
+  dealChaosPacks,
   dealCube,
   dealSetPacks,
+  draftable,
+  drawChaosSets,
   minDeckSizeFor,
   playable,
   POD_SEATS,
@@ -81,6 +86,69 @@ describe("the table", () => {
 
   it("names each set once, in the order first opened", () => {
     expect(setsLabel(["Foundations", "The Hobbit", "The Hobbit"])).toBe("Foundations · The Hobbit");
+  });
+});
+
+describe("a chaos draft", () => {
+  const summary = (code: string, releaseDate: string | null): BoosterSetSummary => ({
+    code,
+    name: code.toUpperCase(),
+    releaseDate,
+  });
+  const wall = [
+    summary("new", "2026-09-01"),
+    summary("mid", "2019-05-03"),
+    summary("old", "2004-02-06"),
+    summary("odd", null),
+  ];
+
+  it("draws every pack's set on its own, from the pool alone, and one seed draws one table", () => {
+    const draws = drawChaosSets(wall, 24, mulberry32(3));
+    expect(draws).toHaveLength(24);
+    expect(draws.every((s) => wall.includes(s))).toBe(true);
+    // Repeats are allowed, and a table of 24 draws from four sets mixes them.
+    expect(new Set(draws.map((s) => s.code)).size).toBeGreaterThan(1);
+    expect(drawChaosSets(wall, 24, mulberry32(3))).toEqual(draws);
+    expect(() => drawChaosSets([], 3, mulberry32(3))).toThrow(/no sets/);
+  });
+
+  it("narrows the pool to the last ten or five years, an undated set only in any year", () => {
+    const codes = (era: "any" | "decade" | "recent") =>
+      chaosPool(wall, era, "2026-12-06").map((s) => s.code);
+    expect(codes("any")).toEqual(["new", "mid", "old", "odd"]);
+    expect(codes("decade")).toEqual(["new", "mid"]);
+    expect(codes("recent")).toEqual(["new"]);
+  });
+
+  it("opens each seat's own set each round, as [seat][round], and one seed deals one table", () => {
+    const other = { ...SET, code: "oth", name: "Other" };
+    const table = [
+      [SET, other, SET],
+      [other, other, SET],
+    ];
+    const packs = dealChaosPacks(table, mulberry32(11));
+    expect(packs).toHaveLength(2);
+    expect(packs.every((seat) => seat.length === 3 && seat.every((p) => p.length === 7))).toBe(
+      true,
+    );
+    expect(dealChaosPacks(table, mulberry32(11))).toEqual(packs);
+  });
+
+  it("refuses a set with no booster to draft, and says which", () => {
+    const none = { ...SET, name: "No Boosters", products: [] };
+    expect(draftable(SET)).toBe(true);
+    expect(draftable(none)).toBe(false);
+    expect(() => dealChaosPacks([[none, SET, SET]], mulberry32(1))).toThrow(/No Boosters/);
+  });
+
+  it("is labelled by how many sets it drew", () => {
+    expect(
+      chaosLabel([
+        [wall[0], wall[1]],
+        [wall[0], wall[2]],
+      ]),
+    ).toBe("Chaos Draft · 3 sets");
+    expect(chaosLabel([[wall[0]]])).toBe("Chaos Draft · 1 set");
   });
 });
 
