@@ -1103,6 +1103,18 @@ facts are found as a run of `step.happened`, and the end takes the rest.
     (`players.ts`' `controlSeats`: every player still in the game but the table's own) — "Gain
     control", "Give control to the opponent", a submenu of them at a four-player table. An
     opponent's card is never dragged, and their hand and library stay counts.
+  - **Counters by the number** (issue #1770): a permanent's Counters submenu adds or removes one
+    +1/+1, -1/-1, loyalty or charge counter a row, and ends in **Set counters…** — the Counters
+    dialog (`table/CountersDialog.tsx`, its arithmetic `table/counterTotals.ts`). A row a kind —
+    those four, then any other the card carries — each a stepper whose number is the **total** the
+    card is left with, typed or stepped, and a last row whose kind is typed too (time, oil, …),
+    spelled as phase parses one (`typedKind`: lower case, "counters" dropped — "Time" would be a
+    custom counter, not phase's time counter). Apply, or Enter in any field, sends one `counters`
+    action per kind whose total changed, its `delta` the difference: phase adds a positive delta
+    whole and takes a negative one off down to none, and each kind is one undo. The caret starts
+    in the kind the card carries, else the one its type takes (`likelyKind`: loyalty, +1/+1,
+    charge). Like a library's dialog it stays up across a busy engine (`editsAfterBusy`), and it
+    goes down for good when its card leaves the table.
 - **Your cards:** a double-click or a drop on the table plays a card from the hand or the command
   zone, and "Activate ability" heads a battlefield card's menu. **A click on a permanent the rules
   let tap for mana (`canTapForMana`) taps it for mana**, sandbox or not, and "Tap for mana" is on
