@@ -11,7 +11,8 @@
 //! needs the reader (`PlaytestStage`): the opening hand, their main phase with an empty stack,
 //! their declare-attackers and declare-blockers steps, a question the engine asks them, and —
 //! `stops_here`'s smart stops and toggles — a moment to respond: the opponent's spell on the stack
-//! or combat after blocks when they could answer it, or a step they asked to stop at. Everything
+//! or combat after attacks or after blocks when they could answer it, or a step they asked to
+//! stop at. Everything
 //! else — most of the AI's turn, a spell resolving, combat damage — happens inside the one call,
 //! and comes back as what happened and as replay frames (`PlaytestFrame`), the table after each
 //! thing worth showing.
@@ -4376,6 +4377,11 @@ impl Playtest {
                 );
                 Ok(())
             }
+            PlaytestAction::CountersEach {
+                kind,
+                delta,
+                everyone,
+            } => self.counters_each(&kind, delta, everyone, out),
             PlaytestAction::TokenCopy { id } => {
                 // A copy of anyone's card is the reader's own token.
                 let id = ObjectId(id);
@@ -4582,6 +4588,68 @@ impl Playtest {
                 name,
                 from,
                 to,
+            },
+        );
+        Ok(())
+    }
+
+    /// The sandbox's `CountersEach` (issue #1773): a counter of `kind` on, or off, each creature
+    /// on the battlefield — the reader's own, or with `everyone` every player's — as one edit and
+    /// one fact. A creature is the engine's (its card types after layers, CR 613: an animated land
+    /// is one), never a type line read here. One with none of that kind to take is passed over,
+    /// and so is a phased-out one (CR 702.26b) and any card the reader may not edit; none left to
+    /// change is a refusal, which changes nothing.
+    fn counters_each(
+        &mut self,
+        kind: &str,
+        delta: i32,
+        everyone: bool,
+        out: &mut Log,
+    ) -> Result<(), String> {
+        if delta == 0 {
+            return Err("Put on or take off at least one counter.".into());
+        }
+        let counter_type = parse_counter_type(kind);
+        let phrase = counter_type.display_phrase().into_owned();
+        let creatures: Vec<ObjectId> = self
+            .state
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.editable(id).is_ok_and(|o| {
+                    o.card_types
+                        .core_types
+                        .contains(&engine::types::card_type::CoreType::Creature)
+                        && !o.is_phased_out()
+                        && (everyone || o.controller == self.you)
+                        && (delta > 0 || o.counters.get(&counter_type).is_some_and(|n| *n > 0))
+                })
+            })
+            .collect();
+        if creatures.is_empty() {
+            return Err(match (delta > 0, everyone) {
+                (true, true) => "There are no creatures on the battlefield.".into(),
+                (true, false) => "You control no creatures.".into(),
+                (false, true) => format!("No creature has a {phrase} counter."),
+                (false, false) => format!("None of your creatures has a {phrase} counter."),
+            });
+        }
+        let count = u32::try_from(creatures.len()).unwrap_or(u32::MAX);
+        for object_id in creatures {
+            self.debug(DebugAction::ModifyCounters {
+                object_id,
+                counter_type: counter_type.clone(),
+                delta,
+            })?;
+        }
+        out.own(
+            self.you,
+            PlaytestHappened::CountersEach {
+                kind: phrase,
+                delta,
+                creatures: count,
+                everyone,
             },
         );
         Ok(())
@@ -4873,10 +4941,8 @@ impl Playtest {
     /// - at a step they asked to stop at (`setStops`), once per step, the stack empty;
     /// - and, when they have something they could do (phase's `has_meaningful_priority_action`:
     ///   an instant, an ability, not a mana ability), whenever the opponent's spell or ability
-    ///   is on top of the stack, in combat once attackers are declared that attack them (or a
-    ///   planeswalker or battle of theirs) — the defender's moment before blocks: crew a Vehicle
-    ///   to block with it (CR 702.122a), flash in a blocker, remove an attacker (issue #1774) —
-    ///   and in combat once blockers are declared — the combat trick's moment.
+    ///   is on top of the stack, and in combat once attackers are declared and again once
+    ///   blockers are — the combat trick's moments, either side of the blocks.
     ///
     /// Their own spell on top stops them only while they hold priority (`setHold`, issue #1751
     /// — phase's full control), and then only when they could respond: otherwise it resolves,
@@ -4903,17 +4969,12 @@ impl Playtest {
             .stack
             .last()
             .is_some_and(|top| top.controller != self.you || self.hold);
-        // CR 508.2 + CR 509.1: attackers are declared and the defending players get priority
-        // before any blocker is — the one window to make a blocker that is not one yet.
-        let attacked = s.stack.is_empty()
-            && s.phase == Phase::DeclareAttackers
-            && s.combat
-                .as_ref()
-                .is_some_and(|c| c.attackers.iter().any(|a| a.defending_player == self.you));
-        let after_blocks = s.stack.is_empty()
-            && s.phase == Phase::DeclareBlockers
+        // Both combat windows (CR 508.8, 509.6): after attacks, before blocks — a removal spell on
+        // an attacker, a trick before the defender chooses (issue #1767) — and after blocks.
+        let in_combat = s.stack.is_empty()
+            && matches!(s.phase, Phase::DeclareAttackers | Phase::DeclareBlockers)
             && s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
-        (theirs || attacked || after_blocks) && has_meaningful_priority_action(s, &legal_actions(s))
+        (theirs || in_combat) && has_meaningful_priority_action(s, &legal_actions(s))
     }
 
     /// What the goldfish does with whatever it is asked: nothing. It keeps its hand, passes every
@@ -5218,6 +5279,7 @@ fn is_sandbox(action: &PlaytestAction) -> bool {
             | PlaytestAction::Tap { .. }
             | PlaytestAction::UntapAll
             | PlaytestAction::Counters { .. }
+            | PlaytestAction::CountersEach { .. }
             | PlaytestAction::TokenCopy { .. }
             | PlaytestAction::CreateToken { .. }
             | PlaytestAction::Draw { .. }

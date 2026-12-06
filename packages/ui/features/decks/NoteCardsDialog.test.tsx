@@ -1,7 +1,18 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentProps, ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/** The deck filter's read, which the find box asks about every typed term (`useDeckCardQuery`) —
+ *  and the tag lookup beside it, answered so an unmocked call is a failure rather than a hang. */
+const deckQueryCards = vi.hoisted(() => vi.fn());
+const tagResolve = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ipc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ipc")>()),
+  ipc: { deckQueryCards, tagResolve },
+}));
+
 import { attachableCards } from "./deckNotes";
 import { NoteCardsDialog } from "./NoteCardsDialog";
 import { card } from "./validation/fixtures";
@@ -45,12 +56,26 @@ const DECK = attachableCards([
 
 type Props = ComponentProps<typeof NoteCardsDialog>;
 
+beforeEach(() => {
+  deckQueryCards.mockReset().mockResolvedValue([]);
+  tagResolve.mockReset().mockResolvedValue([]);
+});
+
+/** A fresh cache per dialog, so one case's answered terms are never another's. */
+function withClient(): (props: { children: ReactNode }) => ReactNode {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return function Wrapper({ children }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
 function open(over: Partial<Props> = {}) {
   const onAttach = vi.fn();
   const onDetach = vi.fn();
   const onClose = vi.fn();
   const props = (extra: Partial<Props> = {}): Props => ({
     open: true,
+    deckId: 7,
     title: "Mana base",
     named: [],
     attachable: DECK,
@@ -60,7 +85,7 @@ function open(over: Partial<Props> = {}) {
     ...over,
     ...extra,
   });
-  const view = render(<NoteCardsDialog {...props()} />);
+  const view = render(<NoteCardsDialog {...props()} />, { wrapper: withClient() });
   return {
     onAttach,
     onDetach,
@@ -136,6 +161,49 @@ describe("naming cards in a note", () => {
     await userEvent.type(box, "zzz");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.getByText(/No cards match/)).toBeInTheDocument();
+    // Plain words never leave the webview.
+    expect(deckQueryCards).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **Issue #1765: the find box speaks Scryfall's syntax**, through the deck filter's own read.
+   * The typed term goes to `deck_query_cards` with no free text beside it, and the list narrows
+   * to the rows whose printing it answered — `2`, the Mountain — while the plain word beside it
+   * still narrows by name in the webview.
+   */
+  it("answers a typed term through the deck's own query, and the plain words by name", async () => {
+    deckQueryCards.mockResolvedValue(["2"]);
+    open();
+    const box = screen.getByRole("searchbox");
+
+    await userEvent.type(box, "t:land");
+
+    await waitFor(() =>
+      expect(deckQueryCards).toHaveBeenCalledWith(7, {
+        predicates: [{ field: "typeLine", op: "colon", value: "land", negated: false }],
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("checkbox", { name: /Goblin Guide/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("checkbox", { name: /Mountain/ })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Lightning Bolt/ })).not.toBeInTheDocument();
+
+    // A plain word beside the term narrows what the term answered, by name.
+    await userEvent.type(box, " zzz");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  /** A tag typed here resolves and fails closed exactly as the deck filter's does: a name no tag
+   *  has empties the list rather than being dropped, which would show every card. */
+  it("empties the list for a tag nobody knows rather than dropping it", async () => {
+    tagResolve.mockResolvedValue([null]);
+    open();
+
+    await userEvent.type(screen.getByRole("searchbox"), "otag:nonsense");
+
+    await waitFor(() => expect(screen.queryByRole("checkbox")).not.toBeInTheDocument());
+    expect(deckQueryCards).not.toHaveBeenCalled();
   });
 
   it("says a deck with nothing in it has nothing to name, which is not a no-match", async () => {

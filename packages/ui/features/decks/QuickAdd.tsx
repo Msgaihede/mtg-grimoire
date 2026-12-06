@@ -154,9 +154,9 @@ export function QuickAdd({
     queryFn: () =>
       // **Scryfall's syntax, same as every other card box** — `t:goblin` here would otherwise go
       // to FTS as two words and suggest nothing. {@link searchTerms} is what parses it, and a
-      // tag term folds back into the free text there rather than being dropped, because this
-      // field has no chip row and no `tag_resolve` behind it. The key needs nothing: it is
-      // `debouncedText`, and both fields are a function of that string.
+      // tag term travels there as a predicate Rust resolves by name, because this field has no
+      // chip row and no `tag_resolve` behind it. The key needs nothing: it is `debouncedText`,
+      // and both fields are a function of that string.
       ipc.searchCards({
         ...searchTerms(debouncedText),
         collapse: true,

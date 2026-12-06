@@ -1,4 +1,4 @@
-import { draftProduct, openBooster } from "@/features/draft/booster/open";
+import { draftProduct, openBooster, type ColorsOf } from "@/features/draft/booster/open";
 import type { Rng } from "@/features/draft/booster/rng";
 import { COMMANDER_DECK_SIZE, MIN_DECK_SIZE } from "@/features/draft/deckSize";
 import { parseDecklist } from "@/features/transfer/import/parse";
@@ -163,6 +163,86 @@ export function dealSetPacks(rounds: readonly BoosterSet[], seats: number, rng: 
     }
   }
   return packs;
+}
+
+/**
+ * A chaos draft's sets (issue #1771): `count` draws from `pool`, each on its own and repeats
+ * allowed — `[seat][round]` once the caller cuts them by seat (`chaosTable`). Throws a sentence
+ * when the pool is empty.
+ */
+export function drawChaosSets<T>(pool: readonly T[], count: number, rng: Rng): T[] {
+  if (pool.length === 0) throw new Error("There are no sets to draw a chaos draft from.");
+  return Array.from({ length: count }, () => pool[Math.floor(rng() * pool.length)]);
+}
+
+/** How long ago a chaos draft's sets may have been released, as its setup offers it. */
+export type ChaosEra = "any" | "decade" | "recent";
+
+export const CHAOS_ERAS: readonly { id: ChaosEra; label: string }[] = [
+  { id: "any", label: "Any year" },
+  { id: "decade", label: "Last 10 years" },
+  { id: "recent", label: "Last 5 years" },
+];
+
+/**
+ * The sets a chaos draft draws from: every booster set on the wall released in `era`, counted back
+ * from `today` (`YYYY-MM-DD`). An undated set is kept only for `any`.
+ */
+export function chaosPool(
+  sets: readonly BoosterSetSummary[],
+  era: ChaosEra,
+  today: string,
+): BoosterSetSummary[] {
+  if (era === "any") return [...sets];
+  const back = era === "decade" ? 10 : 5;
+  const since = `${Number(today.slice(0, 4)) - back}${today.slice(4, 10)}`;
+  return sets.filter((s) => s.releaseDate !== null && s.releaseDate >= since);
+}
+
+/**
+ * A chaos draft's boosters: `table[seat][round]` is the set that seat opens that round, each from
+ * its own draft product (`draftProduct`, as every draft is dealt). Opened round by round, seat by
+ * seat, as `dealSetPacks` does, so one seed always deals one table. The answer is
+ * `[seat][round]` → printing ids.
+ *
+ * Throws a sentence when a set has nothing to draft from — the caller draws only from sets it has
+ * checked (`draftable`).
+ */
+export function dealChaosPacks(table: readonly (readonly BoosterSet[])[], rng: Rng): string[][][] {
+  const products = new Map<string, { product: BoosterProduct; colorsOf: ColorsOf }>();
+  const productOf = (set: BoosterSet) => {
+    const known = products.get(set.code);
+    if (known !== undefined) return known;
+    const product = draftProduct(set);
+    if (product === null) throw new Error(`${set.name} has no boosters to draft.`);
+    const colors = new Map(set.cards.map((c) => [c.cardId, c.colors]));
+    const made = {
+      product: playable(product, set),
+      colorsOf: (cardId: string) => colors.get(cardId) ?? null,
+    };
+    products.set(set.code, made);
+    return made;
+  };
+  const rounds = table[0]?.length ?? 0;
+  const packs: string[][][] = table.map(() => []);
+  for (let round = 0; round < rounds; round += 1) {
+    for (let seat = 0; seat < table.length; seat += 1) {
+      const { product, colorsOf } = productOf(table[seat][round]);
+      packs[seat].push(openBooster(product, rng, colorsOf).map((c) => c.cardId));
+    }
+  }
+  return packs;
+}
+
+/** Whether a chaos draft can open `set`: MTGJSON lists a play or draft booster of it. */
+export function draftable(set: BoosterSet): boolean {
+  return draftProduct(set) !== null;
+}
+
+/** "Chaos Draft · 17 sets" — what *Draft in progress* calls a chaos draft. */
+export function chaosLabel(table: readonly (readonly { code: string }[])[]): string {
+  const sets = new Set(table.flat().map((s) => s.code));
+  return `Chaos Draft · ${sets.size === 1 ? "1 set" : `${sets.size} sets`}`;
 }
 
 /**

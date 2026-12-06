@@ -71,30 +71,53 @@ export const MAX_PAGE_SIZE = 200;
 export const DEBOUNCE_MS = 300;
 
 /**
- * A search box with **no tag wiring**, read into the two fields a card query takes.
+ * A typed tag as the predicate Rust resolves **by name, in SQL** — `oracleTag`/`artTag`, the
+ * exact term a tag inside an `or` group has travelled as since issue #909 (`queryLanguage.ts`'
+ * `termOf`). Its span is kept so {@link searchTerms} can put it back in source order beside the
+ * other predicates; {@link wirePredicate} drops it before the payload is built.
+ */
+function tagPredicate(token: TagToken): PredicateToken {
+  return {
+    field: token.namespace === "oracle" ? "oracleTag" : "artTag",
+    op: "colon",
+    value: token.value,
+    negated: token.negated,
+    start: token.start,
+    end: token.end,
+  };
+}
+
+/**
+ * A search box with **no chip row**, read into the two fields a card query takes.
  *
- * The collection, the wishlist, the deck editor's collection column, `QuickAdd` and
- * `DeckCoverPicker` all send a raw string today and none of them resolves tag names: there is no
- * `tag_resolve` round trip behind them and no chip row in front of them. So a tag term typed
- * into one of those boxes has nowhere to go — and being *dropped* is the one thing it must not
- * do, because a term that vanishes silently **widens** the search, which is the single direction
- * a search must never fail in (`useCardSearch`'s `tagQueryBlocked` is the same rule from the
- * other side).
+ * The collection, the wishlist, the deck editor's collection column, `QuickAdd`,
+ * `DeckCoverPicker`, the header's quick search, the trade picker, the price movers and the
+ * scanner's printing picker all send what the reader typed through here. None of them has a
+ * `tag_resolve` round trip behind it or a chip row in front of it — that machinery is
+ * {@link useCardSearch}'s and the deck filter's (`useDeckCardQuery`).
  *
- * **So a tag folds back into the free text as its own value.** `atag:dragon` on the collection
- * page is a name-and-rules search for `dragon` rather than no filter at all: narrower than the
- * reader asked for in kind, never wider in extent. A **negated** tag folds the same way, because
- * the alternatives are worse — free text's only `-` excludes a card *by name*, which would keep
- * every dragon not called one and so widen exactly what the reader asked to narrow, so the choice
- * is between the word and nothing, and nothing is the silent widening this whole function exists
- * to refuse. The reader can see the word did not do what they meant; they cannot see a term that
- * was never sent.
+ * **So a top-level tag travels as an `oracleTag`/`artTag` predicate** (issue #1765), and Rust
+ * answers it in `push_card_filters` exactly as it answers one inside an `or` group: matched on
+ * `slug_norm` through the same `slug::normalize` `tag_resolve` uses, against the closure tables
+ * the chip arms read (`filters::tag_clause`). `atag:"star trek"` on the wishlist is therefore the
+ * same narrowing it is on the search page, over the wishlist's own rows.
  *
- * **Only the top-level tags fold.** A tag inside a group — `(otag:removal or otag:counterspell)`
- * — is already an `oracleTag`/`artTag` term of that group's predicate, which Rust resolves by
- * name in SQL with no `tag_resolve` round trip (issue #909), so it narrows these boxes exactly as
- * it narrows the search wall and has nothing to fold back from. The groups ride in `predicates`
- * with every other term, their `terms` intact ({@link wirePredicate}).
+ * Until 2026-12-06 a top-level tag **folded back into the free text** here instead, on the
+ * argument that a dropped term widens the search. It did not widen — but on the wishlist, whose
+ * free text is a `LIKE` over the wish's own name, `atag:"star trek"` became a name search for
+ * "star trek" and answered nothing at all, which is the issue this replaced. The SQL path keeps
+ * that argument's whole point: a tag is never dropped, so the search never widens.
+ *
+ * - **A negated tag is a `NOT (…)` over the same clause**, which keeps a printing with no
+ *   illustration (`-atag:dragon` does not hide a card nobody has tagged), the chip exclude's rule.
+ * - **An unknown name matches nothing**, so the list empties — the narrowing failing closed, which
+ *   is the direction `useCardSearch`'s `tagQueryBlocked` already takes on the search page. These
+ *   surfaces have no chip row to name the unknown tag on; an empty list is their whole answer.
+ * - **An orphan row fails a positive tag**, `push_card_filters`' rule for every card-row claim:
+ *   there is no illustration or oracle id to ask about.
+ *
+ * Every term keeps its place in the box: the tags are spliced back among the predicates by their
+ * spans, so `t:creature atag:dog` and `atag:dog t:creature` send their terms in the order typed.
  *
  * Absent rather than empty on both fields, which is the rule every other filter in this app
  * follows: a blank `text` and an empty `predicates` are read as unset at the far end, and
@@ -103,10 +126,12 @@ export const DEBOUNCE_MS = 300;
  */
 export function searchTerms(input: string): { text?: string; predicates?: QueryPredicate[] } {
   const parsed = parseQuery(input);
-  const text = [parsed.text, ...parsed.tags.map((t) => t.value)].filter(Boolean).join(" ");
+  const terms = [...parsed.predicates, ...parsed.tags.map(tagPredicate)]
+    .sort((a, b) => a.start - b.start)
+    .map(wirePredicate);
   return {
-    ...(text ? { text } : {}),
-    ...(parsed.predicates.length > 0 ? { predicates: parsed.predicates.map(wirePredicate) } : {}),
+    ...(parsed.text ? { text: parsed.text } : {}),
+    ...(terms.length > 0 ? { predicates: terms } : {}),
   };
 }
 

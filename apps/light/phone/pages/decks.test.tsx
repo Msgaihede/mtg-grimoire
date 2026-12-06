@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => import("@grimoire/fake/core"));
 vi.mock("@tauri-apps/api/event", () => import("@grimoire/fake/event"));
@@ -12,9 +12,11 @@ import { registerCommands } from "@grimoire/fake/core";
 import { deckDetailKey } from "@grimoire/ui/features/decks/deckQuery";
 import { ipc, type DeckDetail } from "@grimoire/ui/lib/ipc";
 import { DEFAULT_MARKETPLACE } from "@grimoire/ui/lib/marketplace";
+import { resetDeckView } from "../deck/deckView";
 import { PhoneFace } from "../PhoneApp";
 import { navigate } from "../router";
 import { installLayout, renderPhone } from "../testing";
+import { useWallDensity } from "../wallDensity";
 
 beforeAll(installLayout);
 
@@ -27,6 +29,7 @@ const SETTLE = { timeout: 3000 };
  * `Commander`), keeps a plan and was last looked at on Theory, and carries the seed's two deck
  * notes and a to-do list. Deck 3 is archived at the root.
  */
+const MODERN = 1;
 const KENRITH = 2;
 const TESTBED = 4;
 
@@ -41,10 +44,12 @@ const tab = (name: string) =>
 /** Every labelled section on the page, in document order, by name — the piles and the rail. */
 /** The page's own regions — inside `main`, so the face's toast landmark is not one of them. */
 const regions = (): string[] =>
-  within(screen.getByRole("main")).getAllByRole("region").map((region) => {
-    const id = region.getAttribute("aria-labelledby");
-    return id === null ? "" : (document.getElementById(id)?.textContent ?? "");
-  });
+  within(screen.getByRole("main"))
+    .getAllByRole("region")
+    .map((region) => {
+      const id = region.getAttribute("aria-labelledby");
+      return id === null ? "" : (document.getElementById(id)?.textContent ?? "");
+    });
 
 describe("the deck gallery", () => {
   it("draws the decks at the top level as covers, each a link to its own page", async () => {
@@ -454,5 +459,159 @@ describe("a deck", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load that deck.");
     expect(screen.queryByText("That deck is gone.")).toBeNull();
+  });
+});
+
+/**
+ * A deck's cards as a wall of tiles or a list of rows (issue #1779) — the wall by default, the
+ * list one press away, and the reader's pick kept for every deck.
+ */
+describe("a deck's two views", () => {
+  afterEach(resetDeckView);
+
+  const views = () => screen.findByRole("group", { name: "Deck view" }, SETTLE);
+
+  it("opens on the wall, each tile named and edited as its row is, its printing in its chin", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    const switcher = await views();
+    expect(within(switcher).getByRole("button", { name: "Grid" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(switcher).getByRole("button", { name: "List" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    const main = await screen.findByRole("list", { name: "Main deck" }, SETTLE);
+    // The editor's own sentence names the tile, copies and all, and nothing is said twice.
+    const bolt = within(main).getByRole("button", { name: /^Lightning Bolt, 4 copies/ });
+    expect(bolt).not.toHaveAccessibleName(/copies.*copies/);
+    expect(
+      within(main).getByRole("button", { name: "Edit Lightning Bolt in Main deck" }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
+    // The printing is the chin's, which a row does not draw.
+    expect(within(main).getByText(/^2X2/i)).toBeInTheDocument();
+
+    // The tile opens the card, as the row does.
+    await userEvent.click(bolt);
+    expect(new URLSearchParams(window.location.search).get("card")).not.toBeNull();
+  });
+
+  it("draws the piles as rows when List is pressed, under the same headings", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    const switcher = await views();
+    const wall = await screen.findByRole("list", { name: "Main deck" }, SETTLE);
+    expect(within(wall).getByText(/^2X2/i)).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Check" }, SETTLE);
+    const onTheWall = regions();
+
+    await userEvent.click(within(switcher).getByRole("button", { name: "List" }));
+
+    expect(within(switcher).getByRole("button", { name: "List" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The same landmarks in the same order, whichever view draws the cards.
+    expect(regions()).toEqual(onTheWall);
+    const rows = screen.getByRole("list", { name: "Main deck" });
+    // The same card under the same names — and a row draws no chin, so no printing.
+    expect(
+      within(rows).getByRole("button", { name: /^Lightning Bolt, 4 copies/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(rows).getByRole("button", { name: "Edit Lightning Bolt in Main deck" }),
+    ).toBeInTheDocument();
+    expect(within(rows).queryByText(/^2X2/i)).toBeNull();
+  });
+
+  it("keeps the reader's pick for every deck, across a relaunch", async () => {
+    const first = renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    await userEvent.click(within(await views()).getByRole("button", { name: "List" }));
+    first.unmount();
+
+    renderPhone(<PhoneFace />, { path: `/decks/${KENRITH}` });
+    expect(within(await views()).getByRole("button", { name: "List" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(window.localStorage.getItem("grimoire.phone.deckView")).toBe("list");
+  });
+
+  it("says a tile's rule break in its name, as the row does", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${TESTBED}` });
+    await views();
+    const check = await screen.findByRole("region", { name: "Check" }, SETTLE);
+    expect(within(check).getByRole("button", { name: "Black Lotus" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("main")).getByRole("button", {
+        name: /^Black Lotus, .*rule break: /,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("steps its columns with a pinch, the one density every wall on the face reads", async () => {
+    // jsdom measures nothing, and an unmeasured wall is two columns whatever the pinch says
+    // (`wall.ts`'s `columnsAt`), so the wall is given a phone's width here.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly heard: ResizeObserverCallback) {}
+        observe(target: Element) {
+          const box = { width: 360, height: 600 };
+          this.heard(
+            [
+              { target, contentRect: box, borderBoxSize: [{ inlineSize: 360, blockSize: 600 }] },
+            ] as unknown as ResizeObserverEntry[],
+            this as unknown as ResizeObserver,
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      useWallDensity.getState().setOffset(0);
+    });
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    const main = await screen.findByRole("list", { name: "Main deck" }, SETTLE);
+    // 360 less the wall's inset each side is the 336 a search's wall draws two tiles across.
+    expect(main.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+
+    // Two fingers closing on a tile: the gesture is heard on the page's scroller, which every
+    // touch on the wall reaches. Each finger as a browser lists it — `PageStack.test.tsx`'s shape,
+    // because the page's swipe back (`useSwipeBack`) hears the same touches.
+    const pinchIn = (on: HTMLElement) => {
+      const finger = (identifier: number, x: number) => ({
+        identifier,
+        target: on,
+        clientX: x,
+        clientY: 300,
+        pageX: x,
+        pageY: 300,
+      });
+      const down = [finger(0, 0), finger(1, 200)];
+      const closed = [finger(0, 0), finger(1, 100)];
+      const at = (touches: object[], changed: object[]) => ({
+        touches,
+        targetTouches: touches,
+        changedTouches: changed,
+      });
+      fireEvent.touchStart(on, at(down, down));
+      fireEvent.touchMove(on, at(closed, closed));
+      fireEvent.touchEnd(on, at([], closed));
+    };
+    pinchIn(within(main).getByRole("button", { name: /^Lightning Bolt/ }));
+
+    await waitFor(() => expect(main.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))"));
+    // The face's one offset — Search, the collection and the wishlist open at this density too.
+    expect(useWallDensity.getState().offset).toBe(1);
+
+    // And a pinch on the list does nothing: it has no columns to step.
+    await userEvent.click(within(await views()).getByRole("button", { name: "List" }));
+    const rows = await screen.findByRole("list", { name: "Main deck" }, SETTLE);
+    pinchIn(within(rows).getByRole("button", { name: /^Lightning Bolt/ }));
+    expect(useWallDensity.getState().offset).toBe(1);
   });
 });

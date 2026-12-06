@@ -70,6 +70,8 @@ import { Dropdown } from "@/components/Dropdown/Dropdown";
 import { Dialog, type DialogFlanks } from "@/components/Dialog";
 import { useContextMenu } from "@/components/menu/useContextMenu";
 import { DEFAULT_VARIANT, useDeck } from "@/features/decks/useDeck";
+import { deckDetailQuery } from "@/features/decks/deckQuery";
+import { inDeckByOracle } from "@/features/decks/inDeck";
 import { useDeckFolders } from "@/features/decks/useDeckFolders";
 import { useDecks } from "@/features/decks/useDecks";
 import { sameDeckSlot } from "@/features/decks/deckWalk";
@@ -1234,6 +1236,35 @@ function Body({
   useHoldingsFreshness();
 
   /**
+   * The list a mounted deck editor is drawing, read **under the editor's own key** — so this is
+   * the answer the desk behind the modal is already holding, never a second `deck_get` — or idle
+   * when no editor is on screen (issue #1776).
+   *
+   * It fills `In this deck`: copies of this **card**, any printing and any pile, the same count
+   * the docked search column's tiles mark (`inDeckByOracle`, issue #1672). From the store rather
+   * than from {@link scope}, because a card opened out of that column has no deck row behind it
+   * and is exactly the card a reader asks "is this already in my deck?" about.
+   */
+  const deckOnScreen = useAppStore((s) => s.deckOnScreen);
+  const onScreen = useQuery(
+    deckDetailQuery(
+      deckOnScreen?.deckId ?? null,
+      deckOnScreen?.variant ?? DEFAULT_VARIANT,
+      marketplace.id,
+    ),
+  );
+  const inDeckCounts = useMemo(
+    () => (onScreen.data == null ? null : inDeckByOracle(onScreen.data.cards)),
+    [onScreen.data],
+  );
+  const inDeck =
+    deckOnScreen === null || inDeckCounts === null
+      ? null
+      : oracleId === null
+        ? 0
+        : (inDeckCounts.get(oracleId) ?? 0);
+
+  /**
    * The collection rows behind this card — **kept for the stepper alone, and asked for only where
    * there is one.**
    *
@@ -1320,10 +1351,7 @@ function Body({
   const { folders: collectionFolders } = useCollectionFolderList({
     enabled: scope.quantity === "owned" || scope.surface === "collection",
   });
-  const wishedRows = useMemo(
-    () => rowsOfPrinting(wished.data, cardId),
-    [wished.data, cardId],
-  );
+  const wishedRows = useMemo(() => rowsOfPrinting(wished.data, cardId), [wished.data, cardId]);
 
   /**
    * The rows `Edit` can be pressed on — **this printing, at the finish the tile named**.
@@ -1385,6 +1413,7 @@ function Body({
     wished: holdings.data?.wished ?? 0,
     decks: holdings.data?.decks ?? 0,
     deck: deckCard?.quantity ?? null,
+    inDeck,
   };
 
   /**
@@ -1913,8 +1942,7 @@ function Body({
     card === null || melded !== null
       ? undefined
       : {
-          shown:
-            viewedFinish ?? seededFinish(card.finishes, scope.deck ?? copyAsRow, openedFinish),
+          shown: viewedFinish ?? seededFinish(card.finishes, scope.deck ?? copyAsRow, openedFinish),
           writes: (scope.deck ?? copyAsRow) !== null,
           promoTypes: card.promoTypes,
           pick: pickFinish,
@@ -2111,9 +2139,7 @@ function Body({
           </p>
         )}
         {!pending && error === null && card === null && (
-          <p className="mx-5 mt-3 text-sm text-dim">
-            This printing is no longer in the card data.
-          </p>
+          <p className="mx-5 mt-3 text-sm text-dim">This printing is no longer in the card data.</p>
         )}
 
         {card !== null && (
@@ -2614,6 +2640,7 @@ function InlineCounts({ counts, scope }: { counts: RailCounts; scope: CardModalS
         <Figure label="Owned" value={counts.owned} />
         <Figure label="Wished" value={counts.wished} />
         <Figure label="In decks" value={counts.decks} />
+        {counts.inDeck !== null && <Figure label="In this deck" value={counts.inDeck} />}
       </dl>
       {deckLine !== null && <p className="text-xs text-dim">{deckLine}</p>}
     </div>

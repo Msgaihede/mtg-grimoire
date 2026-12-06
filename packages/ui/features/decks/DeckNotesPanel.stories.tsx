@@ -41,6 +41,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "146",
     typeBucket: "Instant",
     copies: 4,
+    printings: ["c-bolt"],
   },
   {
     oracleId: "o-goblin",
@@ -50,6 +51,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "124",
     typeBucket: "Creature",
     copies: 4,
+    printings: ["c-goblin"],
   },
   {
     oracleId: "o-monastery",
@@ -59,6 +61,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "118",
     typeBucket: "Creature",
     copies: 4,
+    printings: ["c-monastery"],
   },
   {
     oracleId: "o-eidolon",
@@ -68,6 +71,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "93",
     typeBucket: "Enchantment",
     copies: 3,
+    printings: ["c-eidolon"],
   },
   {
     oracleId: "o-mountain",
@@ -77,6 +81,7 @@ const ATTACHABLE: NoteCardChoice[] = [
     collectorNumber: "244",
     typeBucket: "Land",
     copies: 20,
+    printings: ["c-mountain"],
   },
 ];
 
@@ -125,6 +130,9 @@ const meta = {
   tags: ["autodocs"],
   args: {
     open: true,
+    // The attach picker's find box asks the deck's own rows about a typed term; the workbench's
+    // fake answers any id, and no story here types one.
+    deckId: 1,
     // **The casts are what let the stories below exist.** `StoryObj<typeof meta>` takes each
     // argument's type from the value written here, so a bare `[]` would type this arg as
     // `never[]` and a bare `null` would make the refusal unwritable — `DeckStats`' `onPull`, one

@@ -11,7 +11,9 @@
 //! name; this module seats the table, lets the bots pick, and reads the view off the session.
 //!
 //! Modes → phase's kinds: `quick` and `cube` are `DraftKind::Quick` (a set source, or a cube
-//! source when a round names no set); `sealed` is `DraftKind::Sealed` (every booster into its
+//! source when a round names no set); `chaos` is `DraftKind::Quick` too, over phase's own
+//! `SetLayout::Chaos` — every booster from a set of its own, drawn by the page and handed over as
+//! `DraftSetup::seat_sets`, the layout's assignments; `sealed` is `DraftKind::Sealed` (every booster into its
 //! seat's pool, deckbuilding at once); `commander` is `DraftKind::CommanderDraft` (two cards a
 //! pick, a 60-card deck with one commander); `winston` is `DraftKind::Winston` (phase's
 //! `SharedStackPiles { pile_count: 3 }`: three boosters a seat, shuffled by phase's reducer into
@@ -181,6 +183,18 @@ impl Draft {
         if setup.mode != DraftMode::Pod {
             setup.pod_format = PodFormat::Booster;
         }
+        if setup.mode == DraftMode::Chaos {
+            if setup.seat_sets.len() != seat_count
+                || setup
+                    .seat_sets
+                    .iter()
+                    .any(|rounds| rounds.len() != pack_count || rounds.iter().any(String::is_empty))
+            {
+                return Err("A chaos draft names the set of every seat's every booster.".into());
+            }
+        } else {
+            setup.seat_sets = Vec::new();
+        }
         let kind = kind_of(setup.mode, setup.pod_format);
         let procedure = kind.procedure();
         match procedure.distribution {
@@ -265,6 +279,7 @@ impl Draft {
             packs: &setup.packs,
             facts: &facts,
             pack_sets: &setup.pack_sets,
+            seat_sets: &setup.seat_sets,
         };
         apply(&mut session, DraftAction::StartDraft, Some(&packs)).map_err(refusal)?;
 
@@ -342,6 +357,10 @@ impl Draft {
             pick_number: if winston { 0 } else { session.pick_number },
             pack_size: if winston {
                 0
+            } else if self.setup.mode == DraftMode::Chaos && !pack.is_empty() {
+                // A chaos round's boosters differ in size (phase keeps seat 0's), so the pack
+                // in hand is measured: one card a pick has left each pack since the round began.
+                (pack.len() + usize::from(session.pick_number)).min(usize::from(u8::MAX)) as u8
             } else {
                 session.cards_in_pack(pack_number)
             },
@@ -833,6 +852,8 @@ struct SetupPacks<'a> {
     packs: &'a [Vec<Vec<String>>],
     facts: &'a HashMap<String, DraftCardFacts>,
     pack_sets: &'a [String],
+    /// A chaos draft's set per seat and round; empty for every other.
+    seat_sets: &'a [Vec<String>],
 }
 
 impl SetupPacks<'_> {
@@ -843,8 +864,10 @@ impl SetupPacks<'_> {
             .and_then(|rounds| rounds.get(usize::from(round)))
             .map_or(&[][..], Vec::as_slice);
         let round_set = self
-            .pack_sets
-            .get(usize::from(round))
+            .seat_sets
+            .get(usize::from(seat))
+            .and_then(|rounds| rounds.get(usize::from(round)))
+            .or_else(|| self.pack_sets.get(usize::from(round)))
             .map_or("", String::as_str);
         DraftPack(
             ids.iter()
@@ -929,7 +952,7 @@ fn colors(card: &CardFacts) -> Vec<String> {
 /// phase's kind for a mode (and, for a pod, what it drafts).
 fn kind_of(mode: DraftMode, pod_format: PodFormat) -> DraftKind {
     match mode {
-        DraftMode::Quick | DraftMode::Cube => DraftKind::Quick,
+        DraftMode::Quick | DraftMode::Cube | DraftMode::Chaos => DraftKind::Quick,
         DraftMode::Sealed => DraftKind::Sealed,
         DraftMode::Commander => DraftKind::CommanderDraft,
         DraftMode::Winston => DraftKind::Winston,
@@ -942,8 +965,25 @@ fn kind_of(mode: DraftMode, pod_format: PodFormat) -> DraftKind {
 }
 
 /// The source phase's reducer is told of: the rounds' sets, or a cube when a round names none.
-/// Sealed is always a set source (phase's rule), a cube's rounds spelled `cube`.
+/// Sealed is always a set source (phase's rule), a cube's rounds spelled `cube`. A chaos draft is
+/// phase's `SetLayout::Chaos`: its assignments are `seat_sets`, its candidates the sets they name
+/// (the page drew them; the pool it drew from is the page's). A set source keeps the table a set
+/// draft's, 2 to 8 seats.
 fn source(setup: &DraftSetup, kind: DraftKind) -> DraftSource {
+    if setup.mode == DraftMode::Chaos {
+        let mut candidate_codes: Vec<String> = Vec::new();
+        for code in setup.seat_sets.iter().flatten() {
+            if !candidate_codes.iter().any(|c| c.eq_ignore_ascii_case(code)) {
+                candidate_codes.push(code.clone());
+            }
+        }
+        return DraftSource::Set {
+            layout: SetLayout::Chaos {
+                candidate_codes,
+                assignments: setup.seat_sets.clone(),
+            },
+        };
+    }
     let unnamed = setup.pack_sets.is_empty() || setup.pack_sets.iter().any(String::is_empty);
     if kind == DraftKind::Sealed || !(setup.mode == DraftMode::Cube || unnamed) {
         let codes = if setup.pack_sets.is_empty() {

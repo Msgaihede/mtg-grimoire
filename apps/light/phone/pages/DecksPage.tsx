@@ -18,7 +18,8 @@ import {
   tileList,
 } from "@grimoire/ui/features/decks/deckCover";
 import { deckColorsLabel } from "@grimoire/ui/features/decks/deckPips";
-import { listChipLabel, ListWords, otherList } from "@grimoire/ui/features/decks/listChip";
+import { listChipLabel, ListWords } from "@grimoire/ui/features/decks/listChip";
+import { useTileLists } from "@grimoire/ui/features/decks/tileLists";
 import { DeckCardCount, deckSizeProblem } from "@grimoire/ui/features/decks/deckSizeMark";
 import { sortDecks } from "@grimoire/ui/features/decks/deckSort";
 import { bracketLabel, useDeckBrackets } from "@grimoire/ui/features/decks/useDeckBrackets";
@@ -90,7 +91,10 @@ const openDeck = (deckId: number) => navigate({ view: "decks", deckId, cardId: n
  * of it, and its first card is then one press away.
  */
 export function DecksPage({ folderId }: { folderId: number | null }) {
-  const { decks, query, create, setVariant } = useDecks();
+  const { decks, query, create } = useDecks();
+  const toggleTileList = useTileLists((s) => s.toggle);
+  // The tiles, the sort and the colour bars read the list each chip shows (`tileLists.ts`).
+  useTileLists((s) => s.theory);
   const newDeckFormatKey = useNewDeckFormat();
   /** Which door is open: the blank deck's dialog, the list's sheet, or neither. Page state, not a
    *  place — a half-made deck is nothing worth sending to somebody. */
@@ -232,9 +236,7 @@ export function DecksPage({ folderId }: { folderId: number | null }) {
           pips={pipsByDeck.get(deck.id) ?? null}
           bracket={bracketFor(deck)}
           sizeProblem={deckSizeProblem(deck, formatSpecFor(deck.formatKey))}
-          onToggleList={() =>
-            setVariant.mutate({ id: deck.id, variant: otherList(tileList(deck)) })
-          }
+          onToggleList={() => toggleTileList(deck.id)}
         />
       ))}
     </ul>

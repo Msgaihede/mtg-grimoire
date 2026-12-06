@@ -3,26 +3,26 @@
 The desktop's Draft & Packs page: drafting a pool against phase.rs's draft bots or with people in a
 lobby, building it into a deck in the deck editor, and opening boosters against their average.
 Modes: Quick, Sealed, Cube, Pod (booster, Commander or Winston), Commander (you + 3 bots, two cards
-a pick, a 60-card deck with a commander) and Winston (you + 1 bot, a shared stack in three piles) —
-spec §4a.
+a pick, a 60-card deck with a commander), Winston (you + 1 bot, a shared stack in three piles) —
+spec §4a — and Chaos (you + 7 bots, every booster from a set drawn at random, issue #1771).
 Desktop only — the light app draws no such page, and every command it calls is on the desktop's
 `DESKTOP_ONLY` list.
 
 Design: [the spec](../../../../docs/superpowers/specs/2026-10-29-draft-and-packs-design.md).
 Record and reasons: [draft-and-packs.md](../../../../docs/reference/draft-and-packs.md).
 
-| Folder / file                                | Holds                                                                                                                                                                                                                                                         |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booster/`                                   | Pure booster logic: `open.ts` (collation, `draftProduct`), `value.ts` (expected value, variance, simulation, percentile), `rng.ts` (seeded `mulberry32`), `prices.ts` (`useBoosterPrices`)                                                                    |
-| `sets.ts`, `SetGrid.tsx`                     | MTGJSON's booster sets (`useBoosterSets`), one set's `BoosterSet` (`useBoosterSet`), the set wall                                                                                                                                                             |
-| `packs/`                                     | Open Packs: the set page's set picker (`SetSwitcher.tsx`), the product picker, the marketplace pick (`marketplaces.ts`), the reduced price (`reducedPick.ts`), the opened wall, the figures and the histogram                                                 |
-| `DraftPage.tsx`                              | The hub (_Draft in progress_, _Start new_) and the page-local state machine                                                                                                                                                                                   |
-| `table.ts`                                   | The one draft slot as the page sees it: the saved draft (`useSavedDraft`, `DRAFT_SAVED_KEY`), a hosted pod drafting (`hostsDraftingPod`), a row's pack and pick (`whereOf`)                                                                                  |
-| `setup/`                                     | Quick, Sealed, Cube, Commander and Winston setup; `deal.ts` deals boosters to seats and holds each table's seat bounds                                                                                                                                        |
+| Folder / file                                | Holds                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `booster/`                                   | Pure booster logic: `open.ts` (collation, `draftProduct`), `value.ts` (expected value, variance, simulation, percentile), `rng.ts` (seeded `mulberry32`), `prices.ts` (`useBoosterPrices`)                                                                                                                       |
+| `sets.ts`, `SetGrid.tsx`                     | MTGJSON's booster sets (`useBoosterSets`), one set's `BoosterSet` (`useBoosterSet`), the set wall                                                                                                                                                                                                                |
+| `packs/`                                     | Open Packs: the set page's set picker (`SetSwitcher.tsx`), the product picker, the marketplace pick (`marketplaces.ts`), the reduced price (`reducedPick.ts`), the opened wall, the figures and the histogram                                                                                                    |
+| `DraftPage.tsx`                              | The hub (_Draft in progress_, _Start new_) and the page-local state machine                                                                                                                                                                                                                                      |
+| `table.ts`                                   | The one draft slot as the page sees it: the saved draft (`useSavedDraft`, `DRAFT_SAVED_KEY`), a hosted pod drafting (`hostsDraftingPod`), a row's pack and pick (`whereOf`)                                                                                                                                      |
+| `setup/`                                     | Quick, Sealed, Cube, Commander, Winston and Chaos setup; `deal.ts` deals boosters to seats and holds each table's seat bounds, and draws a chaos draft's sets (`drawChaosSets`, `chaosPool`, `dealChaosPacks`)                                                                                                   |
 | `pick/`                                      | The pick screen (one or two cards a pick; the pack by rarity or as dealt), the Winston table, the pool as Deck and Sideboard (`PoolZones`, `split.ts`) under the pack or in side trays (`trayLayout.ts`), the large card preview on hover (`CardPreview.tsx`), the deck's stats on a wide page (`PickStats.tsx`) |
-| `build/`                                     | The hand-over from a finished draft to a draft deck                                                                                                                                                                                                           |
-| `lobby/`                                     | Pod drafts: create (a supporter's), join by code, the host's room (format and seats) and the guest's                                                                                                                                                          |
-| `deck/`, `useDraftDecks.ts`, `navigation.ts` | The deck editor's draft mode (`DraftDeckBar`), the unsaved draft decks (`draft_deck_list`), and the way in and out: `openDraftDeck`, `returnToDraftPage`, `openSavedDeck`                                                                                     |
+| `build/`                                     | The hand-over from a finished draft to a draft deck                                                                                                                                                                                                                                                              |
+| `lobby/`                                     | Pod drafts: create (a supporter's), join by code, the host's room (format and seats) and the guest's                                                                                                                                                                                                             |
+| `deck/`, `useDraftDecks.ts`, `navigation.ts` | The deck editor's draft mode (`DraftDeckBar`), the unsaved draft decks (`draft_deck_list`), and the way in and out: `openDraftDeck`, `returnToDraftPage`, `openSavedDeck`                                                                                                                                        |
 
 ## Binding rules
 
@@ -57,6 +57,12 @@ Record and reasons: [draft-and-packs.md](../../../../docs/reference/draft-and-pa
 - **One collation for both halves.** A draft's boosters are opened by the same `openBooster` the
   Packs page uses, from `draftProduct(set)`, and handed to the draft as printing ids. Never deal a
   draft another way.
+- **A chaos draft's sets are drawn here, and named to the host** (issue #1771): `useDealDraft`'s
+  `dealChaos` draws a set per seat per round from the MTGJSON wall (narrowed only by release
+  date), fetches only the sets drawn, draws again for one that cannot be opened, and sends
+  `seatSets` (`[seat][round]` → set code) beside the boosters — phase's `SetLayout::Chaos`
+  assignments. Never send a chaos draft without them, and never name one set per round for it
+  (`packSets` are `""`).
 - **A booster never holds a card this corpus lacks** (`deal.ts`' `playable`): the draft is played on
   the corpus's facts, and the engine refuses a printing it cannot read.
 - **Seeded randomness only** (`booster/rng.ts`): tests are exact, and the Packs figures do not move

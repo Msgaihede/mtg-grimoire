@@ -20,7 +20,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   and **25**, and again 2026-10-07 at v60: **34** and **25** (v59's `deck_todo_lists` and v60's
   `sync_orphans`), and 2026-10-11 at v61: **35** and **25** (`sync_heard`), and the same day at v63: **37** and **25**
   (`trades` and `trade_lines`), and 2026-10-14 at v65: **39** and **25** (`scan_batches` and
-  `scan_batch_lines`), and 2026-10-24 at v66: **40** and **25** (`wish_snapshots`), and 2026-10-30 at v68: **41** and **25** (`custom_widgets`); **a bare `grep -c 'Side::User'`
+  `scan_batch_lines`), and 2026-10-24 at v66: **40** and **25** (`wish_snapshots`), and 2026-10-30 at v68: **41** and **25** (`custom_widgets`), and 2026-12-06 at v70: **42** and **25** (`deck_parked_copies`); **a bare `grep -c 'Side::User'`
   over-counts** — 37 against 32 at v54 and 39 against 34 at v60, because `mod tests` matches the
   enum by name five more
   times (this said four until v52's stray-table test began asking the registry). Count them,
@@ -133,6 +133,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   under the uncovered pair. So it is the **group step** that puts them in the cheap class, not
   the "is the sort's column in the index" split above — the two rules agree on these two keys
   only because both columns happen to be in the index as well.
+
 - **`imageUpdated` joined it on 2026-10-21 (issue #1214), and is the other kind** — it orders by
   `c.image_updated_at` and is in `REPRESENTATIVE_SORTS`, so collapsed it runs **after the join**,
   in the `set`/`rarity` class. Not measured: no aggregate is the representative's own image date
@@ -203,11 +204,11 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   tree with the two `json_extract`s replaced by `NULL` in one of them, and **run alternately in a
   single session**, four rounds each, so whatever the desk is doing falls on both:
 
-  | arrangement                                       | with the pictures | without      | delta           |
-  | ------------------------------------------------- | ----------------- | ------------ | --------------- |
-  | uncollapsed browse                                 | **28.7 ms**       | 28.4 ms      | +0.4 ms, +1.2 % |
-  | collapsed browse                                   | **146.6 ms**      | 149.6 ms     | −3.1 ms, −2.0 % |
-  | collapsed + `playableOnly` — what the wall sends   | **137.4 ms**      | 139.3 ms     | −1.9 ms, −1.3 % |
+  | arrangement                                      | with the pictures | without  | delta           |
+  | ------------------------------------------------ | ----------------- | -------- | --------------- |
+  | uncollapsed browse                               | **28.7 ms**       | 28.4 ms  | +0.4 ms, +1.2 % |
+  | collapsed browse                                 | **146.6 ms**      | 149.6 ms | −3.1 ms, −2.0 % |
+  | collapsed + `playableOnly` — what the wall sends | **137.4 ms**      | 139.3 ms | −1.9 ms, −1.3 % |
 
   Medians over the 20 pooled samples per cell. **Two of the three deltas have the wrong sign**,
   and that is the whole reading: the difference is under the run-to-run spread — the eight round
@@ -216,7 +217,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   without), and they are the least load-contaminated statistic available. It is what the shape
   predicts: the two columns are read off a `cards` row the query is already holding, for the
   **50 rows the page produces**, while every figure in the collapsed column is dominated by the
-  count walking to `TOTAL_CAP`. What the `NULL` variant does *not* back out is the per-row
+  count walking to `TOTAL_CAP`. What the `NULL` variant does _not_ back out is the per-row
   `front_face_map` call, which still runs over two NULL columns — 50 map lookups a page, and not
   a thing a stopwatch can see either.
 
@@ -233,7 +234,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   art at all, since `mtgimg://` is a Tauri protocol; that build was removed on 2026-09-27, and
   the field went with it the same day — the next bullet closes the record.
 
-- **2026-08-31 doubled those two `json_extract`s to four, and the query cost was *not*
+- **2026-08-31 doubled those two `json_extract`s to four, and the query cost was _not_
   re-measured.** `image_uri::LIST_VARIANTS` gained `art` beside `display`, because a deck cover,
   a folder card's member strip, both halves of the cover picker and the theory diff all draw the
   frameless crop and every one of them was a blank frame in the browser build — five surfaces, five
@@ -262,9 +263,10 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
 
   **One caveat, because it nearly became a fiction.** The first with-and-without pair taken this
   session read 28.4 / 146.6 against 61.4 / 318.9 — a 2× "regression" that reproduced on a second
-  run. It was the machine: rebuilding the *with* binary and running it again gave 57.7 / 276.7
+  run. It was the machine: rebuilding the _with_ binary and running it again gave 57.7 / 276.7
   too. **Two builds measured minutes apart on this desk are not comparable to each other**, and
   the table above is four alternating pairs inside one quiet session for exactly that reason.
+
 - **v9 widened `idx_cards_collapse` to carry `legal_mask`, `cmc` and `color_identity`, and a
   filtered collapsed browse went 505 ms → 41 ms for it.** Measured 2026-08-11 over the live
   corpus: 455–505 ms without the three columns against 22–47 ms with them, because without
@@ -356,7 +358,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
 
 - **What the wishlist's cheapest-printing join costs.** The subquery that
   picks the printing an **any-printing** wish is drawn as used to order by `released_at DESC,
-  id ASC`, an indexed column; since 2026-08-26 it orders by the wish's own price expression first
+id ASC`, an indexed column; since 2026-08-26 it orders by the wish's own price expression first
   (`sorting::row_price_expr`, `ASC NULLS LAST`, with the old clause demoted to a tiebreak), so it is
   correlated on a **price** rather than on an index. See
   [wishlist-folders.md](wishlist-folders.md) for the rule and why the picture has to move with the
@@ -364,17 +366,17 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
 
   **Measured 2026-08-26**, against the 116 843-card corpus copied into a worktree, through
   `node:sqlite` rather than the app — the statement is the subquery in isolation, warmed, over 200–300
-  repetitions, so these are the *pick's* cost and not a `wishlist_list` round trip. The comparison is
+  repetitions, so these are the _pick's_ cost and not a `wishlist_list` round trip. The comparison is
   against the clause it replaced (`released_at DESC, id ASC`), which is what the index answers.
 
-  | Printings of the oracle card | Cheapest pick | Newest pick | Delta |
-  | --- | --- | --- | --- |
-  | 1 | 0.006 ms | 0.005 ms | +0.001 ms |
-  | 5 | 0.008 ms | 0.006 ms | +0.003 ms |
-  | 20 | 0.020 ms | 0.007 ms | +0.013 ms |
-  | 51 | 0.040 ms | 0.014 ms | +0.026 ms |
-  | 141 | 0.098 ms | 0.021 ms | +0.077 ms |
-  | 949 (the corpus's worst) | 5.108 ms | 0.067 ms | **+5.041 ms** |
+  | Printings of the oracle card | Cheapest pick | Newest pick | Delta         |
+  | ---------------------------- | ------------- | ----------- | ------------- |
+  | 1                            | 0.006 ms      | 0.005 ms    | +0.001 ms     |
+  | 5                            | 0.008 ms      | 0.006 ms    | +0.003 ms     |
+  | 20                           | 0.020 ms      | 0.007 ms    | +0.013 ms     |
+  | 51                           | 0.040 ms      | 0.014 ms    | +0.026 ms     |
+  | 141                          | 0.098 ms      | 0.021 ms    | +0.077 ms     |
+  | 949 (the corpus's worst)     | 5.108 ms      | 0.067 ms    | **+5.041 ms** |
 
   **The distribution is what makes those figures readable, and it is the reason the worst case is not
   the interesting one.** Across 38 626 oracle cards the mean is **3.02** printings, the **median is
@@ -524,10 +526,10 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   paragraph below describes v5.)
 - **`app_meta`'s census is `grep -rn 'get_app_meta\|set_app_meta' apps/desktop/src-tauri/src`, not a list
   here** — a total written down in prose is a fact about a tree, and every open branch has a
-  different one. Grep the *calls* rather than the `K_*` constants: `maintenance.rs` names two of
+  different one. Grep the _calls_ rather than the `K_*` constants: `maintenance.rs` names two of
   those and both are `sync_meta` keys. What is worth knowing without grepping is the split: most
-  of these rows are a reader's *choice* (`marketplace`, `printing_group_by`, `nav_collapsed`,
-  `card_zoom`, `list_view`, `search_open`, `shelf_folds`, `hidden_stacks`, `deck_search_width`), one is a *memory* of what they last
+  of these rows are a reader's _choice_ (`marketplace`, `printing_group_by`, `nav_collapsed`,
+  `card_zoom`, `list_view`, `search_open`, `shelf_folds`, `hidden_stacks`, `deck_search_width`), one is a _memory_ of what they last
   did (`last_deck_format`), and the rest are the app's own bookkeeping (the update check's three,
   `scryfall_penalty_until`). **None of them belongs in `sync_meta`** — a row in that one the sync
   did not write makes every later timing claim a fiction.
@@ -558,7 +560,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   nothing, and deleting the key in the rung that also had to keep the allocator working would have
   been its only statement that was not about folders. **v25 sweeps it**, in the same
   `execute_batch` that drops `deck_allocations` and `decks.is_built`, because that rung is what
-  answers the question the switch was asking — the decks *are* where the cards are now.
+  answers the question the switch was asking — the decks _are_ where the cards are now.
 - **Corpus schema 10 is Scryfall's rulings** (2026-11-25, project D of the MCP improvements,
   [the design](../superpowers/specs/2026-11-25-mcp-rulings-design.md)): `rulings` (`oracle_id`,
   `seq`, `source`, `published_at`, `comment`; `WITHOUT ROWID`, primary key `(oracle_id, seq)` and
@@ -584,7 +586,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   at **1** from the split until it grew its first rung on 2026-09-08: **corpus schema
   2**, four prose columns on `combos`, described in
   [commander-brackets.md](commander-brackets.md). (That sentence said "first and only" and five
-  more have landed since, all gated on the table's *shape* for the reason
+  more have landed since, all gated on the table's _shape_ for the reason
   `schema::migrate_corpus` gives: **corpus schema 3** is `cards.produced_mana` (2026-09-10),
   **corpus schema 4** is `sets.printed_size` (2026-09-15), Scryfall's printed-run denominator,
   written only by the `/sets` fetch — which `sync::sets_need_fetch` now also asks for when the
@@ -632,7 +634,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **skips one the legacy file never had**. That could not happen before v28 — the frozen
   ladder and the head shape were the same fifteen tables — and left alone it would have
   failed every upgrade from a pre-27 folder with `cannot split: 'sync_identity' has no
-  columns in common`. The whole record is [sync.md](sync.md).
+columns in common`. The whole record is [sync.md](sync.md).
   **v29 is sync's own rung and it is the widest one on either ladder.** It adds `sync_uid` with a
   unique index to **the eleven tables that were on the census then** — this line said "all twelve"
   until 2026-09-07 and was wrong in both directions, since the rung's own `ALTER TABLE`s are
@@ -659,11 +661,11 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   the removal of the reader-picked deck cover, so that the word no writer in the crate spells any
   more is also not sitting in anybody's rows. **It owes no line in `USER_SCHEMA_SQL`**, which is
   the first exception to the rule v28's paragraph states above: that literal describes a
-  *shape*, and
+  _shape_, and
   `the_user_schema_is_byte_identical_to_what_the_ladder_builds` compares shapes, so a rung that
   only moves values has nothing to add to it and nothing for that fence to catch. Nothing is
   FTS-indexed, no `cards` rowid is renumbered, no index is rebuilt, and there is no rewind
-  constant beside it because a v31 and a v32 database *are* the same schema.
+  constant beside it because a v31 and a v32 database _are_ the same schema.
   **Three things about it are worth carrying.** First, the `CHECK` still names `'custom'` and
   `decks.cover_image_path` is still a column: SQLite has no `ALTER … CHECK`, so narrowing the
   vocabulary is a whole-table rebuild — v29's `error_log` is what one costs — and
@@ -671,7 +673,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   this device puts on the wire as well as what the file holds. Both go together in a later rung,
   which **must repeat this `UPDATE` rather than assume this one ran**, since a database
   `split::convert` built never climbed this one. Second, **it is the first rung to `UPDATE` a
-  *captured* column with the capture triggers live**, and the resulting sync traffic is the
+  _captured_ column with the capture triggers live**, and the resulting sync traffic is the
   wanted behaviour rather than a side effect to suppress: the triggers are persistent, so on any
   machine that has launched before they are already in the file, each flipped deck writes one
   `put` carrying `cover_kind`, and a peer still on the old build is moved to the state it was
@@ -683,14 +685,14 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   on an older rung pushes over sync, so `deck.rs` has to tolerate one whatever this rung does. It
   reads such a row as card art and repairs it the next time the reader picks a cover. There is
   nothing here for a repair to protect that is not protected one module over.
-  ⚠️ **And the thing that rung *could* have done and did not: taking a field off a `Spec` is safe
+  ⚠️ **And the thing that rung _could_ have done and did not: taking a field off a `Spec` is safe
   in both directions, which is written nowhere else.** The plan for v32 first claimed the
   opposite — that there was no unknown-field handling and a removal was therefore an unbudgeted
   wire risk — and it was checked rather than assumed. `apply::updates` and `apply::creations`
-  both iterate **`spec.fields`, the *local* spec**, and look each name up with `.get` on the
+  both iterate **`spec.fields`, the _local_ spec**, and look each name up with `.get` on the
   incoming op: a field an op carries that this device's spec does not name is never read, and a
   field the spec names that the op omits is skipped by the same `get`. `merge::fold` folds a
-  `BTreeMap` with no spec reference at all. What has no fence is the *census* —
+  `BTreeMap` with no spec reference at all. What has no fence is the _census_ —
   `capture::tests::every_column_a_spec_names_exists_on_its_table` runs one direction only
   (spec ⊆ table) and would not have caught a removal either way. **So the reason
   `cover_image_path` stays on the `decks` spec is not danger.** It is that removing it buys one
@@ -720,24 +722,24 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   Third, **`deck_audit` is a full rebuild**, v29's `error_log` argument exactly — `kind` sits
   inside a CHECK and SQLite has no `ALTER … CHECK`. The rows are rewritten on the way across, and
   the payload key moves through **`json_insert` then `json_remove` rather than a text
-  substitution**, because the value beside that key is a label *name* the reader typed and a
+  substitution**, because the value beside that key is a label _name_ the reader typed and a
   reader who called a label `tag` must not have their own history rewritten. `"tag": null` — a
   card that had its label taken off — is a value rather than an absence, so the guard is
   `json_type(…) IS NOT NULL` and never the value itself.
   Fourth, **the trap is `deck_undo`, and it is `globalise_tags`' trap one table over.**
   `deck_undo.audit_id` CASCADEs off `deck_audit`, so that rebuild's `DROP TABLE` would silently
   empty the undo stack on every real launch while leaving it intact in every test — the worst
-  shape a bug can have. Unlike v21 there is nothing here that *invalidates* a step: audit ids come
+  shape a bug can have. Unlike v21 there is nothing here that _invalidates_ a step: audit ids come
   across unchanged and no label id moves, so losing them would be gratuitous. They are held by
   hand across the drop, and `deck_undo` is emptied explicitly first so that the two pragma
   settings arrive at the same state rather than at one duplicate-key failure.
   Fifth, **a rename cannot touch a comment**, so the stored DDL keeps the words the rungs that
-  wrote it used: `deck_cards` still says *"deleting a tag must never delete a card"* and
-  `deck_labels` still says *"see `tag_name_key`"*. `USER_SCHEMA_SQL` wears both, for the same
+  wrote it used: `deck_cards` still says _"deleting a tag must never delete a card"_ and
+  `deck_labels` still says _"see `tag_name_key`"_. `USER_SCHEMA_SQL` wears both, for the same
   reason it wears the quotes — it is byte-compared against what the ladder builds.
   **`UNDO_V33` is the newest rewind on the user ladder and every fixture chain below now starts
   with it**, which v32 was exempt from and this rung is not: `ALTER TABLE deck_tags RENAME TO
-  deck_labels` against a database that already has `deck_labels` is `no such table`, so a fixture
+deck_labels` against a database that already has `deck_labels` is `no such table`, so a fixture
   that skipped the line would not quietly test nothing — it would take the whole chain down with
   an error about a table the test is not about. The rewind rebuilds `deck_audit` narrow again for
   `UNDO_V29`'s reason, since a fixture below v33 that kept the widened CHECK would accept a
@@ -761,7 +763,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   working rather than an accident worth hiding: the rung above took 33 while this branch was
   open, and the number belongs to whoever lands first.
   **v35 widens `collection_entries.condition` to a sixth value and makes it the column's
-  `DEFAULT`.** `NONE` is *not set* — the grade that says nobody assessed the copy — landed
+  `DEFAULT`.** `NONE` is _not set_ — the grade that says nobody assessed the copy — landed
   2026-09-07 for [issue #361](https://github.com/Msgaihede/mtg-grimoire/issues/361), and it is a
   shape rung, so it owes the `USER_SCHEMA_SQL` line and the `UNDO_V35` that v34 owed before it.
   **It is a table rebuild, and a CHECK is the whole reason**: SQLite cannot alter one, so the
@@ -775,12 +777,12 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   Reproduced against real SQLite while the rung was being written: four ungraded adds under a
   nullable column give four rows, under the sentinel one. It costs the fold, the reconcile and the
   sync no special case at all, and it sorts **last** (`COLLECTION_SORTS` runs `NM 0 … DMG 4,
-  NONE 5`) while every picker lists it **first** — two orders, neither derived from the other,
+NONE 5`) while every picker lists it **first** — two orders, neither derived from the other,
   because a sorted column is the scale read as a scale and a dropdown is a default read first.
   **No existing row is rewritten.** A database full of `NM` stays full of `NM`: nothing can tell
   which of those grades a reader assessed and which the app chose for them before this rung
   existed.
-  **It is the first user rung to change `USER_SCHEMA_SQL`'s *shape* for a table rather than only
+  **It is the first user rung to change `USER_SCHEMA_SQL`'s _shape_ for a table rather than only
   adding to it**, and both halves were forced by
   `the_user_schema_is_byte_identical_to_what_the_ladder_builds` rather than chosen.
   `ALTER TABLE … RENAME TO` **quotes the stored name** (measured on SQLite 3.53.0), so
@@ -882,11 +884,11 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   Four things about it are worth carrying.
   First, **the list this table exists for is never stored.** The tokens a deck needs are derived
   on every open out of each deck card's `all_parts`, ~5 ms for a 100-card pool; the table holds
-  only the reader's *deviations*, so a token nobody has touched has no row, and `state = 'auto'`
+  only the reader's _deviations_, so a token nobody has touched has no row, and `state = 'auto'`
   with no printing and no quantity is deleted rather than written because it carries nothing. A
   stored list would need a reconciliation pass on every deck edit and would go stale the next time
   a Scryfall sync changed a card's `all_parts`, with nothing to notice.
-  Second, **the grain is `(deck_id, oracle_id)`, the schema's third *plain* grain constant beside
+  Second, **the grain is `(deck_id, oracle_id)`, the schema's third _plain_ grain constant beside
   `DECK_CATEGORY_GRAIN` and `DECK_LABEL_GRAIN`.** Carrying no `coalesce`, it can be read back
   through `PRAGMA index_info`, which is why
   `every_plain_grain_constant_names_the_index_the_head_schema_carries` fences it — the only
@@ -897,7 +899,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   Third, **`deck_tokens` is the thirteenth synced table and the first whose `quantity` is a
   field rather than a counter.** The column is nullable, so there is no `NEW - OLD` to carry —
   `deck_cards.quantity` can be a counter precisely because it is `NOT NULL` — and last-write-wins
-  is what a *setting* wants: two devices each sleeving a copy means two copies, but two devices
+  is what a _setting_ wants: two devices each sleeving a copy means two copies, but two devices
   each asking for four Treasures must mean four. No counter, so no `Floor` in `apply::META`. The
   rung is also what established that **a new synced table owes ten registrations and not nine**;
   the tenth is `sync_engine/apply/tests.rs`'
@@ -910,10 +912,10 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   [decks-storage.md](decks-storage.md).
   **v38 gives `decks` two columns, `theory_mark_exact` and `theory_mark_name`** — which of the
   theory mark's two tiers a deck draws, now that a live row can be the printing the plan named
-  *or* the same card in one it did not. `NOT NULL DEFAULT 1` both, which is the whole of the
+  _or_ the same card in one it did not. `NOT NULL DEFAULT 1` both, which is the whole of the
   upgrade: every deck that already exists draws both marks from the first launch on the new
   build, so there is no backfill because there is nothing for one to do. **Two columns rather
-  than one three-valued one**, because `none | exact | both` cannot spell blue *without* green,
+  than one three-valued one**, because `none | exact | both` cannot spell blue _without_ green,
   and blue without green is a real answer — a reader who cares that a card is present and not
   which printing it is. **Appended at the end**, which is what keeps `deck.rs`'s positional
   `r.get(n)` reads honest: both are `INTEGER` beside seven other `INTEGER`s on that row, so a
@@ -926,17 +928,17 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   ladder under parallel work rather than of any one branch, and the strongest argument it has for
   taking the next free number at the moment you land rather than at the moment you start.
   **Both columns are on the capture spec and travel**, `bracket`'s precedent at v26: which tier a
-  deck draws is an answer *about the deck*, and two devices showing one deck's marks differently
+  deck draws is an answer _about the deck_, and two devices showing one deck's marks differently
   with nothing on screen explaining it is the failure that edit prevents. The mark's **colours**
   are deliberately not on it, and strictly there was nothing to leave off: they are one
   `mark_colors` row in `app_meta`, which is in no `SYNCED_TABLES` entry at all, so that decision
   was made one table over. It is the same decision either way — a rendering choice belongs to the
-  device that draws it, where what a *deck is* travels.
+  device that draws it, where what a _deck is_ travels.
   **The three `last_*` columns are not the analogy for it**, which this sentence claimed until
   2026-09-07 and which `capture.rs`'s own comment claimed beside it: `last_variant`,
   `last_group_by` and `last_sort_by` are all three **on** the `decks` spec, and `tokens_open`
   joined them at v37 on exactly the opposite argument — per-deck view state is about the deck.
-  Where they *are* absent is `duplicate_deck`, which is a different list answering a different
+  Where they _are_ absent is `duplicate_deck`, which is a different list answering a different
   question, and that is where the sentence had been read from.
   **`capture.rs` spells its `decks` field list out by hand and there is no fence in the other
   direction** — nothing asserts every column of a
@@ -953,17 +955,17 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   peer's row this build cannot build is skipped and recorded rather than held, so the deck would
   never arrive at all; the default is as load-bearing as it was.)
   **v39 gives `decks` a third one, `theory_mark_unplanned`** (2026-09-08) — whether a Live row the
-  plan does not ask for *at all* wears the red X the tier landed with. `INTEGER NOT NULL DEFAULT 1`,
+  plan does not ask for _at all_ wears the red X the tier landed with. `INTEGER NOT NULL DEFAULT 1`,
   one rung after v38 and one day after it, and every sentence v38's paragraph above spends on the
   shape of that column is true of this one word for word: the `DEFAULT 1` is the whole of the
   upgrade, so there is no backfill because there is nothing for one to do; it is **appended at the
   end**, which is what keeps `deck.rs`'s positional `r.get(n)` reads honest and moves `IMAGE_COL`
   one further along; and it is on `capture.rs`'s hand-written `decks` field list, because which
-  marks a deck draws is an answer *about the deck* on all three tiers or on none.
+  marks a deck draws is an answer _about the deck_ on all three tiers or on none.
   **Three columns rather than one enumerated field, and the third is what settles the argument
   the first two only started.** v38 justified two booleans on the ground that `none | exact |
-  both` cannot spell blue *without* green; the unplanned tier answers a different question
-  again — *is this card in the plan at all* rather than *which printing of it* — so no ordering of
+both` cannot spell blue _without_ green; the unplanned tier answers a different question
+  again — _is this card in the plan at all_ rather than _which printing of it_ — so no ordering of
   a single field can turn it on while leaving the other two alone. The switches are genuinely
   independent, which is a shape a ladder cannot hold.
   **A separate rung rather than a third `ALTER` bolted onto v38**, which is this ladder's ordinary
@@ -979,15 +981,15 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   Adding a synced table is the ordinary job [sync.md](sync.md) lists — ten sites as it was
   counted then, twelve since v52 counted the two TypeScript ones. Dropping a synced
   column turns out to cost nothing on the wire at all, because `apply::updates()` walks the
-  *local* spec's field list rather than the incoming op's — so a v42 peer that goes on sending
-  `notes` has it skipped rather than deferred, and the stream that an unknown *table* would stall
+  _local_ spec's field list rather than the incoming op's — so a v42 peer that goes on sending
+  `notes` has it skipped rather than deferred, and the stream that an unknown _table_ would stall
   keeps flowing.
   ⚠️ **Its real trap is local and would have landed at a reader's first upgrade, not in any
   test starting from a fresh database** — v25's lesson exactly. Capture triggers are persistent
-  objects, and `sync_upd_decks` reads `NEW.notes`, so SQLite refuses `DROP COLUMN` on it. *(This
+  objects, and `sync_upd_decks` reads `NEW.notes`, so SQLite refuses `DROP COLUMN` on it. _(This
   said the `AFTER UPDATE OF` list was the reason until 2026-09-26, when an experiment on the
   bundled SQLite 3.53.2 showed a column named only in that list drops cleanly — the read in the
-  `WHEN` or the body is what refuses, and the capture triggers always have one.)* The rung drops
+  `WHEN` or the body is what refuses, and the capture triggers always have one.)_ The rung drops
   the three `decks` triggers first and `prepare_database`
   reinstalls them on the next line, which is **v33's** move rather than a new one.
   **`notes_open` is `DEFAULT 0`, which is v37's answer and not v42's** — v42 gave `stats_open`
@@ -999,7 +1001,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **v44 adds `activity`, the collection's and the wishlist's history** (2026-09-10,
   [issue #448](https://github.com/Msgaihede/mtg-grimoire/issues/448)) — one table and one index,
   `idx_activity_recent (at DESC, id DESC)`, and the twenty-eighth user table. It is `deck_audit`'s
-  shape with a *scope* where that one has a deck: Rust records what happened as a kind, a card, a
+  shape with a _scope_ where that one has a deck: Rust records what happened as a kind, a card, a
   JSON `payload` and a signed copy `delta`, and the webview writes the sentence, because a
   sentence is domain logic and a table that stored one would hold the phrasing of whichever
   release wrote each row. **It is deliberately not in `SYNCED_TABLES` and carries no `sync_uid`**,
@@ -1019,7 +1021,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   and has done since before this rung. Naming the gap so nobody reads the absence as a claim.)
   **v45 adds `price_snapshots`, the home page's price history** (2026-09-15) — the twenty-ninth
   user table and one index, `idx_price_snapshots_printing (marketplace, card_id, finish, day)`.
-  One row per UTC day (SQLite's `date('now')`) per *priced* marketplace per owned
+  One row per UTC day (SQLite's `date('now')`) per _priced_ marketplace per owned
   `(card_id, finish)`, the price `sorting::price_expr` quotes; `price_history::snapshot` writes it
   at launch, after a card ingest and after a feed store, and `price_movers` compares today's live
   price against the latest row on or before a 7- or 30-day cutoff (or the oldest, for `all`).
@@ -1027,7 +1029,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   the same public prices. **`WITHOUT ROWID` with the key leading on `day`**, which stores the key
   twice rather than three times and puts the table in `db::CrossFileFence`'s blind spot — closed
   structurally, because the snapshot opens its own transaction and SQLite refuses one inside
-  another. **It is pruned *and thinned***: nothing older than 400 days, and beyond 35 days one row
+  another. **It is pruned _and thinned_**: nothing older than 400 days, and beyond 35 days one row
   per printing per seven-day bucket, on the first snapshot of each day. **Both halves were
   measured** (2026-09-15, this table's exact DDL on Node 24's bundled SQLite, not the app's build):
   a thousand owned printings in two priced marketplaces for 400 daily days is **800 000 rows and
@@ -1038,7 +1040,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **v46 adds `sticky_notes`, the reader's own prose on the home page** (2026-09-20,
   [issue #479](https://github.com/Msgaihede/mtg-grimoire/issues/479)) — one table and one index,
   `idx_sticky_notes_uid`, and the **thirtieth** user table: `(id, title, body, color, pinned,
-  sort_order, created_at, updated_at, sync_uid)`, drawn by the home page's tenth widget kind,
+sort_order, created_at, updated_at, sync_uid)`, drawn by the home page's tenth widget kind,
   `stickyNotes`. The head shape at this rung was thirty tables and forty-seven indexes — a figure
   for v46 alone, which v48's `idx_wishlist_folders_managed` has since moved — both re-counted off
   the `USER_SCHEMA_SQL` literal in the commit that moved them, never reached by adding one, and the
@@ -1050,17 +1052,17 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   rather than a preference, which is v43's argument for `deck_notes` verbatim. **No grain index,
   uid only**, also `deck_notes`': two devices each typing a note about the same thing must stay
   two notes. It is the **sixteenth** synced table; [sync.md](sync.md) is the record, including
-  the correction that its empty `parents` is the *fourth* on that census and not the first.
+  the correction that its empty `parents` is the _fourth_ on that census and not the first.
   ⚠️ **`color` carries no CHECK, and that is a sync decision rather than laxity** — but the rule
-  is *not* that a synced column may not carry one, since `collection_entries.condition`,
+  is _not_ that a synced column may not carry one, since `collection_entries.condition`,
   `deck_cards.variant`, `deck_tokens.state` and five more enumerated columns on synced tables do.
   Those vocabularies are Magic's or this app's own model and
   only a rung adds to them, where **a note's colour is a palette the page owns and expects to
   grow**: a constraint here would make a build that adds a sixth colour emit rows an older build
-  refuses *at apply*, and a refused row is a failed apply rather than a note that arrives looking
+  refuses _at apply_, and a refused row is a failed apply rather than a note that arrives looking
   wrong. Rust stores the string it is handed; the page maps an unknown word to `slate`.
   **`sort_order` is monotonic and never dense**: a delete leaves a hole, `reorder_notes` lets an
-  unknown id consume a position, and neither is repaired — the column answers *before or after*
+  unknown id consume a position, and neither is repaired — the column answers _before or after_
   and nothing more.
   **v47 adds `decks.token_stack`** (2026-09-24,
   [issue #507](https://github.com/Msgaihede/mtg-grimoire/issues/507)) — whether the deck views draw
@@ -1111,7 +1113,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   rather than added.
   **`NOT NULL DEFAULT -1`, with `-1` meaning last**, where the spec asked for a nullable column
   with `NULL` for last: `deck::update_deck` writes every field through `coalesce(?n, col)`, which
-  reads a bound `NULL` as *leave it*, so a nullable "last" could never be written back once the
+  reads a bound `NULL` as _leave it_, so a nullable "last" could never be written back once the
   reader had moved the pile. On the `decks` capture spec after `token_stack` and carried by
   `duplicate_deck`, like it — **and unlike it, on a history row and on
   `deck_undo::DECK_FIELDS`**, because it is an arrangement the reader drags rather than a setting.
@@ -1125,14 +1127,14 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   under a uid derived from the original's, the deck's theory cards repointed, and those decks'
   undo journals cleared. `split::convert` runs the same function. The net for a group that did not
   climb together, and the rule that it should: `apps/desktop/src-tauri/CLAUDE.md`'s v53 entry and
-  [sync.md](sync.md) *A pile's list is on the wire since user schema v53*.
+  [sync.md](sync.md) _A pile's list is on the wire since user schema v53_.
   **v52 makes a token's printings _entries_, and replaces `decks.token_stack` with
   `decks.token_mode`** (2026-09-26,
   [the token-stacks spec](../superpowers/specs/2026-09-26-token-stacks-design.md) §4). One
   transaction: `deck_token_printings` created with its two unique indexes
   (`idx_deck_token_printings_grain` on `DECK_TOKEN_PRINTING_GRAIN`, `deck_id, variant, card_id,
-  finish`, and `idx_deck_token_printings_uid`); `decks.token_mode TEXT NOT NULL DEFAULT 'managed'
-  CHECK (token_mode IN ('managed','collection','hidden'))` added; and `decks.token_stack` dropped.
+finish`, and `idx_deck_token_printings_uid`); `decks.token_mode TEXT NOT NULL DEFAULT 'managed'
+CHECK (token_mode IN ('managed','collection','hidden'))` added; and `decks.token_stack` dropped.
   **The rung converts no pick**: every `deck_tokens` row with a picked `card_id` becomes one entry
   per list in `deck_tokens::convert_legacy_picks`, a **captured** pass behind a gate — on a device
   in no sync group `prepare_database` runs it at every launch after `capture::install`, and on a
@@ -1152,7 +1154,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
     was converted by the picker alone, so the picker's next count step reached the other device as
     a sparse `{quantity}` update for a row it had never heard of — deferred, and the picker's whole
     stream held behind it (reproduced by a two-device test before the move); and a pick the v51
-    device *reset* left the converter the only holder of an entry, whose own later steps stalled
+    device _reset_ left the converter the only holder of an entry, whose own later steps stalled
     the other way. Each entry now announces itself with a captured insert — a peer that derived it
     too merges on the uid, one that did not builds the row from the put — and a pick that arrives
     after the climb is converted on the pull that brings it. Per pick and per list: a list
@@ -1167,8 +1169,8 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
     `card_id` is cleared, and its `quantity` wherever an entry of its token exists (a quantity-only
     row is never touched — that number goes on meaning the implicit entry's count), **all after
     the entries**, so each clear rides behind an entry op a v51 peer defers — and, because a v51
-    client drops a deferral where v52's holds it ([sync.md](sync.md) *Held while it can resolve,
-    skipped when it cannot*), loses with it.
+    client drops a deferral where v52's holds it ([sync.md](sync.md) _Held while it can resolve,
+    skipped when it cannot_), loses with it.
     **One savepoint per pick**: a pick whose writes fail is rolled back alone, written to stderr and
     left set for the next pass, where one transaction over the file had let one bad pick block every
     conversion at every launch. Idempotent: every later pass scans the table and writes nothing, no
@@ -1188,7 +1190,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
     read everything and advanced its cursor — never one held, whatever held it: at an epoch, and
     since 2026-09-27 on a newer device's page or on a parent a later page may still bring. By then
     B has applied A's entries and A's clear — ⚠️ unless B
-    *pulled* at v51 during the window, whose v51 client dropped them rather than holding them, so
+    _pulled_ at v51 during the window, whose v51 client dropped them rather than holding them, so
     that B reverts A the same way; the delivery holds ship in v52 and cannot fetch that page back,
     though they keep the gate's promise for every laggard on v52 or later — so it has no pick left
     to convert, and a pick it re-made since is a case-3 move of A's entry
@@ -1261,7 +1263,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   [folder deletes across devices](../superpowers/specs/2026-09-27-folder-deletes-across-devices-design.md)
   §3.1). A tombstone here is a row saying a parent went — not the `del` op in `sync_ops` that
   [sync.md](sync.md) also calls one. **One table, `WITHOUT ROWID`** — `(tbl TEXT NOT NULL, uid
-  TEXT NOT NULL, PRIMARY KEY (tbl, uid))` — whose composite key is the table, so it brings no index
+TEXT NOT NULL, PRIMARY KEY (tbl, uid))` — whose composite key is the table, so it brings no index
   and no autoindex: the index figure does not move, and the table figure is the grep at the top of
   this page, both re-counted off `USER_SCHEMA_SQL` in the landing commit rather than added. **Not
   synced**, on no capture spec and with no `sync_uid`: which parents a device has seen deleted is a
@@ -1286,21 +1288,21 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   tables: a fixture that ran `capture::install` and then rewinds finds a delete from any of those
   tables, and a `DROP COLUMN` or `RENAME` on one, refused with `no such table: main.sync_gone`
   (measured against 3.53.0) — which is why `UNDO_V55`'s `DROP COLUMN` on `wishlist_folders` runs
-  *before* it, while the table is still there, and so does `UNDO_V56`'s on `decks` — so such a
+  _before_ it, while the table is still there, and so does `UNDO_V56`'s on `decks` — so such a
   fixture may rewind v56, v55 and v54 and nothing below them: `UNDO_V53` opens with a delete from
   `deck_categories`, refused over `sync_gone_deck_categories` even when it matches no row
   (measured against 3.53.0 on 2026-09-27). No production path drops the table. **It was written
   as v53**, the number token stacks PR 3 had planned for a new `collection_folders.kind` word —
   that PR was dropped the same day — **and renumbered to v54 at the merge with `main`**, whose
-  per-list piles (v53, above) had landed first. [sync.md](sync.md) *Held while it can resolve,
-  skipped when it cannot* has what reads the table, and the folder delete that shipped beside it —
+  per-list piles (v53, above) had landed first. [sync.md](sync.md) _Held while it can resolve,
+  skipped when it cannot_ has what reads the table, and the folder delete that shipped beside it —
   one that would clear rows out of a folder waits for the page's retry and re-homes what is left.
   **v55 adds `wishlist_folders.managed_tokens INTEGER NOT NULL DEFAULT 0`** (2026-09-27,
   [managed tokens, improved](../superpowers/specs/2026-09-27-token-improvements-design.md) §3.8) —
   the managed wishlist's **Tokens** subfolder, `1` on the child a theory deck's managed folder
   files its token wishes in — and widens `idx_wishlist_folders_managed` to `(managed_deck_id,
-  managed_tokens)`, **dropping it first** so the widening is not the silent no-op an `IF NOT
-  EXISTS` would be on exactly the machines that climbed. A column and an index rebuilt under its own
+managed_tokens)`, **dropping it first** so the widening is not the silent no-op an `IF NOT
+EXISTS` would be on exactly the machines that climbed. A column and an index rebuilt under its own
   name, so neither figure at the top of this page moves. Not synced, v48's column's reason. It owes
   `UNDO_V55` — the index first, because SQLite refuses `DROP COLUMN` on a column an index names,
   and v48's one-column index put back last — at the head of every chain until `UNDO_V56` landed
@@ -1347,7 +1349,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   the column for `UNDO_V56`'s reason and does not convert the mode back, and which was the head of
   every chain until v58's `UNDO_V58` landed above it.
   **v58 adds `decks.todos TEXT NOT NULL DEFAULT ''` and `decks.todos_open INTEGER NOT NULL DEFAULT
-  0`** (2026-09-29, [issue #672](https://github.com/Msgaihede/mtg-grimoire/issues/672),
+0`** (2026-09-29, [issue #672](https://github.com/Msgaihede/mtg-grimoire/issues/672),
   [the deck to-dos spec](../superpowers/specs/2026-09-29-deck-todos-design.md) §4) — a deck's
   to-do checklist, in the dialect `todoMarkdown.ts` reads (`''` is no list), and whether the
   editor's To-do band is expanded. **Two columns and not a table**, because one list to a deck is a
@@ -1362,43 +1364,43 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   trigger comes off**, unlike v57, because nothing here writes a row and an `ADD COLUMN` is no edit
   to capture. Two `ADD COLUMN`s and no index, so neither figure at the top of this page moves. It
   owes **`UNDO_V58`**, for `UNDO_V13`'s loud reason, **at the head of every chain** — `grep -c
-  '{UNDO_V58}' crates/grimoire-core/src/schema.rs apps/desktop/src-tauri/src/schema/mod.rs` counts the chains plus
+'{UNDO_V58}' crates/grimoire-core/src/schema.rs apps/desktop/src-tauri/src/schema/mod.rs` counts the chains plus
   the rung test's own rewind (two files since 2026-10-02: one chain stayed in `src-tauri` with the
   tests that name a module still there), so read that rather than a number here. Like `UNDO_V56`
   it drops the three `decks` capture triggers before its two `DROP COLUMN`s, because `sync_ins_decks` and `sync_upd_decks` read `NEW.todos` and
   `NEW.todos_open` on a fixture that ran `capture::install`, and it drops the columns in the reverse
-  of the order the rung adds them. [decks-storage.md](decks-storage.md)'s *Deck to-dos* has the three
+  of the order the rung adds them. [decks-storage.md](decks-storage.md)'s _Deck to-dos_ has the three
   commands and the compare-and-set. (**v59**, `deck_todo_lists`, has no paragraph here: that
   same section has its rung and its rewind.)
   **v60 adds `sync_orphans`, one row per synced row whose parent was gone when another device's op
   for it was applied** (2026-10-07; the gone-reversal the light app's step 6.5b found, PR #829,
-  which [sync.md](sync.md) carried under *What is still owed*). `sync_gone` (v54, above) says a
+  which [sync.md](sync.md) carried under _What is still owed_). `sync_gone` (v54, above) says a
   parent went; this says what `sync_engine::apply` then did with a child that named it — wrote it
   at the root, folded it onto a twin, or built nothing — and keeps what it takes to redo that if
   the parent comes back through add-wins. Until this rung nothing recorded the decision: it is made
   behind the apply guard, so no op says it happened, and a binder a later push resurrected came
   back without the copies that had been filed in it, while their sender kept them there. **One
   table, `WITHOUT ROWID`, and three indexes** — `(tbl TEXT NOT NULL, uid TEXT NOT NULL, parent_tbl
-  TEXT NOT NULL, parent_uid TEXT NOT NULL, twin TEXT, alias TEXT, state TEXT NOT NULL, PRIMARY KEY
-  (tbl, uid))`, with `idx_sync_orphans_parent ON sync_orphans (parent_tbl, parent_uid)`,
+TEXT NOT NULL, parent_uid TEXT NOT NULL, twin TEXT, alias TEXT, state TEXT NOT NULL, PRIMARY KEY
+(tbl, uid))`, with `idx_sync_orphans_parent ON sync_orphans (parent_tbl, parent_uid)`,
   `idx_sync_orphans_twin ON sync_orphans (tbl, twin) WHERE twin IS NOT NULL` and
   `idx_sync_orphans_alias ON sync_orphans (tbl, alias) WHERE alias IS NOT NULL`. `(tbl, uid)` is
   the child, one decision to a row; `(parent_tbl, parent_uid)` the gone parent it rests on;
-  `twin` the uid of the row a *folded* child is inside right now, NULL for one that was placed or
+  `twin` the uid of the row a _folded_ child is inside right now, NULL for one that was placed or
   never built, and re-pointed by `apply` whenever that row is renamed; `alias` that row's own
   uid — given up when a fold renamed it to a child's lower one, and held by the entry of
   whichever child's uid the row is wearing — NULL otherwise; `state` JSON whose
   shape is `apply`'s and is spelled nowhere in `schema.rs` (no `json_valid` CHECK). **One index to
   each question the key cannot answer**, since the key leads with the child: a parent coming back
   asks who was waiting on it; a renamed row asks who is lent to it (`WHERE tbl = ?1 AND twin =
-  ?2`); and every group that finds no row under its own uid asks whose old name that is (`WHERE
-  tbl = ?1 AND alias = ?2`) — which is every new row a pull brings, and unindexed walked the key's
+?2`); and every group that finds no row under its own uid asks whose old name that is (`WHERE
+tbl = ?1 AND alias = ?2`) — which is every new row a pull brings, and unindexed walked the key's
   `tbl` prefix: **2.25 s per 1,000 new rows over 20,000 entries**, measured in review of the
   applier, which is what added the second and third index and the `twin` column to a rung first
   written with one. **Those two are partial** because almost every row has neither a twin nor an
   alias; ⚠️ a partial index serves only a query whose own terms rule a NULL out, which `= ?` does
   and `IS ?` does not (checked through node:sqlite 3.53.0: the `=` form plans `SEARCH … USING
-  COVERING INDEX idx_sync_orphans_alias`, the `IS` form does not name the index), and
+COVERING INDEX idx_sync_orphans_alias`, the `IS` form does not name the index), and
   `the_orphan_table_holds_one_decision_to_a_child_and_finds_them_by_parent` asserts all three
   plans. The composite key is the table, so it brings no autoindex: the figure in
   `the_user_schema_is_byte_identical_to_what_the_ladder_builds` went **88 → 92** (34 tables, 55
@@ -1414,7 +1416,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `changes::WRITTEN_BY_THE_APP` (the eighth `WITHOUT ROWID` user table), `packages/ui/lib/userTables.json`,
   `TABLE_KEYS` as `sync_orphans: []`, and **`UNDO_V60` at the head of every rewind chain, ahead of
   `UNDO_V59`** — `grep -c '{UNDO_V60}' crates/grimoire-core/src/schema.rs
-  apps/desktop/src-tauri/src/schema/mod.rs` counts them (31 on the day: thirty chains and the rung test's own
+apps/desktop/src-tauri/src/schema/mod.rs` counts them (31 on the day: thirty chains and the rung test's own
   rewind). `UNDO_V60` drops the three indexes and then the table and **has none of `UNDO_V54`'s
   ⚠️**: with
   no trigger naming the table, a fixture that ran `capture::install` rewinds it like any other.
@@ -1427,12 +1429,12 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   refuses a by-hand web deploy from a tree at 60 until a release carries it.
   **v61 adds `sync_heard`, one row per synced row another device has written — what this device
   remembers of those writes** (2026-10-11, issue #842). `sync_engine::apply` decided
-  last-writer-wins and add-wins by folding a page with this device's *own* op log, and kept no
+  last-writer-wins and add-wins by folding a page with this device's _own_ op log, and kept no
   stamp for anything another device wrote, so with three devices the second of two pulls won
   whatever its stamp: an older note, an older move and an older delete each beat a newer op heard
-  first, on the one device that wrote neither ([sync.md](sync.md), *…and every other device's,
-  remembered*). **One table, `WITHOUT ROWID`, no index** — `(tbl TEXT NOT NULL, uid TEXT NOT
-  NULL, memory TEXT NOT NULL, PRIMARY KEY (tbl, uid))`. `(tbl, uid)` is the row by the uid it
+  first, on the one device that wrote neither ([sync.md](sync.md), _…and every other device's,
+  remembered_). **One table, `WITHOUT ROWID`, no index** — `(tbl TEXT NOT NULL, uid TEXT NOT
+NULL, memory TEXT NOT NULL, PRIMARY KEY (tbl, uid))`. `(tbl, uid)` is the row by the uid it
   wears, one memory to a row; `memory` is JSON whose shape is `merge::Memory`'s and is spelled
   nowhere in `schema.rs`, `sync_orphans`' `state` exactly. `apply` asks by row, and its one walk —
   the cycle-break's, over a folder table's memories — asks by the key's `tbl` prefix, so the key is
@@ -1465,7 +1467,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   the thirty-two that carried `UNDO_V61` and the two rung tests' own rewinds) — which drops the three
   `decks` capture triggers before the column for `UNDO_V56`'s reason. One fixture moved with it:
   `a_rewind_from_v59_lands_on_v58s_exact_shape` reads head's `decks` tail as `todos_open` **and**
-  `tags`. [decks-storage.md](decks-storage.md)'s *Deck tags* has the read, the tidy and the
+  `tags`. [decks-storage.md](decks-storage.md)'s _Deck tags_ has the read, the tidy and the
   history row. Like every rung it moves `USER_SCHEMA_VERSION`: a v61 peer holds a v62 device's ops
   until it updates.
   **v63 adds `trades` and `trade_lines`, the two tables behind the Trade page** (2026-10-11,
@@ -1489,7 +1491,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `SYNCED_TABLES`, no `sync_uid`, on the mirror's ignored list, and in `TABLE_KEYS` under the one
   `["scanHistory"]` root. The byte-identity figure went **96 → 99** (39 tables, 57 indexes, 3
   autoindexes), `UNDO_V65` heads every rewind chain, and the rung creates both empty — the stored
-  tray is not history. [card-scanner.md](card-scanner.md)'s *Scan history* is the record.
+  tray is not history. [card-scanner.md](card-scanner.md)'s _Scan history_ is the record.
   **v66 adds `wish_snapshots`, the wishlist's holding per day** (2026-10-24, issue #1378) — one
   row per wish per marketplace, keyed by the wish (the pinned printing, or `oracle:` and the
   oracle id for any printing) and its finish (or `any`), with the printing that priced it, the
@@ -1511,10 +1513,10 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   carries every user table but sync's own. A rowid table with no index, on the mirror's ignored
   list. The byte-identity figure went **101 → 102** (41 tables, 58 indexes, 3 autoindexes),
   `UNDO_V68` heads every rewind chain, and the rung creates it empty.
-  [generated-widgets.md](generated-widgets.md)'s *Stored custom widgets (Rust)* is the record.
+  [generated-widgets.md](generated-widgets.md)'s _Stored custom widgets (Rust)_ is the record.
   **v69 adds `decks.draft`, the unsaved draft deck's flag** (2026-11-02, issue #1467) —
-  `INTEGER NOT NULL DEFAULT 0`, appended last, 1 on the deck Draft & Packs' *Build deck* makes
-  until the reader presses *Save deck*. **The flag is what keeps a draft separate**: out of every
+  `INTEGER NOT NULL DEFAULT 0`, appended last, 1 on the deck Draft & Packs' _Build deck_ makes
+  until the reader presses _Save deck_. **The flag is what keeps a draft separate**: out of every
   deck list, search, picker, home widget, mirror, share and integration, and **off sync** — the
   capture triggers of `decks` and of every table whose parent chain reaches it emit nothing for a
   draft's rows (the uid mint still runs), a discard deletes it under suppressed capture, and the
@@ -1531,7 +1533,19 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   because those triggers read `decks.draft` and SQLite refuses a `DROP COLUMN` a trigger names.
   Two fixtures moved with it: `a_rewind_from_v59_lands_on_v58s_exact_shape` and
   `v62_gives_every_deck_an_empty_tag_list_behind_a_json_check` read head's `decks` tail as ending
-  in `draft`. [decks-storage.md](decks-storage.md)'s *Draft decks* has the readers.
+  in `draft`. [decks-storage.md](decks-storage.md)'s _Draft decks_ has the readers.
+  **v70 adds `deck_parked_copies`, the copies a switch to Virtual parked** (2026-12-06, issue
+  #1768) — one row per collection row a deck's group held when it was switched to Virtual:
+  `deck_id` (`ON DELETE CASCADE`), `COLLECTION_GRAIN`'s terms minus the folder, and the quantity
+  (`CHECK (quantity > 0)`). Written by `deck::park_deck_group` before the copies are filed into
+  `Recently removed`, read and cleared by `deck::reclaim_parked_copies` when the deck stops being
+  Virtual — the press and its Ctrl+Z alike — so the switch back takes every copy still waiting
+  there back into the deck. **Device-local**, v68's footing: not synced (the copies travel as the
+  `collection_entries` rows they are; a switch back on another device makes an empty group, as
+  every switch did before), in the full export, on the mirror's ignored list. A rowid table with no
+  index. The byte-identity figure went **102 → 103** (42 tables, 58 indexes, 3 autoindexes),
+  `UNDO_V70` heads every rewind chain, and the rung creates it empty.
+  [decks-storage.md](decks-storage.md)'s virtual section is the record.
   **v25 makes the collection's folders the physical ledger of where every card sits.** It inserts
   the single `Recently removed` folder and one `deck` folder per deck (**archived decks
   included** — archiving is a flag and an archived deck still holds its cards), converts every
@@ -1547,7 +1561,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   [collection-folders.md](collection-folders.md); the deck side is
   [decks-storage.md](decks-storage.md).
   **It is the first rung on this ladder that takes something away**, which is why `UNDO_V25` has
-  to put a table *back* and why its tests start from a real v24 database (`v24_database`) rather
+  to put a table _back_ and why its tests start from a real v24 database (`v24_database`) rather
   than a fresh install — a fresh install has no claims to convert. `DROP TABLE` takes
   `idx_deck_allocations_grain` and `idx_deck_allocations_entry` with it, so neither is named; and
   `ALTER TABLE decks DROP COLUMN is_built` was only safe because nothing indexes that column,
@@ -1575,7 +1589,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `ALTER TABLE` at all, and the partial index on `kind` is what makes v25's single `removed`
   insert also the assertion that there is exactly one.
   It has a **third `ON DELETE` action**, which neither of the other two cabinets has:
-  `collection_folders.deck_id` CASCADEs onto `decks`, because a folder that *stands for* a deck has
+  `collection_folders.deck_id` CASCADEs onto `decks`, because a folder that _stands for_ a deck has
   no meaning once that deck is gone — the opposite of what the folder's contents get.
   And **one of its statements is not additive**, which is the one to read twice before rewinding
   anything: `DELETE FROM collection_entries WHERE quantity = 0` — the rung paying for a state that
@@ -1639,20 +1653,20 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   its own id**, so every `deck_cards.tag_id` (`label_id` since v33) and every audit row that
   already named it still
   does — only the losers are remapped. The rebuild carries the labels across the drop **by hand**
-  (`deck_tags_carry`), because under `PRAGMA foreign_keys=ON` a `DROP TABLE` on a *parent* runs
+  (`deck_tags_carry`), because under `PRAGMA foreign_keys=ON` a `DROP TABLE` on a _parent_ runs
   an implicit `DELETE FROM` that fires that column's own `ON DELETE SET NULL` — which
   would strip the label off every card in every deck and leave a perfectly-shaped empty answer
   behind it — and
   the pragma cannot be turned off to dodge that, since toggling `foreign_keys` is a documented
   no-op inside a transaction and `migrate` is always inside one. And it **deletes every
-  `deck_undo` row**: a step names label ids (`Op::Labels` directly, every *card* step through
+  `deck_undo` row**: a step names label ids (`Op::Labels` directly, every _card_ step through
   `CardRow::label_id`), so one could restore a card's label as a foreign key resolving to nothing,
   or re-insert a name another deck now holds, which the new grain refuses. `deck_audit` is left
   alone — the history still reads in full, and only the arrows lose their charge, once.
   v20 adds **six tables, two columns, five indexes and a replay that moved**, and every one of
   them is named below — a bare count is the thing that rots here, and a list is not.
   Five of them: `art_tags`, `art_tag_parents`, `art_taggings`, the closure `art_tag_illustrations`
-  and the watermark `art_tag_meta` — Scryfall Tagger's *art* taxonomy, a parallel set rather than
+  and the watermark `art_tag_meta` — Scryfall Tagger's _art_ taxonomy, a parallel set rather than
   a `kind` column on the oracle five, because an art tag is a fact about an **illustration** and a
   single table would need a key that is an `oracle_id` on some rows and an `illustration_id` on
   others. The sixth is the user table `muted_tags` (`namespace, tag_id, slug, muted_at`),
@@ -1671,7 +1685,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   the number honest is `UNDO_V20`'s: three of the five come down by hand and two ride along on
   the `art_*` tables being dropped. The four sit beside the tables rather than in them, because
   both live tag tables are renamed over by a swap.
-  **This sentence said *three* on the day it was written**, and it is worth leaving the scar:
+  **This sentence said _three_ on the day it was written**, and it is worth leaving the scar:
   the paragraph below it already said four, `UNDO_V20` already said five, and the count still
   went in wrong — inside the entry that opens by warning about exactly this. A number nobody
   can go red over is a number to name a constant instead of writing down.
@@ -1690,21 +1704,22 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `CREATE INDEX IF NOT EXISTS`, so an ordinary launch pays four catalog lookups.
   The corpus figures behind all of it:
   [the art-tags research](../superpowers/research/2026-08-20-scryfall-art-tags.md).
+
 - v19 adds one column and rebuilds one index — `deck_cards.finish`
   (`NULL | 'foil' | 'etched'`, CHECKed) and `idx_deck_cards_grain` widened with
   `coalesce(finish, '')`. **A deck card names a finish**, which reverses the rule that had held
-  since v5: foil is a *finish of a printing* in Scryfall's model rather than a printing, so
+  since v5: foil is a _finish of a printing_ in Scryfall's model rather than a printing, so
   53 224 of 107 337 paper printings carry one under the same id and wanting the shiny copy was a
   thing the model had no way to say. **No backfill** — the column is nullable and NULL is the
   regular copy, which is what every existing row already meant — and the `coalesce` is
   `COLLECTION_GRAIN`'s device for its reason: SQLite treats NULLs in a UNIQUE index as
-  *distinct*, so the bare column would have stopped every regular add folding into the row
+  _distinct_, so the bare column would have stopped every regular add folding into the row
   already there. It is the **first rewind on this ladder that has to drop an index first**
   (SQLite refuses `DROP COLUMN` on an indexed column), so `UNDO_V19` is three statements, and
   `DECK_CARD_GRAIN` leaves
   `every_plain_grain_constant_names_the_index_the_head_schema_carries` to join the two grains
   held to their indexes by their `ON CONFLICT` targets instead. **It also settles a claim this
-  file made twice**: `ALTER TABLE … ADD COLUMN` *can* carry a CHECK, and it is enforced — which
+  file made twice**: `ALTER TABLE … ADD COLUMN` _can_ carry a CHECK, and it is enforced — which
   is why the v18 entry below no longer gives that as the reason its own two columns have none.
   **It was written as v18 and landed as v19**, which is this ladder's own collision rule doing
   its job: the game columns were written on another branch against the same head of 17 and
@@ -1719,7 +1734,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   back in, so a Modern deck set to Arena still says Modern. Rust supplies both facts and draws
   no conclusion; the narrowing is `packages/ui/features/decks/useFormatSpecs.ts`'s.
   **`'any'` is a stored sentinel rather than a NULL**, `default_category_id`'s argument one rung
-  down: `DeckPatch` writes `coalesce(?n, column)`, so a bound NULL means *leave it* and a
+  down: `DeckPatch` writes `coalesce(?n, column)`, so a bound NULL means _leave it_ and a
   nullable column could never say "back to Any". Neither column carries a CHECK — not because
   `ADD COLUMN` cannot add one, which is what this said until v19 and is false, but because the
   fence belongs where a caller can reach: `deck::valid_game` is Rust's on the one of the two a
@@ -1728,7 +1743,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   history — what v5 wrote, replayed by every fresh install long before this column exists — and
   `FORMAT_SPECS_SEED` is head, carrying `games`, re-run here with `INSERT OR REPLACE`. Leaving
   one constant was not available: a head seed naming `games` fails at v5 on a new machine, and a
-  head seed *not* naming it would silently reset every row's platforms to the DDL default the
+  head seed _not_ naming it would silently reset every row's platforms to the DDL default the
   next time a migration corrected any other cell.
   `the_head_format_seed_agrees_with_v5_on_every_shared_cell` compares the two column by column,
   which is what keeps the split from becoming two opinions about the other fifteen cells.
@@ -1855,12 +1870,12 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   A bitwise test on an integer stays inside the index. **That band is a figure about this index
   _without_ `type_mask` in it, and nobody has re-measured it with one**: what the extra column
   costs in bytes, in sync time and on the unfiltered browse is unmeasured, and so is a
-  type-filtered browse. Quote the 455–505/22–47 ms for *why the column exists*, never for what it
+  type-filtered browse. Quote the 455–505/22–47 ms for _why the column exists_, never for what it
   now costs.
   **The mask answers "does this card have this type", which is a third question and a third
   vocabulary.** `autoCategory.ts` files a card into exactly one bucket (Land first, so Dryad Arbor
   is a land) and `deckBuckets.ts` into exactly one bar (Creature first, so an artifact land heads
-  the Artifact bar); those two disagree with each other about Land on purpose. A *filter* is
+  the Artifact bar); those two disagree with each other about Land on purpose. A _filter_ is
   neither: Dryad Arbor (`Land Creature — Forest Dryad`) carries both bits, and a reader pressing
   `Creature` who cannot find an artifact creature has been told a falsehood. Both faces of a
   double-faced card count, because `cards.type_line` holds `Sorcery // Land` and an MDFC land is a
@@ -1875,7 +1890,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   letters live inside a gzip `raw` blob SQL cannot see into, and a printed run size only arrives
   with the next `/sets` fetch. A **type line is already in `cards`**, so there is nothing to wait
   for — and `type_mask` is `NOT NULL DEFAULT 0`, which is what turns the omission from a delay
-  into a wrong answer: an un-backfilled column reads as *this card has no type*, and the new
+  into a wrong answer: an un-backfilled column reads as _this card has no type_, and the new
   filter would answer an empty wall on every upgraded database until the next sync. That is the
   fail-closed failure this repo refuses everywhere else, and the rung's own test asserts a
   **non-zero** mask on a seeded Dryad Arbor rather than only that the column arrived — a backfill
@@ -1888,7 +1903,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   and a worktree can never show it — its database is built fresh, so the rung it runs is the one
   that repairs nothing. The comparison worth reaching for is the `legal_mask` bullet two above —
   ~7 s of launch on the live 563 MB file, for a full-table backfill and an index rebuild together
-  — but that is a *neighbour's* figure and not this rung's. A launch against a backed-up copy of
+  — but that is a _neighbour's_ figure and not this rung's. A launch against a backed-up copy of
   `target/debug/data/corpus.db` is the only thing that settles it.
   **The rung is three statements and the third is the one with a trap.** The `ALTER`, the
   `UPDATE`, and then `DROP INDEX IF EXISTS {schema}.idx_cards_collapse` **before** the
@@ -1926,7 +1941,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **`v15_database`**, v17 to **`v16_database`**, v18 to **`v17_database`**, v19 to
   **`v18_database`**, v20 to **`v19_database`**, v21 to **`v20_database`**, v22 to
   **`v21_database`**, v23 to **`v22_database`**, v24 to **`v23_database`** and v25 to
-  **`v24_database`** — the first one that has to be a *rewind* rather than a hand-written old
+  **`v24_database`** — the first one that has to be a _rewind_ rather than a hand-written old
   schema, because v25 is the first rung that takes a table away and a fresh install has no claims
   to convert. The fixtures it
   passes stay exactly where they are, each pinned to
@@ -1936,7 +1951,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `the_v11_step_creates_the_marketplace_price_tables`. `v9_database` is a _different_ claim again
   and is pinned to the literal 9: it **was** the last version below the `CARDS_INDEXES` replay,
   and it kept its number when v20 took that replay over rather than following it — what only a
-  pre-v10 database can show is a *narrow* `idx_cards_collapse` being replaced, which is a fact
+  pre-v10 database can show is a _narrow_ `idx_cards_collapse` being replaced, which is a fact
   about version 9 and no other. `v19_database` is the last version below the replay now, and
   proving that a machine entering the ladder below it still ends up with every index a fresh
   install has is that fixture's job.
@@ -1951,7 +1966,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   every step above it, so each of those steps is **replayed** over the fixture.
   **The forward-built fixtures owe the mirror of that rule, and v18 is what made it bite.**
   `v1_database` and `v6_deck_database` are hand-written old schemas rather than rewinds, so a step
-  *above* them that writes to a table they never created fails on them alone — and v18 writes to
+  _above_ them that writes to a table they never created fails on them alone — and v18 writes to
   `format_specs`, which v5 creates and `v6_deck_database` had simply never bothered with. Four
   tests died on `no such table: format_specs`, none of them about games. The fixture creates the
   table now (v5's DDL as a literal, seeded through `FORMAT_SPECS_SEED_V5`), which is the same
@@ -1972,8 +1987,8 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   `v9_database` at all.
   **The per-rung fixture counts that used to be written out here are gone on purpose.** They read
   "all six below it" and "the five below that" against a fixture set that has grown twice since,
-  and a count is a fact about a *tree*: `grep -c "{UNDO_V33}" crates/grimoire-core/src/schema.rs
-  apps/desktop/src-tauri/src/schema/mod.rs` is the census of how many fixtures the newest rung reaches — over both
+  and a count is a fact about a _tree_: `grep -c "{UNDO_V33}" crates/grimoire-core/src/schema.rs
+apps/desktop/src-tauri/src/schema/mod.rs` is the census of how many fixtures the newest rung reaches — over both
   files since 2026-10-02, when the schema moved to the core and one chain stayed behind — and it
   answers for the tree you are actually in. (The constant in that command moves with the ladder —
   it named `UNDO_V23` until v24 landed, `UNDO_V24` until v25 did, and then stood at `UNDO_V25` across the split and four rungs
@@ -1986,7 +2001,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   **v22 is the only rung with no `UNDO_V22` at all, and that is a fact about the rung rather
   than an omission**: it writes no table, no column and no index — it repairs the contents of
   `oracle_tags.slug_norm` — so a v21 database and a v22 one are the same schema and a
-  `PRAGMA user_version = 21` is the honest whole of *that* step's rewind. `v21_database` is built
+  `PRAGMA user_version = 21` is the honest whole of _that_ step's rewind. `v21_database` is built
   that way and `v22_database` is that fixture wearing the next number, which is the same
   statement read forwards. Neither is on
   `every_version_ends_with_the_same_schema_as_a_fresh_install`'s list, because that test compares
@@ -2003,7 +2018,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   knowing: it drops `wishlist_folders` and `idx_wishlist_folder` and leaves
   `wishlist_entries.folder_id` standing, because SQLite refuses `DROP COLUMN` on a column an
   index names and that column is the grain's fourth term. Putting the three-term index back so
-  the column could go would rebuild an index *narrower* than the rows beneath it were written
+  the column could go would rebuild an index _narrower_ than the rows beneath it were written
   on. So every fixture below head re-enters the v23 step carrying the column, which is what the
   step's `pragma_table_info` probe is for and what
   `migrating_a_v22_wishlist_files_every_existing_wish_at_the_root` drives on purpose.
@@ -2011,7 +2026,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   reading.** SQLite would in fact allow `collection_entries.folder_id` to go, once
   `idx_collection_grain` and `idx_collection_folder` were dropped first. What a **shared** rewind
   may not do is the statement after that: putting the ten-column index back means building a
-  *narrower* unique index over rows written on the eleven-column grain, which is a constraint
+  _narrower_ unique index over rows written on the eleven-column grain, which is a constraint
   failure the moment two of them differ only by folder — inside somebody else's fixture. So every
   fixture beneath head re-enters the v24 step carrying the column, exactly as they do v23's.
   The one fixture that goes on to **write** entries pays the full rewind instead: `schema_at_23`
@@ -2021,7 +2036,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   names a table `UNDO_V24` took away answers `no such table: main.collection_folders` at the very
   next insert. **`UNDO_V24` runs before `UNDO_V23`**, newest-first, which is that constant's own
   stated rule.
-  **`UNDO_V25` is the awkward one, because v25 is the first rung on the ladder that *takes* a
+  **`UNDO_V25` is the awkward one, because v25 is the first rung on the ladder that _takes_ a
   table.** Every rewind before it undoes an addition; this one has to put `deck_allocations`
   (v8's DDL verbatim, both indexes included), `decks.is_built` and the `app_meta` row back before
   it can delete the two folder kinds the rung inserted. It is **unskippable for `UNDO_V13`'s loud
@@ -2029,7 +2044,7 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   forgot this line does not mislabel itself quietly — it dies at
   `no such table: main.deck_allocations` on the way back up. **The `ALTER` is the one statement
   that cannot be guarded**: `ADD COLUMN` has no `IF NOT EXISTS` and always appends, so `is_built`
-  comes back at the *end* of `decks` — harmless only because v25 drops it again on the way up,
+  comes back at the _end_ of `decks` — harmless only because v25 drops it again on the way up,
   which keeps `every_version_ends_with_the_same_schema_as_a_fresh_install` comparing two tables
   that have both lost it. And it **runs before `UNDO_V24`** for a load-bearing reason rather than
   a tidy one: its `DELETE` names a table `UNDO_V24` drops. **One named `UNDO_V…` constant per rung that writes shape** is the shape that

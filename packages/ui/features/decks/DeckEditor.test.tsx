@@ -1057,8 +1057,8 @@ beforeEach(() => {
   // the dialog states its own two rows.
   deckQuickAddWishes.mockReset().mockResolvedValue([]);
   deckQuickAddToCollection.mockReset().mockResolvedValue({ copies: 1, entryId: 91, wishCopies: 0 });
-  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4 });
-  deckSetCardFinish.mockReset().mockResolvedValue({ folded: false, quantity: 4 });
+  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4, finish: null });
+  deckSetCardFinish.mockReset().mockResolvedValue({ folded: false, quantity: 4, finish: null });
   deckSetViewState.mockReset().mockResolvedValue(undefined);
   formatSpecs.mockReset().mockResolvedValue(PICKER);
   // Nothing found by default: a result named after a card already in the deck would be a

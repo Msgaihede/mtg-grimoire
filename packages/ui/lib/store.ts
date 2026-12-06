@@ -731,6 +731,26 @@ interface AppState {
    *  `setActiveView("draft")` beside it, which `openDraftDeck` does. */
   setDraftDeckId: (id: number | null) => void;
   /**
+   * **The deck list a mounted deck editor is drawing** — its deck and the variant on screen — or
+   * `null` while no editor is mounted (issue #1776).
+   *
+   * Read by the card modal, which renders at `App` level and not inside the editor, to say how
+   * many copies of the open card that list already holds (`In this deck`), whether the card was
+   * opened out of a deck row or out of the docked search column. The variant is the editor's own
+   * state (`DeckEditor`'s `useState`), so nothing else in the store could answer it.
+   *
+   * **Written by the editor alone**, in an effect keyed on the two values, and cleared by that
+   * effect's cleanup — so it is `null` exactly when no editor is drawn: the gallery, the goldfish
+   * board standing in for the editor, every other view. Either host's editor writes it (the Decks
+   * view's and Draft & Packs'), which is why it is not derived from `openDeckId`. In memory only.
+   */
+  deckOnScreen: { deckId: number; variant: DeckVariant } | null;
+  /** The editor's write of {@link deckOnScreen}, from its effect. */
+  showDeckOnScreen: (deckId: number, variant: DeckVariant) => void;
+  /** The same effect's cleanup: clears {@link deckOnScreen} only while it still names `deckId`,
+   *  so an editor unmounting after another has mounted leaves the newcomer's deck standing. */
+  clearDeckOnScreen: (deckId: number) => void;
+  /**
    * The deck an editor has just closed, waiting for the gallery to hand the caret back to its
    * tile — written by `setOpenDeckId(null)`, read and cleared once by `DecksPage`.
    *
@@ -1806,6 +1826,17 @@ export const useAppStore = create<AppState>((set) => ({
   // stays open — the pane belongs to the reader, not to the view behind it.
   goldfish: null,
   setGoldfish: (goldfish) => set({ goldfish }),
+  deckOnScreen: null,
+  // A write that changes nothing is skipped, so an editor re-rendering on the same list wakes no
+  // subscriber.
+  showDeckOnScreen: (deckId, variant) =>
+    set((s) =>
+      s.deckOnScreen?.deckId === deckId && s.deckOnScreen.variant === variant
+        ? s
+        : { deckOnScreen: { deckId, variant } },
+    ),
+  clearDeckOnScreen: (deckId) =>
+    set((s) => (s.deckOnScreen?.deckId === deckId ? { deckOnScreen: null } : s)),
   setOpenDeckId: (openDeckId) =>
     set((s) => ({
       openDeckId,

@@ -10,6 +10,7 @@ import { resetPackMarketplaces } from "@/features/draft/packs/marketplacePick";
 import { resetPackReduced } from "@/features/draft/packs/reducedPick";
 import { resetSideboard } from "@/features/draft/pick/split";
 import { resetDraftTrayLayout } from "@/features/draft/pick/trayLayout";
+import { resetTileLists } from "@/features/decks/tileLists";
 
 /**
  * Every `motion` animation lands on its final value in one frame, for the whole suite.
@@ -106,6 +107,8 @@ afterEach(resetSideboard);
 // The draft pick screen's pool layout (issue #1474), kept the same way: a test that put the pool in
 // the side tray would otherwise open the next test's draft with it there.
 afterEach(resetDraftTrayLayout);
+// Which list each deck tile's `THEORY | ACTUAL` chip shows (issue #1769), kept the same way.
+afterEach(resetTileLists);
 
 // `@/lib/notifications` too: a toast one test raised would otherwise be on screen, and in the
 // inbox, of the next.

@@ -184,6 +184,7 @@ fn setup(
         pack_sets: vec!["tst".into(); rounds],
         min_deck_size: 40,
         pod_format: PodFormat::Booster,
+        seat_sets: Vec::new(),
     }
 }
 
@@ -395,6 +396,98 @@ fn a_cube_seats_any_table() {
         }
         assert_eq!(picks, 15);
         assert!((0..3).all(|seat| draft.pool(seat).len() == 15));
+    });
+}
+
+/// A chaos draft (issue #1771): every booster of a set of its own, so no round names one — the
+/// sets are `seat_sets`, phase's `SetLayout::Chaos` assignments. phase plays it as a quick draft:
+/// three rounds, passed left, right, left.
+fn chaos(seats: Vec<DraftSeatSetup>) -> DraftSetup {
+    let count = seats.len();
+    let mut setup = setup(DraftMode::Chaos, seats, 3, Difficulty::Easy);
+    setup.pack_sets = vec![String::new(); 3];
+    setup.seat_sets = (0..count)
+        .map(|seat| {
+            (0..3)
+                .map(|round| format!("s{}", (seat + round) % 4))
+                .collect()
+        })
+        .collect();
+    setup.label = "Chaos Draft".into();
+    setup
+}
+
+#[test]
+fn a_chaos_draft_runs_to_deckbuilding() {
+    engine(|| {
+        let mut seats = vec![person("You")];
+        seats.extend(bots(7));
+        let mut draft = start(chaos(seats));
+        let view = draft.view(0);
+        assert_eq!(view.mode, DraftMode::Chaos);
+        assert_eq!((view.pack_count, view.pack_size), (3, 14));
+        assert_eq!(view.pack_sets, vec![String::new(); 3]);
+        assert_eq!(view.pack[0].set_code, "tst");
+        let mut directions = Vec::new();
+        while draft.status() == DraftStatus::Drafting {
+            let view = draft.view(0);
+            if view.pick_number == 0 {
+                directions.push(view.pass_left);
+            }
+            draft.pick(0, first(&view)).unwrap();
+        }
+        assert_eq!(directions, vec![true, false, true]);
+        assert!((0..8).all(|seat| draft.pool(seat).len() == 42));
+
+        let facts: Vec<CardFacts> = cards().into_iter().map(|c| c.card).collect();
+        let restored = Draft::restore(&draft.snapshot(), facts).expect("a chaos draft restores");
+        assert_eq!(restored.view(0).mode, DraftMode::Chaos);
+    });
+}
+
+#[test]
+fn a_chaos_draft_is_phases_chaos_layout() {
+    engine(|| {
+        let mut seats = vec![person("You")];
+        seats.extend(bots(3));
+        let draft = start(chaos(seats));
+        match &draft.session.config.source {
+            draft_core::types::DraftSource::Set {
+                layout:
+                    draft_core::types::SetLayout::Chaos {
+                        candidate_codes,
+                        assignments,
+                    },
+            } => {
+                assert_eq!(candidate_codes, &["s0", "s1", "s2", "s3"]);
+                assert_eq!(assignments[1], ["s1", "s2", "s3"]);
+            }
+            other => panic!("a chaos draft is phase's chaos layout, not {other:?}"),
+        }
+    });
+}
+
+#[test]
+fn a_chaos_draft_names_every_boosters_set() {
+    engine(|| {
+        let mut seats = vec![person("You")];
+        seats.extend(bots(3));
+        let mut short = chaos(seats.clone());
+        short.seat_sets.pop();
+        assert!(Draft::new(short, cards()).is_err());
+        let mut blank = chaos(seats);
+        blank.seat_sets[2][1] = String::new();
+        assert!(Draft::new(blank, cards()).is_err());
+    });
+}
+
+#[test]
+fn a_chaos_draft_seats_a_set_drafts_table() {
+    engine(|| {
+        assert!(Draft::new(chaos(vec![person("You")]), cards()).is_err());
+        let mut nine = vec![person("You")];
+        nine.extend(bots(8));
+        assert!(Draft::new(chaos(nine), cards()).is_err());
     });
 }
 

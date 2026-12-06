@@ -40,7 +40,8 @@ import {
   type DeckBadge,
 } from "./deckCover";
 import { buildDeckMenu, type DeckMenuDeps } from "./deckMenu";
-import { listChipLabel, ListWords, otherList } from "./listChip";
+import { listChipLabel, ListWords } from "./listChip";
+import { useTileListOf, useTileLists } from "./tileLists";
 import { deckColorsLabel } from "./deckPips";
 import { deckDraggable, MoveToFolder, type FolderNode } from "./FolderTree";
 import type { Panel } from "./panels";
@@ -479,6 +480,9 @@ export function DeckTile({
   /** The caption's words, drawn in the button at rest and again under the field — see
    *  {@link CAPTION_LINE}. One node, so the two drawings cannot come to say different things. */
   const caption = <DeckCaption deck={deck} sizeProblem={sizeProblem} />;
+  /** The chip turns only what this tile shows — never the deck's `lastVariant`, the list the
+   *  editor opens on (issue #1769, `tileLists.ts`). */
+  const toggleTileList = useTileLists((s) => s.toggle);
 
   return (
     // The two scale variables are set here, on the tile's own root, so everything drawn inside it
@@ -751,7 +755,7 @@ export function DeckTile({
         bracketLabel={bracketLabel}
         edgeTaken={edgeTaken}
         overflow={overflow}
-        onToggleList={() => decks.setVariant.mutate({ id, variant: otherList(tileList(deck)) })}
+        onToggleList={() => toggleTileList(id)}
       />
 
       {/* Invisible until the tile is hovered or holds the caret — a wall of art is not a wall
@@ -1208,6 +1212,7 @@ function ArtMarks({
   /** Turn a theory deck's tile to its other list; absent where the chip is only a reading. */
   onToggleList?: () => void;
 }) {
+  useTileListOf(deck.id); // redrawn when this deck's chip is pressed
   const hasMarks = badge !== null || bracketLabel !== null;
   const tagsHidden = reserve !== null && deck.tags.length > 0;
   if (!hasMarks && deck.tags.length === 0) return null;
@@ -1275,7 +1280,8 @@ function ArtMarks({
         <span className={cn(TILE_MARK, BADGE_PLACE)}>{badge}</span>
       )}
       {/* A theory deck's chip is the tile's switch between its two lists (`tileList`): the
-          bold word is the list the count, the verdict and the colour bar are read from. A
+          gold word is the list the count, the verdict and the colour bar are read from. It is
+          the tile's own choice and never the list the deck opens on (issue #1769). A
           button only where a host hands it `onToggleList` — the Playtesting lobby's wall only
           picks decks, so there it says which list is showing and nothing more. */}
       {badge === "THEORY | ACTUAL" && (
@@ -1384,6 +1390,7 @@ function TagHover({ tags, edgeTaken }: { tags: readonly string[]; edgeTaken: boo
  * the list the tile's `THEORY | ACTUAL` chip shows ({@link tileList}).
  */
 function DeckCaption({ deck, sizeProblem }: { deck: DeckRow; sizeProblem: string | null }) {
+  useTileListOf(deck.id); // redrawn when this deck's chip is pressed
   return (
     <>
       {deck.formatName ?? deck.formatKey}

@@ -389,6 +389,60 @@ describe("PlaytestBoard's opponent", () => {
     expect(onAct).toHaveBeenLastCalledWith({ type: "control", id: elves.id, seat: "opponent" });
   });
 
+  // Issue #1770: any number of counters at once, rather than a press a counter.
+  it("sets a permanent's counters in one go from its menu's Set counters…", async () => {
+    const { view, elves, ragavan } = turnFive();
+    const { onAct } = setup(sandboxed(view));
+    fireEvent.contextMenu(within(yours()).getByRole("button", { name: /^Llanowar Elves/ }));
+    await screen.findByRole("menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Counters/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set counters…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Counters on Llanowar Elves" });
+    const plus = within(dialog).getByRole("spinbutton", { name: "+1/+1 counters" });
+    expect(plus).toHaveFocus();
+    fireEvent.change(plus, { target: { value: "4" } });
+    fireEvent.keyDown(plus, { key: "Enter" });
+    expect(onAct).toHaveBeenLastCalledWith({
+      type: "counters",
+      id: elves.id,
+      kind: "+1/+1",
+      delta: 4,
+    });
+    expect(screen.queryByRole("dialog", { name: "Counters on Llanowar Elves" })).toBeNull();
+
+    // An opponent's permanent too: every sandbox row is any card's the table shows.
+    fireEvent.contextMenu(within(theirs()).getByRole("button", { name: /^Ragavan/ }));
+    await screen.findByRole("menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Counters/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set counters…" }));
+    expect(
+      await screen.findByRole("dialog", { name: `Counters on ${ragavan.name}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the Counters dialog down when its card leaves the table", async () => {
+    const { view } = turnFive();
+    const { rerender } = setup(sandboxed(view));
+    fireEvent.contextMenu(within(yours()).getByRole("button", { name: /^Llanowar Elves/ }));
+    await screen.findByRole("menu");
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Counters/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Set counters…" }));
+    await screen.findByRole("dialog", { name: "Counters on Llanowar Elves" });
+
+    const gone = sandboxed({
+      ...view,
+      you: {
+        ...view.you,
+        battlefield: view.you.battlefield.filter((c) => c.name !== "Llanowar Elves"),
+      },
+    });
+    rerender(gone);
+    expect(screen.queryByRole("dialog", { name: "Counters on Llanowar Elves" })).toBeNull();
+    // And it stays down when the card comes back with the same id (an undo).
+    rerender(sandboxed(view));
+    expect(screen.queryByRole("dialog", { name: "Counters on Llanowar Elves" })).toBeNull();
+  });
+
   // Issue #1521: the opponent's graveyard offers what the reader's own does, sandbox permitting.
   it.each([
     ["a click", fireEvent.click],

@@ -77,9 +77,9 @@ the pin, the hybrid model, the goldfish, the table's pieces) and
 - **The game plays on by itself until the reader decides** (`advance`): the AI takes its own
   decisions through phase's `run_ai_actions`, the goldfish its own through `fish_answer`, and the
   reader's priority is passed for them except where `stops_here` stops them (their main phase, a
-  step they asked for, the opponent's spell — or their own, held (`setHold`) — combat on them
-  before blocks (#1774: crew a Vehicle) or after blocks, when they could respond). The reader is
-  stopped only at a `PlaytestStage`. A new stop is a new stage or a new `stops_here` rule, never a pause elsewhere in `advance` — the one exception is a sandbox edit's own decision
+  step they asked for, the opponent's spell — or their own, held (`setHold`) — or combat after
+  attacks and after blocks when they could respond). The reader is stopped only at a `PlaytestStage`. A new stop is a new stage or a new `stops_here`
+  rule, never a pause elsewhere in `advance` — the one exception is a sandbox edit's own decision
   (`play_on`'s `held`, below), which keeps the reader where they already were.
 - **The sandbox is a setting, checked in `run`** (`is_sandbox`). `SetSandbox`, like `SetStops` and
   `SetHold`, is taken at any stage, plays nothing on and is not remembered by undo. Off, every hand edit is
@@ -158,8 +158,8 @@ the pin, the hybrid model, the goldfish, the table's pieces) and
 
 - **phase's reducer is the authority on the draft** (`draft_core::session::apply`): passing, rounds,
   what a pick may name, the table's size. Never move a card between packs or pools in this crate.
-  Modes map onto phase's kinds — `quick` and `cube` are `Quick`, `sealed` is `Sealed`,
-  `commander` is `CommanderDraft`, `winston` is `Winston`, `pod` is its `PodFormat`'s (`booster`
+  Modes map onto phase's kinds — `quick`, `cube` and `chaos` (`SetLayout::Chaos` of `seat_sets`)
+  are `Quick`, `sealed` `Sealed`, `commander` `CommanderDraft`, `winston` `Winston`, `pod` its `PodFormat`'s (`booster`
   `Premier`, `commander` `CommanderDraft`, `winston` `Winston`) with `DraftSeat::Bot` seats — and
   its procedure table bounds the table: 2 to 8 seats from sets, any number for a cube (a cube
   source), six boosters for sealed, 3 to 8 for Commander, 2 to 4 and three boosters for Winston.

@@ -55,14 +55,43 @@ function choiceOf(choice: ScannerDecision["choices"][number]): ScannerTrayChoice
   };
 }
 
+/** Collector numbers as a reader counts them: `9` before `10`, `117` before `117a`. */
+const COLLECTOR_ORDER = new Intl.Collator("en", { numeric: true });
+
+/**
+ * The order a waiting row offers its printings in (issue #1764): **each set together, and within a
+ * set the lower collector number first** — on the left of the desktop tile's strip and the phone's
+ * grid. Printings of one set the picture cannot tell apart (a card and its Surge Foil, a
+ * borderless and its serialized twin) are the pick a reader makes hundreds of times in a sitting,
+ * and the session ranks them by crop evidence that can flip between two scans of the same card —
+ * so the press the reader wants moved from left to right at random. The higher number is the
+ * fancier treatment, so it lands on the right every time.
+ *
+ * **The sets keep the session's order**, each where its best-ranked printing stood: between sets
+ * the evidence is the only ranking there is. This is a presentation order and nothing more — it
+ * never names a printing (the provisional one is still the session's best, {@link rowFromDecision}),
+ * so it is not the evidence-free guess the printing-evidence design refuses (PR #1224). The sort is
+ * stable, so choices with no label (no set, no number) keep the session's order among themselves.
+ */
+export function pickOrder(choices: readonly ScannerTrayChoice[]): ScannerTrayChoice[] {
+  const setRank = new Map<string, number>();
+  for (const c of choices) if (!setRank.has(c.setCode)) setRank.set(c.setCode, setRank.size);
+  return [...choices].sort(
+    (a, b) =>
+      (setRank.get(a.setCode) ?? 0) - (setRank.get(b.setCode) ?? 0) ||
+      COLLECTOR_ORDER.compare(a.collectorNumber, b.collectorNumber),
+  );
+}
+
 /**
  * One decision as one row.
  *
- * **An ambiguous decision carries every candidate and wears the first one provisionally.** The
- * row needs *some* printing to draw a picture and a name while it waits, and the session ranks its
- * choices best first, so the head of that list is the honest placeholder. The row still counts as
- * unresolved — {@link unresolvedCount} reads `choices`, never the provisional id — so the commit
- * refuses it until a reader picks.
+ * **An ambiguous decision carries every candidate and wears the session's first one
+ * provisionally.** The row needs *some* printing to draw a picture and a name while it waits, and
+ * the session ranks its choices best first, so the head of that list is the honest placeholder.
+ * The choices themselves are kept in {@link pickOrder}, so the press a reader wants stays put
+ * between scans. The row still counts as unresolved — {@link unresolvedCount} reads `choices`,
+ * never the provisional id — so the commit refuses it until a reader picks.
  *
  * An ambiguous decision with no choices at all has nothing to offer and nothing to wait for; it
  * files as the printing the decision named, exactly as a resolved one does.
@@ -78,8 +107,8 @@ export function rowFromDecision(
   now: number,
   key: string,
 ): ScannerTrayRow {
-  const choices = d.outcome === "ambiguous" ? d.choices.map(choiceOf) : [];
-  const head = choices[0];
+  const ranked = d.outcome === "ambiguous" ? d.choices.map(choiceOf) : [];
+  const head = ranked[0];
   const finishes = head ? (head.finishes ?? []) : d.finishes;
   return {
     key,
@@ -91,7 +120,7 @@ export function rowFromDecision(
     finish: head ? defaults.finish : fitFinish(defaults.finish, finishes),
     finishes,
     quantity: 1,
-    choices,
+    choices: pickOrder(ranked),
     addedAt: now,
   };
 }

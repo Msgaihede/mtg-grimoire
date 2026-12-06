@@ -337,8 +337,11 @@ export function useWishlist({
   /**
    * The box, read as Scryfall's query syntax — the free text and the typed predicates.
    *
-   * **This surface has no tag wiring**, so a tag term folds back into the free text rather than
-   * being dropped: see {@link searchTerms}, which is the whole rule and the whole reason.
+   * **This surface has no chip row**, so a typed tag (`atag:"star trek"`, `otag:ramp`) travels as
+   * a predicate Rust resolves by name in SQL rather than through `tag_resolve`: see
+   * {@link searchTerms}, which is the whole rule and the whole reason. Until issue #1765 it folded
+   * into the free text, which this list answers with a `LIKE` over the wish's own name — so a tag
+   * search here matched no wish at all.
    *
    * Nothing new is owed to `filterKey` below: `debouncedText` is already a segment of it and
    * these two fields are a pure function of that string.

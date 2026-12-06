@@ -101,23 +101,17 @@ it.
 
 The owner's choice of 2026-10-13, Arena's arrangement. With priority, the reader is stopped:
 
-| Where                                                               | Stage     | When                                 |
-| ------------------------------------------------------------------- | --------- | ------------------------------------ |
-| Their own main phase, the stack empty                               | `main`    | Always                               |
-| A step they asked to stop at (`setStops`), the stack empty          | `respond` | Once per step                        |
-| The opponent's spell or ability on top of the stack                 | `respond` | If they have something they could do |
-| Combat attacking them, once attackers are declared, the stack empty | `respond` | If they have something they could do |
-| Combat, once blockers are declared, the stack empty                 | `respond` | If they have something they could do |
-| Their own spell or ability on top, holding priority                 | `respond` | If they have something they could do |
+| Where                                                      | Stage     | When                                 |
+| ---------------------------------------------------------- | --------- | ------------------------------------ |
+| Their own main phase, the stack empty                      | `main`    | Always                               |
+| A step they asked to stop at (`setStops`), the stack empty | `respond` | Once per step                        |
+| The opponent's spell or ability on top of the stack        | `respond` | If they have something they could do |
+| Combat, once attackers are declared, the stack empty       | `respond` | If they have something they could do |
+| Combat, once blockers are declared, the stack empty        | `respond` | If they have something they could do |
+| Their own spell or ability on top, holding priority        | `respond` | If they have something they could do |
 
 "Something they could do" is phase's `has_meaningful_priority_action`: a spell or ability other
 than a mana ability. Without one there is nothing to decide, and the stop would only cost a click.
-**Attacked, the reader is stopped before blocks** (issue #1774): once attackers are declared at
-them — at them, a planeswalker of theirs or a battle they protect (phase's `defending_player`) —
-they get priority before blockers are declared (CR 508.2), the one moment to make a blocker that
-is not one yet: crew a Vehicle (CR 702.122a), flash in a creature, or remove an attacker. Until
-then the game passed that priority for them and the first stop was the block itself, too late to
-crew.
 **The reader's own spell on top does not stop them unless they hold priority**: it resolves, as on
 Arena. **Holding priority** (issue #1751, phase's client's full-control toggle,
 `SetPriorityPassingMode`) is a setting, `setHold { on }`, read back as `view.hold`: on, their own
@@ -182,9 +176,8 @@ with no deck of the reader's in it.
 - **The AI seats** are every opponent, one `run_ai_actions` batch for all of them: phase plays each
   seat whose decision it is, including an attack of one AI on another and its blocks.
 - **Stops are per side, not per opponent.** `PlaytestStop.seat` stays `Seat`: an `opponent` stop
-  stops on each opponent's turn. The smart stops are unchanged: any opponent's spell on top, any
-  combat attacking the reader before blocks, and any combat after blocks, when the reader could
-  answer it.
+  stops on each opponent's turn. The smart stops are unchanged: any opponent's spell on top, and
+  any combat after attacks and after blocks, when the reader could answer it.
 - **Attacks name a player.** `PlaytestAttacker.players` lists the players a creature can attack,
   and a `PlaytestAttackPair` carries `player`, the one attacked when `target` is `null`. From the
   reader, a `null` player is the first opponent the creature can attack.
@@ -521,16 +514,15 @@ checkpoint is dropped: the spell is cast, and the AI may already be answering it
 2026-10-17: **off by default against the AI, on against the goldfish**, and the reader's to turn on
 or off at any stage. Like `setStops` it changes nothing on the table, plays nothing on, and is not
 remembered by undo. Its actions are a hand on the table: move a card anywhere, tap, untap all,
-counters, token copies, preset tokens, draw, mill, shuffle, life totals and the pool's mana — phase's debug actions,
+counters, counters on each creature, token copies, preset tokens, draw, mill, shuffle, life totals and the pool's mana — phase's debug actions,
 which the engine permits for the reader's seat (`debug_permitted`) and never for the AI's.
 
 - **Off,** every one of them is refused: "That changes the game by hand. Turn the sandbox on in the
   game menu to do it." `run` checks it first (`is_sandbox`), so no action slips past.
 - **On,** they are taken **wherever the game waits on the reader to play or to declare** (issue
   #1522, 2026-11-10; until then the main phase only): their main phase, `respond` — the opponent's
-  spell, combat attacking them before blocks, combat after blocks, or any step they stopped at,
-  so a reader who wants to change the table in the opponent's upkeep sets a stop there — and the
-  `attack` and `block` steps (`edit`).
+  spell, combat after attacks or after blocks, or any step they stopped at, so a reader who wants to change the
+  table in the opponent's upkeep sets a stop there — and the `attack` and `block` steps (`edit`).
   phase's `apply` takes a debug action whatever it waits for, and re-reads the declare steps'
   attackers and blockers after one (`refresh_combat_declaration_waiting_for`), so a creature
   tapped by hand mid-declaration is no longer offered. Tap the last one that could attack and phase
@@ -582,6 +574,17 @@ a planeswalker its loyalty and a battle its defense (CR 306.5b, 310.4b), phase's
 `intrinsic_etb_counters` added after the move (`enter_with_counters`). phase's debug move is inert
 and left them off, so a planeswalker put down had 0 loyalty and could never pay for a loyalty
 ability — its emblem's among them. Counters only: a put still fires no enter trigger.
+
+**A counter on each creature is one press** (`countersEach { kind, delta, everyone }`, issue #1773):
+the game menu's "Counters on your creatures" and "Counters on every creature" put one of a kind on
+— or take one off — each creature on the battlefield, the reader's own or every player's. Its
+kinds are the two P/T counters, shield and stun (CR 122.1c, 122.1d) and phase's keyword counters
+(`KEYWORD_COUNTERS`, CR 122.1b), each by the name `parse_counter_type` reads; a removal row is
+offered for every kind those creatures carry. A creature is the engine's (its types after layers,
+so an animated land is one), a phased-out one is passed over (CR 702.26b), and so is one with
+none of the kind to take; nothing left to change is a refusal. One edit is one fact,
+`countersEach { kind, delta, creatures, everyone }` — "Put a +1/+1 counter on each of your 4
+creatures" — and one undo.
 
 The AI may well notice: it reads the state as it is. Tokens wear each deck's own printings, every
 seat's ([goldfish.md](goldfish.md#the-table), _A token wears the deck's printing_). The hybrid model
@@ -1112,6 +1115,18 @@ facts are found as a run of `step.happened`, and the end takes the rest.
     (`players.ts`' `controlSeats`: every player still in the game but the table's own) — "Gain
     control", "Give control to the opponent", a submenu of them at a four-player table. An
     opponent's card is never dragged, and their hand and library stay counts.
+  - **Counters by the number** (issue #1770): a permanent's Counters submenu adds or removes one
+    +1/+1, -1/-1, loyalty or charge counter a row, and ends in **Set counters…** — the Counters
+    dialog (`table/CountersDialog.tsx`, its arithmetic `table/counterTotals.ts`). A row a kind —
+    those four, then any other the card carries — each a stepper whose number is the **total** the
+    card is left with, typed or stepped, and a last row whose kind is typed too (time, oil, …),
+    spelled as phase parses one (`typedKind`: lower case, "counters" dropped — "Time" would be a
+    custom counter, not phase's time counter). Apply, or Enter in any field, sends one `counters`
+    action per kind whose total changed, its `delta` the difference: phase adds a positive delta
+    whole and takes a negative one off down to none, and each kind is one undo. The caret starts
+    in the kind the card carries, else the one its type takes (`likelyKind`: loyalty, +1/+1,
+    charge). Like a library's dialog it stays up across a busy engine (`editsAfterBusy`), and it
+    goes down for good when its card leaves the table.
 - **Your cards:** a double-click or a drop on the table plays a card from the hand or the command
   zone, and "Activate ability" heads a battlefield card's menu. **A click on a permanent the rules
   let tap for mana (`canTapForMana`) taps it for mana**, sandbox or not, and "Tap for mana" is on

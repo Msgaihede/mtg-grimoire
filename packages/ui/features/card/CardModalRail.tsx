@@ -75,6 +75,13 @@ export interface RailCounts {
   decks: number;
   /** Copies in the deck row the card was opened out of, or `null` outside a deck. */
   deck: number | null;
+  /**
+   * Copies of this **card** — any printing, any pile — in the list the deck editor behind the
+   * modal is drawing, or `null` when no editor is on screen (issue #1776). Not {@link deck}: that
+   * is one row, and this is the answer to "is it already in my deck?", which a card opened out of
+   * the docked search column asks with no row behind it. `0` is drawn — it is the answer.
+   */
+  inDeck: number | null;
 }
 
 /**
@@ -329,6 +336,7 @@ export function CardModalRail({
           <GrimoireFigure label="Owned" value={counts.owned} />
           <GrimoireFigure label="Wished" value={counts.wished} />
           <GrimoireFigure label="In decks" value={counts.decks} />
+          {counts.inDeck !== null && <GrimoireFigure label="In this deck" value={counts.inDeck} />}
         </dl>
         {deckLine !== null && <p className="text-xs text-dim">{deckLine}</p>}
       </section>

@@ -16,6 +16,7 @@ import {
   needsFinishCount,
   nextDecisionKey,
   pickChoice,
+  pickOrder,
   readyRows,
   removeRow,
   rowFromDecision,
@@ -220,6 +221,72 @@ describe("tray", () => {
     const row = rowFromDecision(ambiguous, { finish: "nonfoil" }, 1, "a");
     expect(row.cardId).toBe(ambiguous.choices[0].id);
     expect(row.choices.map((c) => c.cardId)).toEqual(ambiguous.choices.map((c) => c.id));
+  });
+
+  describe("the order a waiting row offers its printings (issue #1764)", () => {
+    /** A choice of `set` and `number`, its id the two together so a test can read the order. */
+    const choice = (set: string, number: string): ScannerDecision["choices"][number] => ({
+      ...ambiguous.choices[0],
+      id: `${set}-${number}`,
+      label: { ...ambiguous.choices[0].label!, set, number },
+    });
+    const offered = (...choices: ScannerDecision["choices"]) =>
+      rowFromDecision({ ...ambiguous, choices }, { finish: "nonfoil" }, 1, "a").choices.map(
+        (c) => c.cardId,
+      );
+
+    it("puts the lower collector number of one set first, whichever the evidence ranked first", () => {
+      // A card and its Surge Foil: the same picture, the crops' lead flipping between scans.
+      const plain = choice("pip", "117");
+      const surge = choice("pip", "617");
+      expect(offered(plain, surge)).toEqual(["pip-117", "pip-617"]);
+      expect(offered(surge, plain)).toEqual(["pip-117", "pip-617"]);
+    });
+
+    it("counts collector numbers as a reader does", () => {
+      expect(offered(choice("sld", "1000"), choice("sld", "99a"), choice("sld", "99"))).toEqual([
+        "sld-99",
+        "sld-99a",
+        "sld-1000",
+      ]);
+    });
+
+    it("keeps each set where its best-ranked printing stood, its printings together", () => {
+      expect(
+        offered(
+          choice("m10", "146"),
+          choice("2x2", "300"),
+          choice("m10", "133"),
+          choice("2x2", "117"),
+        ),
+      ).toEqual(["m10-133", "m10-146", "2x2-117", "2x2-300"]);
+    });
+
+    it("still wears the evidence's best printing provisionally", () => {
+      const surge = choice("pip", "617");
+      const row = rowFromDecision(
+        { ...ambiguous, choices: [surge, choice("pip", "117")] },
+        { finish: "nonfoil" },
+        1,
+        "a",
+      );
+      expect(row.cardId).toBe("pip-617");
+      expect(row.collectorNumber).toBe("617");
+      expect(row.choices.map((c) => c.cardId)).toEqual(["pip-117", "pip-617"]);
+    });
+
+    it("leaves choices with no label in the session's order", () => {
+      const unlabelled = (id: string) => ({ ...ambiguous.choices[0], id, label: null });
+      expect(offered(unlabelled("b"), unlabelled("a"))).toEqual(["b", "a"]);
+      // The pure order says the same of rows already in the tray.
+      const rows = rowFromDecision(
+        { ...ambiguous, choices: [unlabelled("b"), unlabelled("a")] },
+        { finish: "nonfoil" },
+        1,
+        "a",
+      ).choices;
+      expect(pickOrder(rows).map((c) => c.cardId)).toEqual(["b", "a"]);
+    });
   });
 
   it("settles an Unknown finish when the picked printing exists in only one", () => {

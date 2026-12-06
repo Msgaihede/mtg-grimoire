@@ -81,13 +81,17 @@ export const DECK_KIND_LABEL: Record<DeckKind, string> = {
  * `Recently removed` — and a control that quietly refiles a collection is exactly what a caption
  * is for. `theory`'s press moves cards between two lists and says so; `regular`'s moves nothing
  * and therefore promises nothing.
+ *
+ * **And `virtual`'s promises the way back** (issue #1768): the switch records which copies it
+ * parked, and leaving Virtual takes every one still waiting in `Recently removed` back into the
+ * deck — so a reader who pressed it by mistake is told, before pressing, that it can be undone.
  */
 export const DECK_KIND_HINT: Record<DeckKind, string> = {
   regular: "One list, checked against your collection.",
   theory:
     "Theory is the plan, Actual is what you've sleeved up. Switching moves your list into Theory and leaves Actual empty.",
   virtual:
-    "For a deck you don't own: no collection, wishlist or missing counts. Switching moves this deck's copies to Recently removed.",
+    "For a deck you don't own: no collection, wishlist or missing counts. Switching moves this deck's copies to Recently removed; switching back returns them.",
 };
 
 /** Which kind this deck is. See the module doc for the table and for the impossible row. */
