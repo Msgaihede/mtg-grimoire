@@ -30,6 +30,36 @@
   change is *for* — `reset::clear_decks` no longer sweeps a directory at all. `cache_clear` keeps
   its two (`data/images/`, `data/tmp/`) and is unchanged.
 
+## [0.76.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.75.0...v0.76.0) (2026-12-06)
+
+
+### Features
+
+* **draft:** add a Chaos Draft mode with a random set per pack ([#1787](https://github.com/Msgaihede/mtg-grimoire/issues/1787)) ([94d0324](https://github.com/Msgaihede/mtg-grimoire/commit/94d03240c9f025f775682b69d3b2e34a019bb0d4)), closes [#1771](https://github.com/Msgaihede/mtg-grimoire/issues/1771)
+* **light:** draw a deck as a wall of cards, with pinch-to-zoom ([#1779](https://github.com/Msgaihede/mtg-grimoire/issues/1779)) ([317a450](https://github.com/Msgaihede/mtg-grimoire/commit/317a45088da35a46af09deec953f9a58e83d72a4))
+* **light:** draw a deck as a wall of cards, with pinch-to-zoom ([#1788](https://github.com/Msgaihede/mtg-grimoire/issues/1788)) ([317a450](https://github.com/Msgaihede/mtg-grimoire/commit/317a45088da35a46af09deec953f9a58e83d72a4))
+* mark cards already in the open deck on the card modal and the phone's Add cards ([#1786](https://github.com/Msgaihede/mtg-grimoire/issues/1786)) ([e94c10f](https://github.com/Msgaihede/mtg-grimoire/commit/e94c10f0172e1fd4244fd15a5b878f936422ea40)), closes [#1776](https://github.com/Msgaihede/mtg-grimoire/issues/1776)
+* **playtest:** give and take a player's counters by hand ([#1775](https://github.com/Msgaihede/mtg-grimoire/issues/1775)) ([eff01ed](https://github.com/Msgaihede/mtg-grimoire/commit/eff01ed1d7200f68c9cbdfc16dbd097893d510fb))
+* **playtest:** give and take a player's counters by hand ([#1775](https://github.com/Msgaihede/mtg-grimoire/issues/1775)) ([5d54fdf](https://github.com/Msgaihede/mtg-grimoire/commit/5d54fdf90996e14a4b4ad97190e46af69257ca57))
+* **playtest:** put a counter on each creature in one press ([#1792](https://github.com/Msgaihede/mtg-grimoire/issues/1792)) ([112dac1](https://github.com/Msgaihede/mtg-grimoire/commit/112dac18baf9a1ec965634f0296ddc0a240f0c30)), closes [#1773](https://github.com/Msgaihede/mtg-grimoire/issues/1773)
+* **playtest:** set any number of counters at once ([#1784](https://github.com/Msgaihede/mtg-grimoire/issues/1784)) ([e39b501](https://github.com/Msgaihede/mtg-grimoire/commit/e39b5013b751b4ba1ebab1b92b7497fde2750f1b)), closes [#1770](https://github.com/Msgaihede/mtg-grimoire/issues/1770)
+
+
+### Bug Fixes
+
+* **decks:** make the tile's THEORY | ACTUAL chip display only ([#1783](https://github.com/Msgaihede/mtg-grimoire/issues/1783)) ([a4ca848](https://github.com/Msgaihede/mtg-grimoire/commit/a4ca8481f2a5e732ecdb22afa095318863e61b52)), closes [#1769](https://github.com/Msgaihede/mtg-grimoire/issues/1769)
+* **decks:** switching a deck to Virtual and back restores its card assignments ([#1791](https://github.com/Msgaihede/mtg-grimoire/issues/1791)) ([9ee2a7c](https://github.com/Msgaihede/mtg-grimoire/commit/9ee2a7c3915680b4c2ca774e283e44abaff34013))
+* drop a deck row's finish when swapped onto a printing not sold in it ([#1781](https://github.com/Msgaihede/mtg-grimoire/issues/1781)) ([8e33884](https://github.com/Msgaihede/mtg-grimoire/commit/8e338842d658909a71cd42261bfd40a1000db266)), closes [#1766](https://github.com/Msgaihede/mtg-grimoire/issues/1766)
+* **playtest:** stop an attacked reader before blocks so a Vehicle can be crewed ([3bb34fd](https://github.com/Msgaihede/mtg-grimoire/commit/3bb34fd9aec26b751628959104a7742958707fd0)), closes [#1774](https://github.com/Msgaihede/mtg-grimoire/issues/1774)
+* **playtest:** stop the reader after attackers are declared, before blocks ([#1789](https://github.com/Msgaihede/mtg-grimoire/issues/1789)) ([50937e0](https://github.com/Msgaihede/mtg-grimoire/commit/50937e03f16532c32f7de9753a5f11a4e7e24d0e)), closes [#1767](https://github.com/Msgaihede/mtg-grimoire/issues/1767)
+* **scanner:** order a waiting row's printings by set and collector number ([#1785](https://github.com/Msgaihede/mtg-grimoire/issues/1785)) ([a3a2341](https://github.com/Msgaihede/mtg-grimoire/commit/a3a2341296927ed969153ebf40197029b50b1296)), closes [#1764](https://github.com/Msgaihede/mtg-grimoire/issues/1764)
+* Scryfall syntax in every card filter box — atag:/otag: on the wishlist and collection, deck notes, printings ([#1790](https://github.com/Msgaihede/mtg-grimoire/issues/1790)) ([029cf4e](https://github.com/Msgaihede/mtg-grimoire/commit/029cf4edd6593431ae7177e6c60fd987ca494a29))
+
+
+### Performance Improvements
+
+* **scanner:** lighten the phone's scan loop — finish mark out, 3 networks on Android ([#1795](https://github.com/Msgaihede/mtg-grimoire/issues/1795)) ([8b8fded](https://github.com/Msgaihede/mtg-grimoire/commit/8b8fded2fc2e90b6ee5e3c1bbbd7e78372c10407))
+
 ## [0.75.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.74.0...v0.75.0) (2026-11-26)
 
 
