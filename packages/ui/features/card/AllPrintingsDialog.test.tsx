@@ -235,8 +235,8 @@ beforeEach(() => {
   printingGroupBy.mockReset().mockResolvedValue(null);
   setPrintingGroupBy.mockReset().mockResolvedValue(undefined);
   deckGet.mockReset().mockResolvedValue({ deck: { id: 4, name: "Burn" }, cards: [] });
-  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1 });
-  deckSplitPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1 });
+  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1, finish: null });
+  deckSplitPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1, finish: null });
   collectionAdd.mockReset();
   wishlistAdd.mockReset();
   // The shape `wishlist_set_printing` answers: an `EntryChange`, whose `id` is the row that now
@@ -790,7 +790,7 @@ describe("AllPrintingsDialog", () => {
    */
   it("says a fold and stays open, so the sentence can be read", async () => {
     cardPrintings.mockResolvedValue(page([p("a", "lea"), p("b", "leb")]));
-    deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 3 });
+    deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 3, finish: null });
     const user = userEvent.setup();
     renderDialog();
     open({ cardId: "card-1", oracleId: "o1", name: "Sol Ring", deck: slot });
