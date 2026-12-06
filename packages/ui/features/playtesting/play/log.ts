@@ -364,6 +364,35 @@ function countersSentence(
     : `${card} has ${plural(count, `${kind} counter`)}`;
 }
 
+/**
+ * Counters put on, or taken off, each creature in one press (issue #1773): "Put a +1/+1 counter on
+ * each of your 4 creatures", "Put two shield counters on each of 6 creatures", "Removed a stun
+ * counter from 3 of your creatures". A removal names only the creatures that had one to take.
+ */
+function countersEachSentence(kind: string, delta: number, creatures: number, everyone: boolean) {
+  const n = Math.abs(delta);
+  const what =
+    n === 1
+      ? `${/^[aeiou]/i.test(kind) ? "an" : "a"} ${kind} counter`
+      : `${spelled(n)} ${kind} counters`;
+  if (delta > 0) {
+    const on =
+      creatures === 1
+        ? everyone
+          ? "the one creature"
+          : "your one creature"
+        : `each of ${everyone ? "" : "your "}${creatures} creatures`;
+    return `Put ${what} on ${on}`;
+  }
+  const from =
+    creatures === 1
+      ? everyone
+        ? "one creature"
+        : "one of your creatures"
+      : `${creatures}${everyone ? "" : " of your"} creatures`;
+  return `Removed ${what} from ${from}`;
+}
+
 /** "Added two green mana to your pool", "Took one colorless mana from your pool". */
 function manaSentence(kind: GameManaKind, delta: number) {
   const n = spelled(Math.abs(delta));
@@ -442,6 +471,8 @@ export function playtestSentence(
       return "Untapped everything";
     case "counters":
       return countersSentence(h.seat, h.name, h.kind, h.count, opponents);
+    case "countersEach":
+      return countersEachSentence(h.kind, h.delta, h.creatures, h.everyone);
     case "shuffled":
       return "Shuffled the library";
     case "manaChanged":
@@ -605,6 +636,7 @@ export function playtestKind(h: PlaytestHappened): LogKind {
     case "untappedAll":
       return "tap";
     case "counters":
+    case "countersEach":
       return "counter";
     case "shuffled":
       return "shuffle";

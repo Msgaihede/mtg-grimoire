@@ -4376,6 +4376,11 @@ impl Playtest {
                 );
                 Ok(())
             }
+            PlaytestAction::CountersEach {
+                kind,
+                delta,
+                everyone,
+            } => self.counters_each(&kind, delta, everyone, out),
             PlaytestAction::TokenCopy { id } => {
                 // A copy of anyone's card is the reader's own token.
                 let id = ObjectId(id);
@@ -4582,6 +4587,68 @@ impl Playtest {
                 name,
                 from,
                 to,
+            },
+        );
+        Ok(())
+    }
+
+    /// The sandbox's `CountersEach` (issue #1773): a counter of `kind` on, or off, each creature
+    /// on the battlefield — the reader's own, or with `everyone` every player's — as one edit and
+    /// one fact. A creature is the engine's (its card types after layers, CR 613: an animated land
+    /// is one), never a type line read here. One with none of that kind to take is passed over,
+    /// and so is a phased-out one (CR 702.26b) and any card the reader may not edit; none left to
+    /// change is a refusal, which changes nothing.
+    fn counters_each(
+        &mut self,
+        kind: &str,
+        delta: i32,
+        everyone: bool,
+        out: &mut Log,
+    ) -> Result<(), String> {
+        if delta == 0 {
+            return Err("Put on or take off at least one counter.".into());
+        }
+        let counter_type = parse_counter_type(kind);
+        let phrase = counter_type.display_phrase().into_owned();
+        let creatures: Vec<ObjectId> = self
+            .state
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&id| {
+                self.editable(id).is_ok_and(|o| {
+                    o.card_types
+                        .core_types
+                        .contains(&engine::types::card_type::CoreType::Creature)
+                        && !o.is_phased_out()
+                        && (everyone || o.controller == self.you)
+                        && (delta > 0 || o.counters.get(&counter_type).is_some_and(|n| *n > 0))
+                })
+            })
+            .collect();
+        if creatures.is_empty() {
+            return Err(match (delta > 0, everyone) {
+                (true, true) => "There are no creatures on the battlefield.".into(),
+                (true, false) => "You control no creatures.".into(),
+                (false, true) => format!("No creature has a {phrase} counter."),
+                (false, false) => format!("None of your creatures has a {phrase} counter."),
+            });
+        }
+        let count = u32::try_from(creatures.len()).unwrap_or(u32::MAX);
+        for object_id in creatures {
+            self.debug(DebugAction::ModifyCounters {
+                object_id,
+                counter_type: counter_type.clone(),
+                delta,
+            })?;
+        }
+        out.own(
+            self.you,
+            PlaytestHappened::CountersEach {
+                kind: phrase,
+                delta,
+                creatures: count,
+                everyone,
             },
         );
         Ok(())
@@ -5209,6 +5276,7 @@ fn is_sandbox(action: &PlaytestAction) -> bool {
             | PlaytestAction::Tap { .. }
             | PlaytestAction::UntapAll
             | PlaytestAction::Counters { .. }
+            | PlaytestAction::CountersEach { .. }
             | PlaytestAction::TokenCopy { .. }
             | PlaytestAction::CreateToken { .. }
             | PlaytestAction::Draw { .. }

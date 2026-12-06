@@ -43,7 +43,7 @@ import { LibraryDialog } from "../table/LibraryDialog";
 import { LifePlate } from "../table/LifePlate";
 import { LifeCommitsContext, type LifeCommits } from "../table/lifeCommits";
 import { ManaTableView } from "../table/ManaTable";
-import { gameMenu } from "../table/menus";
+import { creaturesOf, gameMenu } from "../table/menus";
 import { OpeningHand } from "../table/OpeningHand";
 import { HelpPanel, LogPanel } from "../table/Panels";
 import { CommandZone, ExileZone, GraveyardZone, LibraryZone } from "../table/ZonePile";
@@ -951,6 +951,10 @@ export function PlaytestBoard({
                         canRedo: view.canRedo && !busy,
                         sandbox: view.sandbox,
                         hold: view.hold,
+                        creatures: {
+                          yours: creaturesOf(view.you.battlefield),
+                          theirs: view.opponents.flatMap((o) => creaturesOf(o.battlefield)),
+                        },
                       },
                 playing: playing && !frozen,
                 sandbox: edits,
