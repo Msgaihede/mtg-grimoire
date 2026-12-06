@@ -960,8 +960,13 @@ tray as it is** (`tray.latest()`), and `TrayPanel`'s `onRows` takes an updater, 
 bumps the newest row instead **only when that row names the same printing, has no pick pending, and
 is in the finish a new row would start in** — the collection's grain includes the finish. An
 **ambiguous** decision becomes a row carrying every candidate as small whole cards to press, wearing
-the first provisionally (§8 item 6); the camera keeps running while it waits, and *More printings…*
-opens the app's all-printings dialog with a `pick` that hands the printing back. **A card that lands
+the session's first provisionally (§8 item 6); the camera keeps running while it waits, and *More printings…*
+opens the app's all-printings dialog with a `pick` that hands the printing back. **The candidates
+are drawn each set together, the lower collector number first** (issue #1764, `tray.ts`'s
+`pickOrder`): a card and its Surge Foil look alike, and the crops' lead between them flips from
+scan to scan, so ranking alone moved the press a reader wanted between left and right. The sets
+keep the session's order; the order names no printing, so the provisional one is still the
+session's best. **A card that lands
 takes the tray back to its top** (issue #1320, `tray.ts`'s `headLanded`, heard through
 `reader/useHeadLanded.ts`).
 
