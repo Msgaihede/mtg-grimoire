@@ -90,8 +90,9 @@ pub fn bundled() -> Files<'static> {
 }
 
 /// The set symbol and collector band files in this crate's `models/`, compiled in (~21 MB):
-/// what [`Evidence::load`] reads beside [`bundled`], whose `neural.json` says how.
-#[cfg(feature = "bundled")]
+/// what [`Evidence::load`] reads beside [`bundled`], whose `neural.json` says how. Its own feature,
+/// `bundled-evidence`: the desktop carries it and Android does not (issue #1777).
+#[cfg(feature = "bundled-evidence")]
 pub fn bundled_evidence() -> EvidenceFiles<'static> {
     EvidenceFiles {
         symbol_net: Cow::Borrowed(include_bytes!("../models/symbol.onnx")),

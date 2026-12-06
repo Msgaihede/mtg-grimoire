@@ -77,14 +77,17 @@ export type GrabFrame = (
 ) => Promise<Uint8Array | null>;
 
 /**
- * One video frame as the pump wants it when it keeps full frames for a run, or when a verdict
- * asked for a full frame (`wants_full`): the frame it sends, and `kept`, the same draw at the
- * camera's resolution up to {@link EVIDENCE_MAX_WIDTH} wide — `null` where that encode produced
- * nothing, and the run then keeps the pump's own frame and the scanner gets the frame alone.
+ * One video frame as the pump wants it when it keeps full frames for a run: the frame it sends,
+ * and `kept`, the same draw at the camera's resolution up to {@link EVIDENCE_MAX_WIDTH} wide.
+ *
+ * **`kept` is still encoding when the grab answers** (issue #1777): the pump sends `frame` at once
+ * and waits for `kept` only once the scanner has answered, so the large encode runs beside the
+ * round trip rather than in front of it. It resolves `null` where that encode produced nothing,
+ * and the run then keeps the pump's own frame; it never rejects.
  */
 export interface GrabbedKept {
   frame: Uint8Array;
-  kept: Uint8Array | null;
+  kept: Promise<Uint8Array | null>;
 }
 
 /**
@@ -219,15 +222,9 @@ const emptyRun = viewMemory<number>("scanner.standing-empty-run");
  * (`keepFullFrames`): each frame is then drawn off the video once, at up to
  * {@link EVIDENCE_MAX_WIDTH} wide, and the pump's frame is made from that same draw, so the
  * picture kept and the picture judged are one moment of the video. That costs one more encode a
- * frame, which is why a page that cannot send pays none of it. Nothing is turned into text until
- * a reader presses.
- *
- * **And it sends the scanner a full-resolution copy when a verdict asks** (`wants_full`): the
- * finish mark — the collector line's ★ or • — is measured on the camera's own pixels, because in
- * the pump's frame the separator is three or four pixels across. The frame after such a verdict
- * goes with its full copy behind it, out of the same draw: the copy the run keeps where the page
- * keeps them, or one {@link GrabKept} grab for that frame alone where it does not — which the run
- * does not keep, since a run is one size of picture. Every other frame is sent alone, as before.
+ * frame, which is why a page that cannot send pays none of it, and that encode runs beside the
+ * scanner's round trip, never in front of it (issue #1777). Nothing is turned into text until a
+ * reader presses.
  */
 export function useScanLoop({
   videoRef,
@@ -242,8 +239,8 @@ export function useScanLoop({
   live: boolean;
   grabFrame?: GrabFrame;
   /**
-   * The grab every frame uses while `keepFullFrames` is on, and the frame after a verdict's
-   * `wants_full` uses while it is off. Injectable for {@link GrabFrame}'s reason.
+   * The grab every frame uses while `keepFullFrames` is on, in place of `grabFrame`. Injectable
+   * for {@link GrabFrame}'s reason.
    */
   grabKept?: GrabKept;
   /**
@@ -306,12 +303,6 @@ export function useScanLoop({
 
   const inFlightRef = useRef(false);
   const tripsRef = useRef<number[]>([]);
-  /**
-   * The last taken verdict's `wants_full`: the next frame goes with its full-resolution copy. A
-   * ref for `lastSeqRef`'s reason. `false` at a start and wherever the evidence is cleared — the
-   * session has just forgotten the card it was asking about, and its next verdict says again.
-   */
-  const wantsFullRef = useRef(false);
   /**
    * The `decision_seq` of the last verdict this loop took, or `null` before the first one since the
    * camera started — which makes that first number a baseline when the start's reset was refused
@@ -386,7 +377,6 @@ export function useScanLoop({
     evidenceRef.current += 1;
     setVerdict(null);
     sinceDecisionRef.current = Infinity;
-    wantsFullRef.current = false;
     // A reader who pressed Reset asked for the next decision to be news — the card in front of
     // the lens included.
     heldRef.current = null;
@@ -439,8 +429,6 @@ export function useScanLoop({
     // A camera that has just started has seen no number yet; see `lastSeqRef`.
     lastSeqRef.current = null;
     sinceDecisionRef.current = Infinity;
-    // Nor has it been asked for a full frame: the start's reset forgets the card that asked.
-    wantsFullRef.current = false;
     // Nor has it sent a frame: a run is one stream's, start to press.
     runRef.current = [];
     // Whether this stream's run outlives it — asked now, as it begins (see `holdRun`).
@@ -480,14 +468,8 @@ export function useScanLoop({
         // the request's below, because a frame that never became bytes was never in flight.
         let bytes: Uint8Array | null;
         const evidence = evidenceRef.current;
-        /** The full-resolution copy the run keeps, where the page keeps one. */
-        let full: Uint8Array | null = null;
-        /**
-         * The full-resolution copy this frame is sent with, when the last verdict asked for one
-         * (`wants_full`) — read once, here, so the grab and the send agree on it.
-         */
-        const wantsFull = wantsFullRef.current;
-        let sendFull: Uint8Array | null = null;
+        /** The full-resolution copy the run keeps, still encoding, where the page keeps one. */
+        let full: Promise<Uint8Array | null> | null = null;
         // Which size of picture the grab is for — see `keptSizeRef`.
         const keptSize = keptSizeRef.current;
         // When this frame is the video's: both grabs draw it on the call and encode afterwards,
@@ -499,18 +481,6 @@ export function useScanLoop({
             const got = await grabKeptRef.current(video, SEND_PX, PUMP_QUALITY);
             bytes = got?.frame ?? null;
             full = got?.kept ?? null;
-            // **A copy, never the run's own array.** The web host transfers what it is handed
-            // to its scanner's Worker, which detaches it; the run would be left holding an empty
-            // frame where its full copy was. One copy, once in a while — the frames after a
-            // verdict that asked, not every frame.
-            if (wantsFull) sendFull = full?.slice() ?? null;
-          } else if (wantsFull) {
-            // A page that keeps no full frames draws this one's — frame and copy out of one draw
-            // of the video, so the copy is the picture the frame was cut from — and sends it. The
-            // run keeps the pump's frame, as it does for every frame of a page like this.
-            const got = await grabKeptRef.current(video, SEND_PX, PUMP_QUALITY);
-            bytes = got?.frame ?? null;
-            sendFull = got?.kept ?? null;
           } else {
             bytes = await grabRef.current(video, SEND_PX, PUMP_QUALITY);
           }
@@ -539,23 +509,18 @@ export function useScanLoop({
         // zero-length the moment the call is made. A ring that kept `bytes` would be full of
         // frames on the desktop and full of nothing in a browser, with no error anywhere — so it
         // keeps a copy, on every host alike. A frame's worth of bytes copied nine times a second,
-        // which is small beside the encode that made them. **The full-resolution frame is kept
-        // as it is**: what goes to the scanner beside a frame is a copy of it (`sendFull`, above),
-        // so nothing can detach the run's; and one grabbed across a change of `keepFullFrames` is
-        // not this run's size, and is kept out of it.
+        // which is small beside the encode that made them — and taken where a full copy is on its
+        // way too, because that encode can still come to nothing. **The full-resolution frame is
+        // kept as it is**: it never goes to the scanner, so nothing can detach it; and one grabbed
+        // across a change of `keepFullFrames` is not this run's size, and is kept out of it.
         const sameSize = keptSize === keptSizeRef.current;
-        const kept = full ?? bytes.slice();
+        const own = bytes.slice();
         // Which run this frame is sent into — see `runEpochRef`. Noted here, as it goes out, and
         // not at the grab: a frame grabbed before a break and sent after it is judged after it.
         const epoch = runEpochRef.current;
         const t0 = performance.now();
         try {
-          // The frame alone, as every frame was before the finish mark — or with its full copy
-          // behind it, on the frame after a verdict that asked.
-          const answer =
-            sendFull === null
-              ? await ipc.scannerFrame(bytes)
-              : await ipc.scannerFrame(bytes, sendFull);
+          const answer = await ipc.scannerFrame(bytes);
           const ms = performance.now() - t0;
           const trips = tripsRef.current;
           trips.push(ms);
@@ -565,7 +530,14 @@ export function useScanLoop({
           setRoundTripMs(ms);
           setRate((1000 * trips.length) / trips.reduce((a, b) => a + b, 0));
           setVerdict(answer);
-          wantsFullRef.current = answer.wants_full;
+          // **The full copy is waited for here, after the verdict is drawn** (issue #1777): its
+          // encode ran beside the round trip, and the outline never waits on it. The pump does —
+          // the next frame is not grabbed until it lands — so a phone slower to encode than to
+          // judge holds one large encode in flight, never a pile of them. The clock above was
+          // read before this wait, so `ms` stays the scanner's round trip.
+          const kept = (full === null ? null : await full.catch(() => null)) ?? own;
+          if (stopped) return;
+          if (evidence !== evidenceRef.current) continue;
           // The frame joins the run exactly where its verdict is taken, and nowhere else: a
           // frame whose answer was dropped above, or refused below, was never part of what the
           // scanner is seen to have said. Nor does one that was on the wire across `breakRun`:
@@ -735,10 +707,12 @@ async function defaultGrabKept(
     Math.max(1, Math.round(source.height * scale)),
   );
   if (small === null) return null;
-  const [frame, kept] = await Promise.all([
-    jpegOf(small, quality),
-    jpegOf(source, EVIDENCE_QUALITY),
-  ]);
+  // Both encodes start now, the frame's first, so a browser that encodes one at a time does the
+  // small one before the large; only the frame's is waited for (see `GrabbedKept`). The kept
+  // one's failure is a `null`, so a frame that never becomes bytes leaves no rejection behind.
+  const encoding = jpegOf(small, quality);
+  const kept = jpegOf(source, EVIDENCE_QUALITY).catch(() => null);
+  const frame = await encoding;
   if (frame === null) return null;
   return { frame, kept };
 }

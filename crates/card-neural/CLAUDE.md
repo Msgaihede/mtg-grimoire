@@ -50,7 +50,11 @@ For global repo workflow, style, and testing conventions, refer to:
 - Bytes in: [`Files`] holds `Cow`s, so a host that received owned buffers (a Worker's message)
   hands them over without a copy, and the gallery is read in place — a browser's memory is
   never given back.
-- `bundled` is for the native hosts only; the web fetches the files from the app origin.
+- `bundled` (the recogniser's four) is for the native hosts only, and `bundled-evidence` (the
+  evidence's four, which takes `bundled`) for the desktop alone: Android runs the recogniser
+  without the evidence since issue #1777 — two CNNs fewer on every voting frame and 21.6 MB off
+  the bundle, 77 printings settled rather than 87 with none wrong either way. The web fetches the
+  files from the app origin.
 
 ## 3. Mirror the arithmetic the numbers were measured with
 
@@ -62,7 +66,7 @@ from `neural.json`, not from code.
 ## 4. Checks
 
 `cargo test -p card-neural --features cli` and `cargo clippy -p card-neural --all-targets
---features cli,bundled -- -D warnings`; it is a workspace member, so `pnpm verify` runs both
+--features cli,bundled-evidence -- -D warnings`; it is a workspace member, so `pnpm verify` runs both
 without the features. `probe` runs the files on pictures:
 `cargo run --release -p card-neural --features cli --bin probe -- frame.jpg …`. Beside it,
 `--evidence-meta <json> --crops <dir>` saves the two crops (`<stem>.symbol.png`,

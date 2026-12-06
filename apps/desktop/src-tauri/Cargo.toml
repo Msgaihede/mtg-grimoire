@@ -99,11 +99,11 @@ tempfile = "3"
 # glue is the core's since the extraction's seventh step, which declares it the same way; this
 # line stays because the commands still name the crate's types (a frame's verdict, the filters).
 card-scanner = { path = "../../../crates/card-scanner", features = ["corpus"] }
-# The Neural scanner's four files and their printing evidence, compiled in (`bundled`, ~27 MB):
-# `scanner::compiled` hands `card_neural::bundled()` and `bundled_evidence()` to the core on
-# every build, because they are in git. A direct dependency for those two functions; the
-# recogniser itself reaches this host through `card-scanner`.
-card-neural = { path = "../../../crates/card-neural", features = ["bundled"] }
+# The Neural scanner's four files and their printing evidence, compiled in (`bundled-evidence`,
+# which takes `bundled`; ~48 MB): `scanner::compiled` hands `card_neural::bundled()` and
+# `bundled_evidence()` to the core on every build, because they are in git. A direct dependency
+# for those two functions; the recogniser itself reaches this host through `card-scanner`.
+card-neural = { path = "../../../crates/card-neural", features = ["bundled-evidence"] }
 # The engine with no window: what this host, the Android shell and the WASM build all link.
 # A workspace member, unlike the scanner. Modules arrive there a step at a time and `lib.rs`
 # re-exports each at the path it had here.

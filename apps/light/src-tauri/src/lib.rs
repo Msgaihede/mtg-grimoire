@@ -8,15 +8,12 @@
 //!   in the table's own words, and `packages/ui/lib/core` picks this transport by asking nothing of the
 //!   page (see [`HOST_MARK`]). **The scanner's commands are among them** (phase 7, step 7.3):
 //!   a camera frame is `core_call { name: "scanner_frame", args: {}, body: <the JPEG, base64> }`,
-//!   decoded here and judged by the core's session on the blocking pool — or, when the last
-//!   verdict asked for the full-resolution copy, `args: { "x-scanner-full": "<the frame's
-//!   length>" }` and the two JPEGs back to back in `body`, split by the core's `frame_from`.
-//!   This host needs nothing of its own for it — the page's camera is the WebView's, granted
+//!   decoded here and judged by the core's session on the blocking pool. This host needs nothing of its own for it — the page's camera is the WebView's, granted
 //!   through the manifest's `CAMERA` permission by wry's own `onPermissionRequest`, as the
 //!   pairing scanner's already is; the video is a `srcObject` and the frame a canvas `toBlob`
 //!   read as bytes, so the CSP is asked for neither `media-src` nor `blob:`. **It embeds the
-//!   Neural scanner's files** ([`carried`]), and the session names cards from the corpus's
-//!   labels;
+//!   Neural recogniser's files** ([`carried`]) — not the printing evidence's — and the session
+//!   names cards from the corpus's labels;
 //! - **the startup gate** the page waits on before it mounts ([`startup`]), answered inside
 //!   `core_call` because the core has no window to start;
 //! - **the `mtgimg` protocol**, answered by the core's [`grimoire_core::images::answer`] — the
@@ -380,13 +377,19 @@ pub(crate) fn spawn_downloads(state: &Arc<State>) {
 }
 
 /// What this host's binary carries of the scanner's files, for the core's
-/// `ScannerState::carry`: **the Neural scanner's four and their printing evidence's four.** They
-/// are in git (`crates/card-neural/models/`) and compiled in by `card_neural::bundled()` and
-/// `bundled_evidence()`, as the desktop's are.
+/// `ScannerState::carry`: **the Neural recogniser's four, and no printing evidence.** They are in
+/// git (`crates/card-neural/models/`) and compiled in by `card_neural::bundled()`.
+///
+/// The desktop also carries the set symbol and collector band nets (`bundled_evidence()`); a phone
+/// does not (issue #1777). They are two more CNNs on every frame that votes, which a phone's
+/// cores pay for in how fast the outline follows the card, and 21.6 MB of the bundle. Without them
+/// the session settles a printing from the recogniser's own neighbours: on the 124-scan replay set
+/// the card was right as often (119) and no printing was wrong either way; 87 printings were
+/// settled with the evidence and 77 without — the other ten land ambiguous, for the reader's pick.
 fn carried() -> grimoire_core::scanner::Embedded {
     grimoire_core::scanner::Embedded {
         neural: Some(card_neural::bundled()),
-        neural_evidence: Some(card_neural::bundled_evidence()),
+        neural_evidence: None,
     }
 }
 
