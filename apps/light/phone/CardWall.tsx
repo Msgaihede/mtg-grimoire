@@ -33,6 +33,12 @@ export interface WallItem {
    * writes `…, 3 copies` onto the end of this.
    */
   pressLabel: string;
+  /**
+   * Copies of this **card** — any printing, any pile — already in the deck the wall is adding to
+   * (issue #1776). Only the deck's Add cards sheet fills it (`inDeckByOracle` over the deck's
+   * rows); absent or `0` draws no mark. Said in the tile's name by the tile, like {@link count}.
+   */
+  inDeck?: number;
 }
 
 /** How close to the end of what is loaded the reader gets before more is asked for. */

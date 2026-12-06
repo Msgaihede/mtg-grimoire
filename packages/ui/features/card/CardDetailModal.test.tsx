@@ -1174,6 +1174,39 @@ it("draws the grimoire figures from one read, and asks for no list to do it", as
   expect(deckIdsPlaying).not.toHaveBeenCalled();
 });
 
+/**
+ * Issue #1776: a card opened from the deck editor's docked search column says how many copies of
+ * it the list on screen already holds — by **card** (oracle id), every printing and every pile —
+ * read under the editor's own `deck_get` key, and not at all while no editor is mounted.
+ */
+it("counts the open deck's copies of the card while a deck editor is on screen", async () => {
+  deckGet.mockResolvedValue({
+    ...deckDetail(),
+    cards: [
+      // Another printing of the same card, in two piles; and a different card, which must not count.
+      { id: 9, cardId: "c1-m10", oracleId: "o1", categoryId: 2, finish: null, quantity: 3 },
+      { id: 10, cardId: "c1", oracleId: "o1", categoryId: 3, finish: null, quantity: 1 },
+      { id: 11, cardId: "c2", oracleId: "o2", categoryId: 2, finish: null, quantity: 4 },
+    ],
+  });
+  useAppStore.getState().showDeckOnScreen(1, "theory");
+  useAppStore.getState().openCardFromDeckSearch("c1");
+  renderModal(null);
+  await screen.findByRole("dialog");
+
+  await waitFor(() => expect(figures("In this deck")).toEqual(["4", "4"]));
+  expect(deckGet).toHaveBeenCalledWith(1, "theory", "tcgplayer");
+});
+
+it("draws no in-this-deck figure when no deck editor is on screen", async () => {
+  renderModal("c1");
+  await screen.findByRole("dialog");
+  await waitFor(() => expect(figures("In decks")).toEqual(["0", "0"]));
+
+  expect(screen.queryByText("In this deck")).not.toBeInTheDocument();
+  expect(deckGet).not.toHaveBeenCalled();
+});
+
 it("keeps the collection rows on the collection surface, where the stepper writes to one", async () => {
   // **The judgement call this task turned on.** The figures moved to `card_holdings`, but
   // `collection_set_quantity` is addressed by a **row id** — so deleting the list read along with
