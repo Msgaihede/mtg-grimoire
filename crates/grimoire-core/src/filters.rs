@@ -181,8 +181,11 @@ pub enum PredicateField {
     /// the top level. The grammar never sends one at the top level, where free text keeps its
     /// own path; one that arrives there is answered by the same subquery.
     Text,
-    /// An oracle tag *named* (`otag:ramp`) inside a group, resolved in SQL by its normalised
-    /// name — the top level resolves tags through `tag_resolve` and the chip row instead.
+    /// An oracle tag *named* (`otag:ramp`), resolved in SQL by its normalised name — inside a
+    /// group from every box, and at the top level from the boxes with no chip row (the
+    /// collection, the wishlist and the rest of `searchTerms`' callers, issue #1765). A box with
+    /// a chip row resolves a top-level tag through `tag_resolve` and sends the slug in
+    /// [`CardFilters::oracle_tags`] instead.
     OracleTag,
     /// [`Self::OracleTag`]'s art twin, over the illustration.
     ArtTag,
@@ -2039,17 +2042,21 @@ pub(crate) fn exact_name_clause(column: &str, value: &str) -> Clause {
     )
 }
 
-/// An oracle or art tag **named inside a group** (`otag:ramp or otag:removal`), resolved in
-/// SQL by its normalised name.
+/// An oracle or art tag **named rather than picked** — inside a group (`otag:ramp or
+/// otag:removal`), or at the top level of a box with no chip row (`atag:"star trek"` in the
+/// wishlist, issue #1765) — resolved in SQL by its normalised name.
 ///
-/// The top level resolves a tag through `tags::query::run_tag_resolve` and hands this module
-/// a slug ([`picked_tags`]), so the chip row can name an unknown tag; a group has no chip per
-/// child to name it on, so the name is matched here against `slug_norm` with the same
-/// [`crate::slug::normalize`] that command uses — Scryfall's rule, exact after folding. Against
-/// the **closure** tables, for the chip arms' reason. An unknown name matches nothing, so
-/// inside an `or` the other branches still answer, and a name that normalises to nothing is no
-/// clause at all (the blank-child rule) — never `slug_norm = ''`, for `run_tag_resolve`'s
-/// reason. The art weight floor is a chip-row setting and is not applied here.
+/// The search page and the deck filter resolve a top-level tag through
+/// `tags::query::run_tag_resolve` and hand this module a slug ([`picked_tags`]), so their chip
+/// row can name an unknown tag; a group has no chip per child to name it on, and the
+/// collection's and the wishlist's boxes have no chip row at all, so the name is matched here
+/// against `slug_norm` with the same [`crate::slug::normalize`] that command uses — Scryfall's
+/// rule, exact after folding. Against the **closure** tables, for the chip arms' reason. An
+/// unknown name matches nothing: inside an `or` the other branches still answer, and standing
+/// alone it empties the list, the narrowing failing closed. A name that normalises to nothing
+/// is no clause at all (the blank-child rule) — never `slug_norm = ''`, for
+/// `run_tag_resolve`'s reason. The art weight floor is a chip-row setting and is not applied
+/// here.
 ///
 /// **`IS NOT NULL AND … IN (…)`, so a printing with no illustration is *false*, not NULL** —
 /// which is what lets `-atag:dragon` keep the 4 977 printings that have no `illustration_id`,

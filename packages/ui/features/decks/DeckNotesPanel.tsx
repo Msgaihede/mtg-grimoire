@@ -298,6 +298,7 @@ export const DeckNotesPanel = memo(function DeckNotesPanel({
 
   return (
     <NotesBand
+      deckId={deckId}
       open={open}
       onToggle={onToggle}
       focus={focus}
@@ -387,6 +388,9 @@ export interface NotesBandProps {
   notes: readonly DeckNote[];
   /** What the attach picker offers — see {@link attachableCards}. */
   attachable: readonly NoteCardChoice[];
+  /** The deck the band belongs to — what a typed search term in the attach picker's find box is
+   *  answered over ({@link NoteCardsDialog}). */
+  deckId: number;
   /**
    * The read has landed.
    *
@@ -453,6 +457,7 @@ type NotePanel =
  * greyed — there is no state of *this* card a press could honestly be refused for.
  */
 export function NotesBand({
+  deckId,
   open,
   onToggle,
   focus = null,
@@ -953,6 +958,7 @@ export function NotesBand({
 
       <NoteCardsDialog
         open={panel?.kind === "cards" && live !== null}
+        deckId={deckId}
         // `noteTitle` here rather than in the dialog, so the heading the picker draws and the
         // name the card it was opened from carries are one computation. The bare `Cards` is what
         // a prop evaluated on every render has to answer when there is no note — never a heading

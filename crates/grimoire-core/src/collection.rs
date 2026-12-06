@@ -7389,6 +7389,139 @@ mod tests {
         assert_eq!(by_name.total, 1, "the orphaned wish still answers its name");
     }
 
+    /// **Issue #1765: a tag typed at the top level narrows all three card searches.**
+    ///
+    /// `atag:"star trek"` in the wishlist's box answered nothing: the page folded the tag into
+    /// the free text, which this list answers with a `LIKE` over the wish's own name. The boxes
+    /// with no chip row now send a top-level tag as the `artTag`/`oracleTag` predicate a tag
+    /// inside an `or` has always been, and this is the check that `push_card_filters` answers
+    /// one standing alone, in every list that calls it, matched by name on `slug_norm` — any
+    /// spelling Scryfall accepts, and nothing for a name no tag has.
+    ///
+    /// **An orphan fails a positive tag and survives a negated one**: `filters::tag_clause` is
+    /// *false* rather than NULL for a row with no illustration or oracle id, so `-atag:` keeps
+    /// it, as it keeps a printing nobody has tagged — `ghost-trek` is not a Star Trek wish once
+    /// its printing has gone, and it is still on the list.
+    #[test]
+    fn a_top_level_tag_predicate_narrows_all_three_card_searches() {
+        let conn = seeded();
+        conn.execute_batch(
+            "UPDATE cards SET illustration_id = 'ill-trek' WHERE id = 'card-1';
+             UPDATE cards SET illustration_id = 'ill-bolt' WHERE id = 'bolt-lea';
+             INSERT INTO cards (id,oracle_id,name,set_code,collector_number,lang,layout,
+                 rarity,illustration_id,raw)
+             VALUES ('ghost-trek','o3','Ghost Trek','tst','2','en','normal','common',
+                 'ill-trek','{}');
+             INSERT INTO art_tags (slug,id,label,slug_norm)
+                 VALUES ('star-trek','a-1','Star Trek','startrek');
+             INSERT INTO art_tag_illustrations (illustration_id,slug,weight)
+                 VALUES ('ill-trek','star-trek','median');
+             INSERT INTO oracle_tags (slug,label,id,slug_norm)
+                 VALUES ('ramp','Ramp','o-1','ramp');
+             INSERT INTO oracle_tag_cards (oracle_id,slug) VALUES ('o2','ramp');",
+        )
+        .unwrap();
+
+        add_entry(&conn, &input("bolt-lea", "nonfoil", 1)).unwrap();
+        add_entry(&conn, &input("card-1", "nonfoil", 1)).unwrap();
+        add_entry(&conn, &input("ghost-trek", "nonfoil", 1)).unwrap();
+        for card_id in ["bolt-lea", "card-1", "ghost-trek"] {
+            crate::wishlist::add_wish(
+                &conn,
+                &crate::wishlist::WishInput {
+                    card_id: Some(card_id.to_owned()),
+                    quantity: 1,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        conn.execute("DELETE FROM cards WHERE id = 'ghost-trek'", [])
+            .unwrap();
+
+        let tag = |field, value: &str, negated| {
+            Some(vec![crate::filters::QueryPredicate {
+                field,
+                op: crate::filters::PredicateOp::Colon,
+                value: value.into(),
+                negated,
+                terms: Vec::new(),
+            }])
+        };
+        let art = |value: &str, negated| tag(crate::filters::PredicateField::ArtTag, value, negated);
+        let oracle =
+            |value: &str, negated| tag(crate::filters::PredicateField::OracleTag, value, negated);
+
+        let searched = |preds: Option<Vec<crate::filters::QueryPredicate>>| {
+            crate::search::run_search(
+                &conn,
+                &crate::search::SearchRequest {
+                    predicates: preds,
+                    limit: 50,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .total
+        };
+        let filed = |preds: Option<Vec<crate::filters::QueryPredicate>>| {
+            list_entries(
+                &conn,
+                &CollectionQuery {
+                    cards: crate::filters::CardFilters {
+                        predicates: preds,
+                        ..Default::default()
+                    },
+                    limit: 50,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .total
+        };
+        let wished = |preds: Option<Vec<crate::filters::QueryPredicate>>| {
+            crate::wishlist::list_wishes(
+                &conn,
+                &crate::wishlist::WishlistQuery {
+                    cards: crate::filters::CardFilters {
+                        predicates: preds,
+                        ..Default::default()
+                    },
+                    limit: 50,
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .total
+        };
+
+        assert_eq!(searched(None), 3, "bolt-lea, bolt-jp, card-1");
+        assert_eq!(filed(None), 3);
+        assert_eq!(wished(None), 3);
+
+        // The issue's own query, and two more spellings Scryfall folds onto the same tag.
+        for spelling in ["star trek", "star-trek", "STARTREK"] {
+            assert_eq!(searched(art(spelling, false)), 1, "{spelling}: card-1");
+            assert_eq!(filed(art(spelling, false)), 1, "{spelling}: the orphan has no art");
+            assert_eq!(wished(art(spelling, false)), 1, "{spelling}: nor the orphaned wish");
+        }
+
+        // `-atag:"star trek"`: bolt-jp has no illustration at all and is kept, as the orphan is.
+        assert_eq!(searched(art("star trek", true)), 2, "bolt-lea, bolt-jp");
+        assert_eq!(filed(art("star trek", true)), 2, "bolt-lea and the orphan");
+        assert_eq!(wished(art("star trek", true)), 2, "bolt-lea and the orphaned wish");
+
+        // The oracle side, keyed on the oracle id rather than the illustration.
+        assert_eq!(searched(oracle("ramp", false)), 1);
+        assert_eq!(filed(oracle("ramp", false)), 1);
+        assert_eq!(wished(oracle("ramp", false)), 1);
+
+        // A name no tag has is a narrowing that matches nothing — never a dropped term.
+        assert_eq!(searched(art("star wars", false)), 0);
+        assert_eq!(filed(art("star wars", false)), 0);
+        assert_eq!(wished(art("star wars", false)), 0);
+    }
+
     /// Every sort key is a *string interpolated into the statement*, so one that names a
     /// column or an alias the query does not have is a `prepare` error at run time — an
     /// empty list and an error dialog, not a differently-ordered one. `price` and `value`

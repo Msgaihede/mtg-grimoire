@@ -433,8 +433,9 @@ export function useCollection({
   /**
    * The box, read as Scryfall's query syntax — the free text and the typed predicates.
    *
-   * **This surface has no tag wiring**, so a tag term folds back into the free text rather than
-   * being dropped: see {@link searchTerms}, which is the whole rule and the whole reason.
+   * **This surface has no chip row**, so a typed tag (`atag:`, `otag:`) travels as a predicate
+   * Rust resolves by name in SQL rather than through `tag_resolve`: see {@link searchTerms},
+   * which is the whole rule and the whole reason (issue #1765).
    *
    * Nothing new is owed to `filterKey` below. `debouncedText` is already a segment of it and
    * these two fields are a pure function of that string, so a payload that changed without the
