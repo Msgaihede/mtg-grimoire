@@ -4873,8 +4873,10 @@ impl Playtest {
     /// - at a step they asked to stop at (`setStops`), once per step, the stack empty;
     /// - and, when they have something they could do (phase's `has_meaningful_priority_action`:
     ///   an instant, an ability, not a mana ability), whenever the opponent's spell or ability
-    ///   is on top of the stack, and in combat once blockers are declared — the combat trick's
-    ///   moment.
+    ///   is on top of the stack, in combat once attackers are declared that attack them (or a
+    ///   planeswalker or battle of theirs) — the defender's moment before blocks: crew a Vehicle
+    ///   to block with it (CR 702.122a), flash in a blocker, remove an attacker (issue #1774) —
+    ///   and in combat once blockers are declared — the combat trick's moment.
     ///
     /// Their own spell on top stops them only while they hold priority (`setHold`, issue #1751
     /// — phase's full control), and then only when they could respond: otherwise it resolves,
@@ -4901,10 +4903,17 @@ impl Playtest {
             .stack
             .last()
             .is_some_and(|top| top.controller != self.you || self.hold);
+        // CR 508.2 + CR 509.1: attackers are declared and the defending players get priority
+        // before any blocker is — the one window to make a blocker that is not one yet.
+        let attacked = s.stack.is_empty()
+            && s.phase == Phase::DeclareAttackers
+            && s.combat
+                .as_ref()
+                .is_some_and(|c| c.attackers.iter().any(|a| a.defending_player == self.you));
         let after_blocks = s.stack.is_empty()
             && s.phase == Phase::DeclareBlockers
             && s.combat.as_ref().is_some_and(|c| !c.attackers.is_empty());
-        (theirs || after_blocks) && has_meaningful_priority_action(s, &legal_actions(s))
+        (theirs || attacked || after_blocks) && has_meaningful_priority_action(s, &legal_actions(s))
     }
 
     /// What the goldfish does with whatever it is asked: nothing. It keeps its hand, passes every

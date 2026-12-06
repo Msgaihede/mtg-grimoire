@@ -101,16 +101,23 @@ it.
 
 The owner's choice of 2026-10-13, Arena's arrangement. With priority, the reader is stopped:
 
-| Where                                                      | Stage     | When                                 |
-| ---------------------------------------------------------- | --------- | ------------------------------------ |
-| Their own main phase, the stack empty                      | `main`    | Always                               |
-| A step they asked to stop at (`setStops`), the stack empty | `respond` | Once per step                        |
-| The opponent's spell or ability on top of the stack        | `respond` | If they have something they could do |
-| Combat, once blockers are declared, the stack empty        | `respond` | If they have something they could do |
-| Their own spell or ability on top, holding priority        | `respond` | If they have something they could do |
+| Where                                                               | Stage     | When                                 |
+| ------------------------------------------------------------------- | --------- | ------------------------------------ |
+| Their own main phase, the stack empty                               | `main`    | Always                               |
+| A step they asked to stop at (`setStops`), the stack empty          | `respond` | Once per step                        |
+| The opponent's spell or ability on top of the stack                 | `respond` | If they have something they could do |
+| Combat attacking them, once attackers are declared, the stack empty | `respond` | If they have something they could do |
+| Combat, once blockers are declared, the stack empty                 | `respond` | If they have something they could do |
+| Their own spell or ability on top, holding priority                 | `respond` | If they have something they could do |
 
 "Something they could do" is phase's `has_meaningful_priority_action`: a spell or ability other
 than a mana ability. Without one there is nothing to decide, and the stop would only cost a click.
+**Attacked, the reader is stopped before blocks** (issue #1774): once attackers are declared at
+them — at them, a planeswalker of theirs or a battle they protect (phase's `defending_player`) —
+they get priority before blockers are declared (CR 508.2), the one moment to make a blocker that
+is not one yet: crew a Vehicle (CR 702.122a), flash in a creature, or remove an attacker. Until
+then the game passed that priority for them and the first stop was the block itself, too late to
+crew.
 **The reader's own spell on top does not stop them unless they hold priority**: it resolves, as on
 Arena. **Holding priority** (issue #1751, phase's client's full-control toggle,
 `SetPriorityPassingMode`) is a setting, `setHold { on }`, read back as `view.hold`: on, their own
@@ -175,8 +182,9 @@ with no deck of the reader's in it.
 - **The AI seats** are every opponent, one `run_ai_actions` batch for all of them: phase plays each
   seat whose decision it is, including an attack of one AI on another and its blocks.
 - **Stops are per side, not per opponent.** `PlaytestStop.seat` stays `Seat`: an `opponent` stop
-  stops on each opponent's turn. The smart stops are unchanged: any opponent's spell on top, and
-  any combat after blocks, when the reader could answer it.
+  stops on each opponent's turn. The smart stops are unchanged: any opponent's spell on top, any
+  combat attacking the reader before blocks, and any combat after blocks, when the reader could
+  answer it.
 - **Attacks name a player.** `PlaytestAttacker.players` lists the players a creature can attack,
   and a `PlaytestAttackPair` carries `player`, the one attacked when `target` is `null`. From the
   reader, a `null` player is the first opponent the creature can attack.
@@ -520,8 +528,9 @@ which the engine permits for the reader's seat (`debug_permitted`) and never for
   game menu to do it." `run` checks it first (`is_sandbox`), so no action slips past.
 - **On,** they are taken **wherever the game waits on the reader to play or to declare** (issue
   #1522, 2026-11-10; until then the main phase only): their main phase, `respond` — the opponent's
-  spell, combat after blocks, or any step they stopped at, so a reader who wants to change the
-  table in the opponent's upkeep sets a stop there — and the `attack` and `block` steps (`edit`).
+  spell, combat attacking them before blocks, combat after blocks, or any step they stopped at,
+  so a reader who wants to change the table in the opponent's upkeep sets a stop there — and the
+  `attack` and `block` steps (`edit`).
   phase's `apply` takes a debug action whatever it waits for, and re-reads the declare steps'
   attackers and blockers after one (`refresh_combat_declaration_waiting_for`), so a creature
   tapped by hand mid-declaration is no longer offered. Tap the last one that could attack and phase
