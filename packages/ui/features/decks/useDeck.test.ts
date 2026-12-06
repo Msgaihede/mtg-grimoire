@@ -262,10 +262,10 @@ beforeEach(() => {
   // What a quick add wrote, which is what a sentence quotes and never the argument sent: the
   // copies recorded, the row they folded into, and what came off the wish.
   deckQuickAddToCollection.mockReset().mockResolvedValue({ copies: 2, entryId: 44, wishCopies: 1 });
-  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4 });
+  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 4, finish: null });
   // The same `SwapResult` shape, for the same reason: a finish change folds into whatever the
   // pile already holds of that finish, so the answer is the survivor's quantity.
-  deckSetCardFinish.mockReset().mockResolvedValue({ folded: false, quantity: 4 });
+  deckSetCardFinish.mockReset().mockResolvedValue({ folded: false, quantity: 4, finish: null });
   deckCardSetLabel.mockReset().mockResolvedValue(undefined);
   // A database that has never fetched the taxonomy — every card answers "no tags", which is
   // the state the app ships in and files every add by its type line. The tests that are about
@@ -1082,9 +1082,9 @@ describe("useDeck", () => {
     // than a line that disappears and comes back.
     expect(client.getQueryData(["decks", "detail", 4, "live", "tcgplayer"])).toEqual(DETAIL);
 
-    answer({ folded: true, quantity: 7 });
+    answer({ folded: true, quantity: 7, finish: null });
 
-    expect(await swap).toEqual({ folded: true, quantity: 7 });
+    expect(await swap).toEqual({ folded: true, quantity: 7, finish: null });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["decks"] });
   });
 
@@ -1881,7 +1881,7 @@ describe("useSwapFromPane", () => {
     });
 
     expect(deckSwapPrinting).toHaveBeenCalledWith(4, "p1", "p2", SIDE.id, "live", null);
-    expect(answer).toEqual({ folded: false, quantity: 4 });
+    expect(answer).toEqual({ folded: false, quantity: 4, finish: null });
   });
 
   /**
@@ -2293,12 +2293,32 @@ describe("re-anchoring the open card", () => {
   });
 
   /**
+   * **A swap that dropped the finish takes the open card with it** (issue #1766): the server
+   * answers the regular copy where the new printing is not sold in the row's foil, and a modal
+   * still addressing `foil` would be open on a row that no longer exists — or draw a phantom.
+   */
+  it("follows a row onto the regular copy when the new printing has no foil", async () => {
+    deckSwapPrinting.mockResolvedValue({ folded: false, quantity: 4, finish: null });
+    useAppStore.getState().openCardFromDeck({ ...OPEN, finish: "foil" });
+    const { result } = await openDeck();
+
+    await result.current.swapPrinting.mutateAsync({
+      fromCardId: "p1",
+      toCardId: "p2",
+      categoryId: MAIN.id,
+      finish: "foil",
+    });
+
+    expect(anchor()).toEqual({ ...OPEN, cardId: "p2", finish: null });
+  });
+
+  /**
    * **A fold needs no arm and this is what that claim means.** Swapping onto a printing the pile
    * already holds turns two rows into one, and the survivor is the row at `toCardId` — which is
    * exactly where a plain swap lands too, so one line covers both outcomes.
    */
   it("lands on the surviving row when a swap folded", async () => {
-    deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 7 });
+    deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 7, finish: null });
     useAppStore.getState().openCardFromDeck(OPEN);
     const { result } = await openDeck();
 

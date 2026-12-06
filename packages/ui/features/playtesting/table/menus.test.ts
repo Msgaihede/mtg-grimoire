@@ -187,6 +187,52 @@ describe("cardMenu", () => {
     });
   });
 
+  // Issue #1770: any number of counters in one go, in the board's dialog.
+  it("ends the Counters submenu with Set counters… when the board opens a dialog for it", () => {
+    const onCounters = vi.fn();
+    const turret = gameCard("Fire Nation Turret", { counters: [{ kind: "charge", count: 8 }] });
+    const counters = sub(
+      cardMenu({
+        card: turret,
+        ids: [turret.id, 901],
+        place: "battlefield",
+        sandbox: true,
+        onAct: vi.fn(),
+        onCounters,
+      }),
+      "Counters",
+    );
+    expect(labels(counters).slice(-1)).toEqual(["Set counters…"]);
+    act(counters, "Set counters…").onSelect();
+    // A pile's rows act on its top card.
+    expect(onCounters).toHaveBeenCalledWith(turret.id);
+
+    const without = sub(
+      cardMenu({
+        card: turret,
+        ids: [turret.id],
+        place: "battlefield",
+        sandbox: true,
+        onAct: vi.fn(),
+      }),
+      "Counters",
+    );
+    expect(labels(without)).not.toContain("Set counters…");
+    // The sandbox off has no Counters submenu at all, so no way to the dialog either.
+    expect(
+      labels(
+        cardMenu({
+          card: turret,
+          ids: [turret.id],
+          place: "battlefield",
+          sandbox: false,
+          onAct: vi.fn(),
+          onCounters,
+        }),
+      ),
+    ).not.toContain("Counters");
+  });
+
   it("offers the command zone only to a commander", () => {
     const onAct = vi.fn();
     const plain = gameCard("Sol Ring");

@@ -2123,6 +2123,15 @@ starts `Add …`), through `addCard` with `deckDefault`: the pile Deck settings 
 the card's Oracle tags file it under. The foot says what was added and how many of that printing the
 list now holds. The filters sheet opens over it, stacked inside its panel.
 
+**Each tile marks the copies the deck already holds** (issue #1776): the Decks glyph and a count, in
+the accent, backed, in the art's bottom-right corner — the one corner no other mark takes (the owned
+count is bottom-left, the finish chip top-right, a `⋯` top-left). It is the desktop docked search
+column's rule (issue #1672): `inDeckByOracle` over the list on screen, so **by card, not by
+printing**, and across every pile, Maybe and Sideboard included. `WallItem.inDeck` carries it and
+`WallTile` draws it, and says it in the tile's name (`…, 4 in this deck`), since the mark is
+`aria-hidden` inside the button. The desktop's card modal answers the same question in its *In your
+grimoire* block — `In this deck`, drawn whenever a deck editor is on screen (`AppState.deckOnScreen`).
+
 **The card sheet's `Add to <deck>`** sits at the top of the sheet when it is open over a deck page,
 and adds one copy of the printing on screen to **the list the page is showing**. That needed the
 list to be readable from outside the page: `PhoneFace` now holds each deck's switched list for the

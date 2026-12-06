@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Dialog } from "@grimoire/ui/components/Dialog";
 import type { DeckCore } from "@grimoire/ui/features/decks/useDeckCore";
+import { inDeckByOracle } from "@grimoire/ui/features/decks/inDeck";
 import {
   useCardSearch,
   type ColorKey,
@@ -37,6 +38,11 @@ import { ReceiptBar, type Receipt } from "./receipt";
  * `Undo`. **Each press also toasts** (`Added “Sol Ring” to “Atraxa”`): it is the desktop's docked
  * search panel, whose adds the owner's rule counts — one press, one copy, one toast. Not Quick Add,
  * which is a box typed into on the page, and not a stepper.
+ *
+ * **Each tile marks the copies the deck already holds** (issue #1776) — the Decks glyph and a
+ * count in the art's bottom-right corner, by card rather than by printing and across every pile,
+ * the desktop column's `inDeckByOracle` rule. The receipt's `N in this list` is the other
+ * question: that printing, after the press.
  *
  * The body is mounted only while the sheet is open (`Dialog` mounts children only then), so the
  * search asks nothing until a reader presses `Add cards`.
@@ -110,14 +116,23 @@ function Body({
   const [added, setAdded] = useState<string | null>(null);
   const where = deck.deck === null ? "the deck" : `“${deck.deck.name}”`;
 
+  // Copies of each card the list on screen already holds, by oracle id — the desktop's docked
+  // search column's rule (issue #1672), so a Bolt from another set marks this one too, and a card
+  // waiting in Maybe or the Sideboard counts: it is already somewhere in the deck (issue #1776).
+  const inDeck = useMemo(() => inDeckByOracle(cards), [cards]);
+
   // The tile's name says what its press does: this wall adds, where the Search page's opens.
   const items = useMemo(
     () =>
       search.rows.map((row) => {
         const item = searchItem(row, marketplace.currency);
-        return { ...item, pressLabel: `Add ${item.pressLabel}` };
+        return {
+          ...item,
+          pressLabel: `Add ${item.pressLabel}`,
+          inDeck: row.oracleId === null ? 0 : (inDeck.get(row.oracleId) ?? 0),
+        };
       }),
-    [search.rows, marketplace.currency],
+    [search.rows, marketplace.currency, inDeck],
   );
 
   const add = (item: WallItem) => {

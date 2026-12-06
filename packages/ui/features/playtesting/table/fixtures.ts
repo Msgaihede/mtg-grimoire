@@ -301,6 +301,18 @@ export function playLocally(seat: PlaytestSeat, action: PlaytestAction): Playtes
       v.mana = { ...v.mana, floating: { ...floating, [action.kind]: n } };
       break;
     }
+    case "counters":
+      // As phase's debug change: a delta added whole, or taken off down to none — a kind at none
+      // is gone, and the rest are sorted by kind, as `table.rs` sends them.
+      v.battlefield = v.battlefield.map((c) => {
+        if (c.id !== action.id) return c;
+        const had = c.counters.find((k) => k.kind === action.kind)?.count ?? 0;
+        const count = Math.max(0, had + action.delta);
+        const rest = c.counters.filter((k) => k.kind !== action.kind);
+        const counters = count === 0 ? rest : [...rest, { kind: action.kind, count }];
+        return { ...c, counters: counters.sort((a, b) => (a.kind < b.kind ? -1 : 1)) };
+      });
+      break;
     default:
       break;
   }

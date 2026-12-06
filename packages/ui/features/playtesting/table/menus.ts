@@ -21,6 +21,7 @@
  */
 import type { MenuAction, MenuItem } from "@/components/menu/types";
 import type { GameCard, GamePlace, PlaytestAction, PlaytestSeat, PlaytestView } from "@/lib/ipc";
+import { countOf } from "./counterTotals";
 import { FELTS } from "./playmats";
 import type { ControlSeat, Playmat, ZoneLook } from "./types";
 
@@ -53,11 +54,6 @@ function submenu(id: string, label: string, items: MenuItem[], disabled = false)
   return disabled ? action(id, label, () => {}, true) : { kind: "submenu", id, label, items };
 }
 
-/** How many counters of `kind` the card carries. */
-function counted(card: GameCard, kind: string): number {
-  return card.counters.find((c) => c.kind === kind)?.count ?? 0;
-}
-
 /**
  * The menu for a card, or for a pile of identical cards on the battlefield (`ids`, the pile's
  * engine ids, `ids[0]` its top). Everything but "Tap all" acts on the top card alone: moving a
@@ -80,6 +76,10 @@ function counted(card: GameCard, kind: string): number {
  * the caller does not open). On, every hand move follows, on whichever seat's card it is: the
  * engine puts an opponent's card in its owner's zones.
  *
+ * **A permanent's Counters submenu adds or removes one counter a row** — +1/+1, -1/-1, loyalty and
+ * charge — **and ends in "Set counters…"** when the board hands it `onCounters` (issue #1770): a
+ * dialog where any kind's total, a kind the menu does not name included, is typed in one go.
+ *
  * **`control` is who a permanent can be handed to** (the sandbox's `control`, issue #1713): every
  * player still in the game but the one whose table it lies on. The reader among them is "Gain
  * control" — an opponent's permanent taken, or the reader's own taken back; each other player is
@@ -94,6 +94,7 @@ export function cardMenu({
   sandbox,
   onAct,
   onActivate,
+  onCounters,
   control = [],
 }: {
   card: GameCard;
@@ -103,6 +104,12 @@ export function cardMenu({
   sandbox: boolean;
   onAct: Act;
   onActivate?: (id: number) => void;
+  /**
+   * Opens the board's Counters dialog on a card by its id (issue #1770): "Set counters…", last in
+   * a permanent's Counters submenu, where any kind's total is typed at once rather than stepped by
+   * one. None: no row.
+   */
+  onCounters?: (id: number) => void;
   /** The players a battlefield card can be put under the control of. None: no control rows. */
   control?: readonly ControlSeat[];
 }): MenuItem[] {
@@ -116,6 +123,14 @@ export function cardMenu({
       const tapWord = card.tapped ? "Untap" : "Tap";
       const counter = (kind: string, delta: number) => () =>
         onAct({ type: "counters", id, kind, delta });
+      // Any kind's total typed at once, in the board's dialog (issue #1770).
+      const setCounters: MenuItem[] =
+        onCounters === undefined
+          ? []
+          : [
+              { kind: "separator", id: "sepSet" },
+              action("setCounters", "Set counters…", () => onCounters(id)),
+            ];
       const items: MenuItem[] = [];
       if (card.canActivate) {
         items.push(
@@ -149,10 +164,10 @@ export function cardMenu({
             "removePlus",
             "Remove a +1/+1 counter",
             counter("+1/+1", -1),
-            counted(card, "+1/+1") === 0,
+            countOf(card, "+1/+1") === 0,
           ),
           action("addMinus", "Add a -1/-1 counter", counter("-1/-1", 1)),
-          ...(counted(card, "-1/-1") > 0
+          ...(countOf(card, "-1/-1") > 0
             ? [action("removeMinus", "Remove a -1/-1 counter", counter("-1/-1", -1))]
             : []),
           { kind: "separator", id: "sep" },
@@ -161,12 +176,13 @@ export function cardMenu({
             "removeLoyalty",
             "Remove a loyalty counter",
             counter("loyalty", -1),
-            counted(card, "loyalty") === 0,
+            countOf(card, "loyalty") === 0,
           ),
           action("addCharge", "Add a charge counter", counter("charge", 1)),
-          ...(counted(card, "charge") > 0
+          ...(countOf(card, "charge") > 0
             ? [action("removeCharge", "Remove a charge counter", counter("charge", -1))]
             : []),
+          ...setCounters,
         ]),
         action("copy", "Create a token copy", () => onAct({ type: "tokenCopy", id })),
         ...controlRows(control, pile, (player) => onAct({ type: "control", id, seat: player })),
