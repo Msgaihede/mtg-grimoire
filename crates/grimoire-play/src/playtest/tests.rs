@@ -1089,6 +1089,85 @@ fn a_reader_with_a_trick_is_stopped_after_blocks() {
         .is_some_and(|c| !c.blocks.is_empty()));
 }
 
+/// Issue #1774: attacked, the reader is stopped after attackers are declared and before blockers
+/// when they could act — a Vehicle crewed there (CR 702.122a, CR 508.2) blocks.
+#[test]
+fn an_attacked_reader_crews_a_vehicle_before_blocks_and_blocks_with_it() {
+    let found = engine(|| {
+        for seed in [3u64, 5, 7, 9, 11, 13, 15, 17] {
+            let mut you = green();
+            you.push(card(
+                "Test Wagon",
+                Some("{1}"),
+                "Artifact — Vehicle",
+                "Crew 1",
+                Some(("3", "3")),
+                "G",
+                1,
+            ));
+            let (mut game, _) = deal(you, seed);
+            let mut step = game.act(A::Keep { bottom: vec![] }).unwrap();
+            put_down(&mut game, "Test Wagon");
+            // The reader passes every turn and blocks nothing, until the AI attacks them.
+            for _ in 0..200 {
+                let before_blocks = step.view.stage == Stage::Respond
+                    && step.view.active != PlaytestPlayer::You
+                    && step.view.step == Some(PlaytestStopStep::Attackers)
+                    && step.view.stack.is_empty()
+                    && step
+                        .view
+                        .combat
+                        .as_ref()
+                        .is_some_and(|c| !c.attacks.is_empty() && c.blocks.is_empty());
+                if before_blocks {
+                    let wagon = find(&step.view.you.battlefield, "Test Wagon").unwrap();
+                    assert!(wagon.can_activate, "crew is offered: {wagon:?}");
+                    let wagon = wagon.id;
+                    let mut crewed = game.act(A::Activate { id: wagon }).expect("crew it");
+                    for _ in 0..10 {
+                        crewed = match crewed.view.stage {
+                            Stage::Block => return Some((step, crewed, wagon)),
+                            Stage::Prompt => game.act(A::Auto).unwrap(),
+                            Stage::Respond => game.act(A::Pass).unwrap(),
+                            other => panic!("crewed, then {other:?}"),
+                        };
+                    }
+                    panic!("never asked to block after crewing");
+                }
+                let action = match step.view.stage {
+                    Stage::Over => break,
+                    Stage::Main => {
+                        if find(&step.view.you.battlefield, "Llanowar Elves").is_none() {
+                            put_down(&mut game, "Llanowar Elves");
+                        }
+                        A::EndTurn
+                    }
+                    Stage::Attack => A::Attack { attacks: vec![] },
+                    Stage::Block => A::Block { blocks: vec![] },
+                    Stage::Respond => A::Pass,
+                    Stage::Prompt => A::Auto,
+                    Stage::Mulligan => A::Keep { bottom: vec![] },
+                    Stage::Watching => panic!("a step's own view is never a frame's"),
+                    Stage::Waiting => panic!("a game of one person never waits on another"),
+                };
+                step = game.act(action).expect("play on");
+            }
+        }
+        None
+    });
+    let (stopped, block, wagon) =
+        found.expect("the reader was stopped before blocks in an attack on them");
+    assert_eq!(stopped.view.phase, PlaytestPhase::Combat);
+    let block = block.view.block.expect("a block to declare");
+    assert!(
+        block
+            .blockers
+            .iter()
+            .any(|b| b.id == wagon && !b.attackers.is_empty()),
+        "the crewed Vehicle can block: {block:?}"
+    );
+}
+
 #[test]
 fn a_reader_with_a_trick_is_stopped_after_attacks_before_blocks() {
     let (attacked, cast, elves) = engine(|| {
