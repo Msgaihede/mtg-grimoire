@@ -69,6 +69,7 @@ export function OpponentArea({
   onUnpoint,
   onLook,
   onActivate,
+  onCounters,
   curses,
   onPointCard,
   className,
@@ -111,6 +112,8 @@ export function OpponentArea({
   onLook: (look: ZoneLook) => void;
   /** Activate one of their permanents the rules let the reader activate (`Battlefield`'s). */
   onActivate?: (id: number) => void;
+  /** Open the board's Counters dialog on one of their permanents (`Battlefield`'s). */
+  onCounters?: (id: number) => void;
   /** The permanents attached to this player — a Curse (`PlateFrame`'s). */
   curses?: readonly GameCard[];
   /** Point at a Curse's chip on the plate (`PlateFrame`'s). */
@@ -236,6 +239,7 @@ export function OpponentArea({
             across={across}
             control={control}
             onActivate={seat.out ? undefined : onActivate}
+            onCounters={onCounters}
             aim={seat.out ? undefined : aim}
             className="h-full w-full"
           />

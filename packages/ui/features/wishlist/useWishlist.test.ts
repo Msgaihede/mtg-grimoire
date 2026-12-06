@@ -168,6 +168,43 @@ describe("the border chips", () => {
   });
 });
 
+/**
+ * **Issue #1765: `atag:"star trek"` on the wishlist answered nothing.** The box parsed it, then
+ * folded the tag back into the free text — which this list answers with a `LIKE` over the wish's
+ * own name, so the motif became a search for wishes *called* "star trek". The tag now rides the
+ * wire as an `artTag` predicate, which Rust resolves by name against the card row the wish joins.
+ */
+describe("Scryfall's syntax in the wishlist box", () => {
+  it('sends atag:"star trek" as an art-tag predicate, with no free text left over', async () => {
+    const { result } = renderHook(() => useWishlist(), { wrapper });
+    await waitFor(() => expect(wishlistList).toHaveBeenCalled());
+
+    act(() => result.current.setText('atag:"star trek"'));
+
+    await waitFor(() => expect(lastQuery().predicates).toBeDefined());
+    expect(lastQuery().predicates).toEqual([
+      { field: "artTag", op: "colon", value: "star trek", negated: false },
+    ]);
+    expect(lastQuery()).not.toHaveProperty("text");
+    // The shelf counts and the header read the same scope, so the figures agree with the wall.
+    await waitFor(() => expect(lastCount().predicates).toEqual(lastQuery().predicates));
+  });
+
+  it("keeps the name search for the plain words beside a tag and a predicate", async () => {
+    const { result } = renderHook(() => useWishlist(), { wrapper });
+    await waitFor(() => expect(wishlistList).toHaveBeenCalled());
+
+    act(() => result.current.setText("kirk otag:ramp -cmc>=5"));
+
+    await waitFor(() => expect(lastQuery().predicates).toBeDefined());
+    expect(lastQuery().text).toBe("kirk");
+    expect(lastQuery().predicates).toEqual([
+      { field: "oracleTag", op: "colon", value: "ramp", negated: false },
+      { field: "cmc", op: "gte", value: "5", negated: true },
+    ]);
+  });
+});
+
 describe("the shelves it asks for", () => {
   /** A read before the folder list is a read for Not sorted alone, then a second one for the
    *  wall — a flash of the wrong page and a round trip thrown away. */

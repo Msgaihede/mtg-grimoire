@@ -12,6 +12,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { ipc, type DeckPipCosts, type DeckRow } from "@/lib/ipc";
 import type { PipCounts } from "@/lib/mana";
 import { deckPips, tilePips } from "./deckPips";
+import { useTileLists } from "./tileLists";
 
 /**
  * The pip distribution of every deck in `decks`, keyed by id — each from the list its tile is
@@ -46,7 +47,13 @@ export function useDeckPips(decks: readonly DeckRow[]): {
   const live = useMemo(() => deckPips(query.data ?? []), [query.data]);
   const theory = useMemo(() => deckPips(query.data ?? [], "theory"), [query.data]);
   /** `live` itself on a wall with no tile turned to its theory list, so the map is as still as it was. */
-  const byDeck = useMemo(() => tilePips(decks, live, theory), [decks, live, theory]);
+  /** The tiles turned to their plan (`tileLists.ts`): a chip press redraws the bars. */
+  const turned = useTileLists((s) => s.theory);
+  const byDeck = useMemo(
+    () => tilePips(decks, live, theory),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tilePips` reads `turned` through `tileList`
+    [decks, live, theory, turned],
+  );
 
   return {
     /**

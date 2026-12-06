@@ -601,7 +601,7 @@ beforeEach(() => {
   shareOpen.mockReset();
   deckList.mockReset().mockResolvedValue([]);
   deckGet.mockReset().mockResolvedValue(detail([]));
-  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1 });
+  deckSwapPrinting.mockReset().mockResolvedValue({ folded: false, quantity: 1, finish: null });
   collectionSummary.mockReset().mockResolvedValue({
     totalCards: 3,
     uniqueCards: 2,
@@ -1399,7 +1399,7 @@ it("announces a fold in the printings modal, and stays open so it can be read", 
   deckGet
     .mockResolvedValueOnce(detail([DECK_BOLT, OTHER_BOLT]))
     .mockResolvedValue(detail([SWAPPED_BOLT]));
-  deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 3 });
+  deckSwapPrinting.mockResolvedValue({ folded: true, quantity: 3, finish: null });
   cardPrintings.mockResolvedValue({ items: [ALPHA, M10], total: 2 });
   searchCards.mockResolvedValue({ items: [], total: 0, totalIsCapped: false });
   render(<App />);

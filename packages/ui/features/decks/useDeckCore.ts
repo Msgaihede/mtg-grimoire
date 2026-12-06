@@ -1650,7 +1650,9 @@ export function useDeckCore(
       toCardId: string;
       categoryId: number;
       /** Addresses the row and travels with it: the foil copy of the old printing becomes the
-       *  foil copy of the new one. The reader is choosing a printing, not an object. */
+       *  foil copy of the new one. The reader is choosing a printing, not an object — except
+       *  where the new printing is not sold in it, and the server answers the regular copy
+       *  (`SwapResult.finish`, issue #1766). */
       finish: DeckFinish;
     }) => ipc.deckSwapPrinting(opened(id), fromCardId, toCardId, categoryId, variant, finish),
     // The **fold** needs no arm: a swap onto a printing the pile already holds turns two rows
@@ -1658,10 +1660,12 @@ export function useDeckCore(
     // way. `AllPrintingsDialog` still says the fold in words, because a merged count is the one
     // outcome of that press nothing on screen explains; what it no longer has to do is re-point
     // the card underneath it.
-    onSuccess: (_result, { fromCardId, toCardId, categoryId, finish }) => {
+    onSuccess: (result, { fromCardId, toCardId, categoryId, finish }) => {
+      // The finish the row landed in, which is not the one it left where the new printing is
+      // not sold in it (issue #1766): a modal still addressing the old finish would lose its row.
       anchor.moved(
         { deckId: id, variant, cardId: fromCardId, categoryId, finish },
-        { cardId: toCardId },
+        { cardId: toCardId, finish: result.finish },
       );
       invalidate();
     },

@@ -37,13 +37,14 @@ import { PRESS } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Battlefield, tableCardWidth, type TablePick } from "../table/Battlefield";
 import { CommanderMat } from "../table/CommanderMat";
+import { CountersDialog } from "../table/CountersDialog";
 import { HandFan } from "../table/HandFan";
 import { INSPECT_WIDTH, Inspect, pointerAt } from "../table/Inspect";
 import { LibraryDialog } from "../table/LibraryDialog";
 import { LifePlate } from "../table/LifePlate";
 import { LifeCommitsContext, type LifeCommits } from "../table/lifeCommits";
 import { ManaTableView } from "../table/ManaTable";
-import { gameMenu, playerMenu } from "../table/menus";
+import { creaturesOf, gameMenu, playerMenu } from "../table/menus";
 import { OpeningHand } from "../table/OpeningHand";
 import { HelpPanel, LogPanel } from "../table/Panels";
 import { CommandZone, ExileZone, GraveyardZone, LibraryZone } from "../table/ZonePile";
@@ -327,6 +328,8 @@ export function PlaytestBoard({
   const [pointed, setPointed] = useState<{ pointed: Pointed; side: Side } | null>(null);
   const [panel, setPanel] = useState<"help" | "log" | null>(null);
   const [look, setLook] = useState<{ look: ZoneLook; side: PlaytestPlayer } | null>(null);
+  /** The permanent the Counters dialog was opened on, by its id (issue #1770). */
+  const [countering, setCountering] = useState<number | null>(null);
   const [playmat, setPlaymat] = useState<Playmat>(initialPlaymat);
   const [previewWidth, setPreviewWidth] = useState(INSPECT_WIDTH);
   const { menuClick } = useContextMenu();
@@ -737,6 +740,15 @@ export function PlaytestBoard({
    *  a graveyard or exile is public, and opens read-only without them. */
   const looking =
     look !== null && lookedAt !== undefined && (look.look.zone !== "library" || editsAfterBusy);
+  /**
+   * The permanent the Counters dialog is open on (issue #1770), as the view drawn now has it —
+   * whichever seat's battlefield holds it — while the sandbox's moves work or will once the engine
+   * answers (`editsAfterBusy`, as a library's dialog). A card gone from the table, or edits gone,
+   * puts the dialog down for good, so an undo that brings the card back does not reopen it.
+   */
+  const countered =
+    countering === null || view === null || !editsAfterBusy ? null : permanentOf(view, countering);
+  if (countering !== null && countered === null) setCountering(null);
   const goldfish = view?.goldfish ?? false;
   /** The goldfish's life has reached 0 on this turn of the reader's; `null` while it is above. */
   const deadOn = goldfish ? (opponent?.deadOn ?? null) : null;
@@ -853,6 +865,7 @@ export function PlaytestBoard({
                     onUnpoint={unpoint}
                     onLook={(l) => setLook({ look: l, side: seat.player })}
                     onActivate={replaying ? undefined : onActivate}
+                    onCounters={setCountering}
                     curses={cursesOn(seat, view)}
                     onPointCard={pointCard}
                   />
@@ -878,6 +891,7 @@ export function PlaytestBoard({
                   across={across[1]}
                   control={controlSeats(view, "opponent")}
                   onActivate={replaying ? undefined : onActivate}
+                  onCounters={setCountering}
                   aim={aims.tables.opponent}
                   className="h-full w-full"
                 />
@@ -908,6 +922,7 @@ export function PlaytestBoard({
                 marks={marks?.you}
                 pick={yourPick}
                 onActivate={onActivate}
+                onCounters={setCountering}
                 control={controlSeats(view, "you")}
                 across={across[0]}
                 carry={carry}
@@ -952,6 +967,10 @@ export function PlaytestBoard({
                         canRedo: view.canRedo && !busy,
                         sandbox: view.sandbox,
                         hold: view.hold,
+                        creatures: {
+                          yours: creaturesOf(view.you.battlefield),
+                          theirs: view.opponents.flatMap((o) => creaturesOf(o.battlefield)),
+                        },
                       },
                 playing: playing && !frozen,
                 sandbox: edits,
@@ -1470,6 +1489,14 @@ export function PlaytestBoard({
             }}
           />
         )}
+        {countered !== null && (
+          <CountersDialog
+            card={countered}
+            disabled={busy}
+            onAct={offer}
+            onClose={() => setCountering(null)}
+          />
+        )}
         <EndGameDialog
           open={conceding}
           title="Concede the game?"
@@ -1691,10 +1718,10 @@ function PlaytestHelp({
           <span className="text-dim">
             The sandbox is on. When the game waits on you, drag your cards anywhere, click a
             permanent to tap it (Shift-click taps the pile) and right-click any card for counters,
-            copies, moves and who controls it. Set any life total, and the mana in your pool;
-            right-click a player's life for poison, experience, energy, rad and tickets. Cards
-            the rules can't play are put down unpaid. To change a step the game passes, add a stop
-            there. Answer an open question first.
+            copies, moves and who controls it — Counters ▸ Set counters… types any number at once.
+            Set any life total, and the mana in your pool; right-click a player's life for poison,
+            experience, energy, rad and tickets. Cards the rules can't play are put down unpaid. To
+            change a step the game passes, add a stop there. Answer an open question first.
           </span>
           <span className="text-dim">
             Point at one of your cards and press T to tap, G for graveyard, E to exile or H for
@@ -1743,6 +1770,15 @@ function seatHolding(view: PlaytestView | null, id: number): PlaytestPlayer | nu
   if (view.you.battlefield.some((c) => c.id === id) || view.you.hand.some((c) => c.id === id))
     return "you";
   return view.opponents.find((o) => o.battlefield.some((c) => c.id === id))?.player ?? null;
+}
+
+/** The permanent with this id, on whichever seat's battlefield holds it. */
+function permanentOf(view: PlaytestView, id: number): GameCard | null {
+  for (const seat of [view.you, ...view.opponents]) {
+    const card = seat.battlefield.find((c) => c.id === id);
+    if (card !== undefined) return card;
+  }
+  return null;
 }
 
 /** One seat's cards in `place`. */

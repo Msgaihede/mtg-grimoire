@@ -9787,6 +9787,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
     expect(w.deck_split_printing({ ...split, quantity: 3 })).toEqual({
       folded: false,
       quantity: 3,
+      finish: null,
     });
     expect(db.deckCards).toHaveLength(2);
     expect(db.deckCards[0]).toMatchObject({ id: 7, cardId: BOLT_A.id, labelId: 3, quantity: 1 });
@@ -9808,10 +9809,48 @@ describe("the deck grain (deck, variant, category, card)", () => {
       ...MAIN,
       quantity: 2,
     });
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     expect(db.deckCards.map((dc) => [dc.cardId, dc.quantity])).toEqual([
       [BOLT_A.id, 1],
       [BOLT_B.id, 3],
+    ]);
+  });
+
+  /**
+   * Issue #1766, the crate's `a_swap_onto_a_printing_not_sold_in_the_finish_lands_as_the_regular_copy`
+   * one side over: a foil swapped onto a printing sold in no foil lands as the regular copy, and
+   * the answer says so; a split lands its copies by the same rule.
+   */
+  it("lands a swap or split onto a printing not sold in the finish as the regular copy", () => {
+    const db = makeDeckDb({
+      decks: [deck({ id: 1 })],
+      deckCards: [
+        deckCard({ id: 1, deckId: 1, cardId: BOLT_A.id, categoryKind: "main", quantity: 3 }),
+      ],
+    });
+    db.deckCards[0].finish = "foil";
+    db.cards = db.cards.map((c) =>
+      c.id === BOLT_A.id
+        ? { ...c, finishes: '["nonfoil","foil"]' }
+        : c.id === BOLT_B.id
+          ? { ...c, finishes: '["nonfoil"]' }
+          : c,
+    );
+    const w = writeHandlers(db);
+    const at = { deckId: 1, fromCardId: BOLT_A.id, toCardId: BOLT_B.id, ...MAIN };
+
+    expect(w.deck_split_printing({ ...at, finish: "foil", quantity: 1 })).toEqual({
+      folded: false,
+      quantity: 1,
+      finish: null,
+    });
+    expect(w.deck_swap_printing({ ...at, finish: "foil" })).toEqual({
+      folded: true,
+      quantity: 3,
+      finish: null,
+    });
+    expect(db.deckCards.map((dc) => [dc.cardId, dc.finish, dc.quantity])).toEqual([
+      [BOLT_B.id, null, 3],
     ]);
   });
 
@@ -9829,7 +9868,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       toCardId: BOLT_B.id,
       ...MAIN,
     });
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     expect(db.deckCards).toHaveLength(1);
   });
 
@@ -9983,7 +10022,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       toCardId: BOLT.id,
       ...MAIN,
     });
-    expect(result).toEqual({ folded: false, quantity: 3 });
+    expect(result).toEqual({ folded: false, quantity: 3, finish: null });
     // The swap is the cure, so the new row is written clean.
     expect(db.deckCards[0]).toMatchObject({ cardId: BOLT.id, needsReview: null });
   });
@@ -10082,7 +10121,7 @@ describe("the deck grain (deck, variant, category, card)", () => {
       ...MAIN,
     });
 
-    expect(result).toEqual({ folded: true, quantity: 3 });
+    expect(result).toEqual({ folded: true, quantity: 3, finish: null });
     // Per printing, not per folder: a folder total cannot tell "only BOLT_A left" from
     // "everything left", which is the whole of what this fixture was changed to say.
     expect(copiesOf(db, groupId(1), BOLT_A.id)).toBe(0);
@@ -12116,25 +12155,30 @@ describe("the third deck kind", () => {
   });
 
   /**
-   * And the way back, which is a group and **not** the copies: nothing recorded which of them
-   * came from here, so fetching them out of the holding area would be the app guessing at the
-   * reader's filing. This is exactly where `Clear actual list…` leaves them.
+   * And the way back, which is a group **and the copies the way in parked** (issue #1768): every
+   * copy still waiting in `Recently removed` from this deck — and only those — goes back into it.
    */
-  it("makes the group again, empty and under the name the deck has after the patch", () => {
+  it("makes the group again under the name the deck has after the patch, with its copies", () => {
     const db = makeDeckDb({
       decks: [deck({ id: 1, name: "Ladder" })],
-      collectionEntries: [entry({ id: 1, cardId: BOLT.id, quantity: 2, folderId: groupId(1) })],
+      collectionEntries: [
+        entry({ id: 1, cardId: BOLT.id, quantity: 2, folderId: groupId(1) }),
+        // Already waiting in the holding area from somewhere else: never this deck's.
+        entry({ id: 2, cardId: BOLT_2X2.id, quantity: 1, folderId: REMOVED_FOLDER }),
+      ],
     });
     const w = writeHandlers(db);
     w.deck_update({ id: 1, patch: { virtualOnly: true } });
+    expect(db.parkedCopies).toHaveLength(1);
     // The rename rides the same patch, so a group made from `before.name` would be a drawer
     // labelled with a name the gallery stopped using in this very write.
     w.deck_update({ id: 1, patch: { virtualOnly: false, name: "Paper Ladder" } });
 
     const group = groupOf(db, 1);
     expect(group).toMatchObject({ name: "Paper Ladder", parentId: null, locked: false });
-    expect(copiesIn(db, group!.id)).toBe(0);
-    expect(copiesIn(db, REMOVED_FOLDER)).toBe(2);
+    expect(copiesIn(db, group!.id)).toBe(2);
+    expect(copiesIn(db, REMOVED_FOLDER)).toBe(1);
+    expect(db.parkedCopies).toHaveLength(0);
   });
 
   /**
@@ -12162,9 +12206,9 @@ describe("the third deck kind", () => {
     expect(copiesIn(db, groupOf(db, 1)!.id)).toBe(0);
   });
 
-  /** And an undo back to Virtual over a group the reader filed copies into since is retired,
-   *  `deck_undo::group_can_go`'s refusal, rather than scattering the copies. */
-  it("retires an undo back to virtual once the group holds copies", () => {
+  /** And an undo back to Virtual over a group the reader filed copies into since parks them
+   *  (issue #1768) rather than being refused — the switch back brings them home. */
+  it("parks the copies on an undo back to virtual, and the switch back returns them", () => {
     const db = makeDeckDb({ decks: [deck({ id: 1, virtualOnly: true })] });
     const h = allHandlers(db);
     h.deck_update({ id: 1, patch: { virtualOnly: false } });
@@ -12173,8 +12217,13 @@ describe("the third deck kind", () => {
       entry({ id: 1, cardId: BOLT.id, quantity: 2, folderId: groupOf(db, 1)!.id }),
     );
 
-    expect(() => h.deck_undo_apply({ deckId: 1, auditId: out })).toThrow(/taken off the undo list/);
-    expect(db.decks[0].virtualOnly).toBe(false);
+    h.deck_undo_apply({ deckId: 1, auditId: out });
+    expect(db.decks[0].virtualOnly).toBe(true);
+    expect(groupOf(db, 1)).toBeUndefined();
+    expect(copiesIn(db, REMOVED_FOLDER)).toBe(2);
+    expect(copiesIn(db, null)).toBe(0);
+
+    h.deck_update({ id: 1, patch: { virtualOnly: false } });
     expect(copiesIn(db, groupOf(db, 1)!.id)).toBe(2);
   });
 

@@ -82,6 +82,7 @@ import type { ConfigPatch, WidgetBodyProps, WidgetSettingsProps } from "../widge
 import { SettingsCheck, SettingsPicker } from "../WidgetSettingsPanel";
 import { pickOf, toggleOnOf } from "../widgetSettings";
 import { widgetMeta } from "../widgets";
+import { useTileLists } from "@/features/decks/tileLists";
 
 export const LOADING = "Loading decks…";
 export const NO_DECKS = "No decks yet. Build one on the Decks page.";
@@ -193,6 +194,9 @@ export function DeckColorsWidget({ widget, fit, still, onConfig }: WidgetBodyPro
     queryFn: () => ipc.deckFolderList(),
     enabled: scope === "chosen",
   });
+  // The colours are read from the list each tile shows, so a chip pressed on the gallery redraws
+  // the widget (`tileLists.ts`).
+  useTileLists((s) => s.theory);
 
   if (decksQuery.isError) {
     return (

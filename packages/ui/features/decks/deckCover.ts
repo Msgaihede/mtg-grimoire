@@ -12,6 +12,7 @@
 import { cardImageUrl } from "@/lib/images";
 import type { DeckRow, DeckVariant } from "@/lib/ipc";
 import { rowKind } from "./deckKind";
+import { tileChoice } from "./tileLists";
 
 /**
  * What kind of deck this is, in one word — which of its two lists exist, or that it keeps no
@@ -61,15 +62,19 @@ export function deckBadge(deck: DeckRow): DeckBadge | null {
  * Which of a deck's two lists its tile's figures are read from — the card count, the colour bar
  * and the size verdict on it, and the `Cards` sort.
  *
- * **The list the reader picked on the tile's `THEORY | ACTUAL` chip**, which is the deck's stored
- * {@link DeckRow.lastVariant} — the same per-deck choice the editor opens on, so the tile and the
- * editor agree about which list the deck is looked at through, and the choice survives a restart
- * and syncs with the deck. **Never chosen by what is in the lists**: an empty or oversized list is
- * a fact the reader wants to see, not one to switch away from. A deck without a plan reads its
- * Actual list.
+ * **The list the reader picked on the tile's `THEORY | ACTUAL` chip** — the tile's own choice in
+ * `tileLists.ts`, and **never the deck's {@link DeckRow.lastVariant}**, which is the editor's
+ * memory of the list it is on (issue #1769: pressing the chip used to change the list the deck
+ * opened on, and switching lists in the editor used to turn the tile). Until the reader turns it,
+ * a tile shows the Actual list. **Never chosen by what is in the lists**: an empty or oversized
+ * list is a fact the reader wants to see, not one to switch away from. A deck without a plan
+ * reads its Actual list.
+ *
+ * It reads the store as it is now, so a component that draws from it subscribes
+ * (`useTileLists`, `useTileListOf`) to be redrawn when a chip is pressed.
  */
-export function tileList(deck: Pick<DeckRow, "theoryEnabled" | "virtualOnly" | "lastVariant">): DeckVariant {
-  return rowKind(deck) === "theory" ? deck.lastVariant : "live";
+export function tileList(deck: Pick<DeckRow, "id" | "theoryEnabled" | "virtualOnly">): DeckVariant {
+  return rowKind(deck) === "theory" ? tileChoice(deck.id) : "live";
 }
 
 /** The card count a deck's tile prints — {@link tileList}'s list, sized the one way both are. */

@@ -169,6 +169,10 @@ pub fn surface_of(table: &str) -> Option<Dirty> {
         // **`None`, for `sticky_notes`' reason** (user schema v68). A custom widget is a page
         // the reader drew for the home page, not anything a mirrored file quotes.
         "custom_widgets" => None,
+        // **`None`, for the undo journal's reason** (user schema v70, issue #1768). The ledger
+        // of copies a switch to Virtual parked is bookkeeping no mirrored file quotes; the copies
+        // themselves reach the mirror as the `collection_entries` rows they move as.
+        "deck_parked_copies" => None,
         _ => None,
     }
 }
@@ -1156,6 +1160,10 @@ mod tests {
                 // `surface_of` says `None` for it in an arm of its own.
                 "custom_widgets",
                 "deck_audit",
+                // The copies a switch to Virtual parked (user schema v70): bookkeeping for the
+                // switch back, quoted by no mirrored file. A rowid table the hook sees, so
+                // `surface_of` says `None` for it in an arm of its own.
+                "deck_parked_copies",
                 "deck_undo",
                 // What each device in the group is called (user schema v31). It describes a
                 // conversation rather than a collection — no mirrored file quotes a device

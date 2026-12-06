@@ -305,6 +305,31 @@ const CASES: [PlaytestHappened, string | null, string][] = [
     "The opponent's Ragavan has no +1/+1 counters",
     "counter",
   ],
+  [
+    { type: "countersEach", kind: "+1/+1", delta: 1, creatures: 4, everyone: false },
+    "Put a +1/+1 counter on each of your 4 creatures",
+    "counter",
+  ],
+  [
+    { type: "countersEach", kind: "indestructible", delta: 1, creatures: 1, everyone: false },
+    "Put an indestructible counter on your one creature",
+    "counter",
+  ],
+  [
+    { type: "countersEach", kind: "-1/-1", delta: 2, creatures: 6, everyone: true },
+    "Put two -1/-1 counters on each of 6 creatures",
+    "counter",
+  ],
+  [
+    { type: "countersEach", kind: "stun", delta: -1, creatures: 3, everyone: false },
+    "Removed a stun counter from 3 of your creatures",
+    "counter",
+  ],
+  [
+    { type: "countersEach", kind: "shield", delta: -1, creatures: 1, everyone: true },
+    "Removed a shield counter from one creature",
+    "counter",
+  ],
   [{ type: "shuffled" }, "Shuffled the library", "shuffle"],
   [
     { type: "lifeSet", seat: "opponent", life: 12, was: 19 },

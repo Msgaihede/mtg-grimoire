@@ -513,7 +513,7 @@ checkpoint is dropped: the spell is cast, and the AI may already be answering it
 2026-10-17: **off by default against the AI, on against the goldfish**, and the reader's to turn on
 or off at any stage. Like `setStops` it changes nothing on the table, plays nothing on, and is not
 remembered by undo. Its actions are a hand on the table: move a card anywhere, tap, untap all,
-counters, token copies, preset tokens, draw, mill, shuffle, life totals, a player's counters and the pool's mana — phase's debug actions,
+counters, counters on each creature, token copies, preset tokens, draw, mill, shuffle, life totals, a player's counters and the pool's mana — phase's debug actions,
 which the engine permits for the reader's seat (`debug_permitted`) and never for the AI's.
 
 - **Off,** every one of them is refused: "That changes the game by hand. Turn the sandbox on in the
@@ -587,6 +587,17 @@ a planeswalker its loyalty and a battle its defense (CR 306.5b, 310.4b), phase's
 `intrinsic_etb_counters` added after the move (`enter_with_counters`). phase's debug move is inert
 and left them off, so a planeswalker put down had 0 loyalty and could never pay for a loyalty
 ability — its emblem's among them. Counters only: a put still fires no enter trigger.
+
+**A counter on each creature is one press** (`countersEach { kind, delta, everyone }`, issue #1773):
+the game menu's "Counters on your creatures" and "Counters on every creature" put one of a kind on
+— or take one off — each creature on the battlefield, the reader's own or every player's. Its
+kinds are the two P/T counters, shield and stun (CR 122.1c, 122.1d) and phase's keyword counters
+(`KEYWORD_COUNTERS`, CR 122.1b), each by the name `parse_counter_type` reads; a removal row is
+offered for every kind those creatures carry. A creature is the engine's (its types after layers,
+so an animated land is one), a phased-out one is passed over (CR 702.26b), and so is one with
+none of the kind to take; nothing left to change is a refusal. One edit is one fact,
+`countersEach { kind, delta, creatures, everyone }` — "Put a +1/+1 counter on each of your 4
+creatures" — and one undo.
 
 The AI may well notice: it reads the state as it is. Tokens wear each deck's own printings, every
 seat's ([goldfish.md](goldfish.md#the-table), _A token wears the deck's printing_). The hybrid model
@@ -1117,6 +1128,18 @@ facts are found as a run of `step.happened`, and the end takes the rest.
     (`players.ts`' `controlSeats`: every player still in the game but the table's own) — "Gain
     control", "Give control to the opponent", a submenu of them at a four-player table. An
     opponent's card is never dragged, and their hand and library stay counts.
+  - **Counters by the number** (issue #1770): a permanent's Counters submenu adds or removes one
+    +1/+1, -1/-1, loyalty or charge counter a row, and ends in **Set counters…** — the Counters
+    dialog (`table/CountersDialog.tsx`, its arithmetic `table/counterTotals.ts`). A row a kind —
+    those four, then any other the card carries — each a stepper whose number is the **total** the
+    card is left with, typed or stepped, and a last row whose kind is typed too (time, oil, …),
+    spelled as phase parses one (`typedKind`: lower case, "counters" dropped — "Time" would be a
+    custom counter, not phase's time counter). Apply, or Enter in any field, sends one `counters`
+    action per kind whose total changed, its `delta` the difference: phase adds a positive delta
+    whole and takes a negative one off down to none, and each kind is one undo. The caret starts
+    in the kind the card carries, else the one its type takes (`likelyKind`: loyalty, +1/+1,
+    charge). Like a library's dialog it stays up across a busy engine (`editsAfterBusy`), and it
+    goes down for good when its card leaves the table.
 - **Your cards:** a double-click or a drop on the table plays a card from the hand or the command
   zone, and "Activate ability" heads a battlefield card's menu. **A click on a permanent the rules
   let tap for mana (`canTapForMana`) taps it for mana**, sandbox or not, and "Tap for mana" is on

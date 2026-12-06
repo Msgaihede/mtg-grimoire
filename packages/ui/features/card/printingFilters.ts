@@ -11,6 +11,14 @@
  * simply matches no treatment, exactly as `DeckHistoryDialog`'s `auditBand` files an unknown audit
  * kind under "other" rather than dropping it: a filter that threw would take the whole wall down
  * over a cosmetic field.
+ *
+ * **The text box is the one control only half answered here** (issue #1765). It speaks
+ * Scryfall's syntax like every card search box in the app, and the cut is `useDeckCardQuery`'s:
+ * its free text is {@link matchesText}'s substring test below, per keystroke, while every typed
+ * term — `a:avon`, `is:foil`, `cn>=100`, `atag:dragon` — is Rust's, asked through `search_cards`
+ * by `usePrintingTerms` and handed to {@link filterPrintings} as the set of printings that
+ * answered. Writing `is:` or `cn>=` again here would be a second, client-side dialect of a
+ * language whose one evaluator is the `filters` SQL.
  */
 import type { Printing } from "@/lib/ipc";
 import { cardTreatments } from "@/lib/treatment";
@@ -46,7 +54,13 @@ export type Treatment = (typeof TREATMENTS)[number]["id"];
 
 /** What the modal's controls are, as one value. */
 export interface PrintingFilter {
-  /** Matched against the set name, the set code, the collector number and the artist. */
+  /**
+   * The box, **as the reader typed it** — free text and Scryfall terms together. What
+   * {@link activePrintingFilterCount} counts and `Reset all` clears, so it is never the parsed
+   * half. Its free text is matched against the set name, the set code, the collector number and
+   * the artist; its terms are `usePrintingTerms`'s, and reach {@link filterPrintings} as its
+   * `matching` set rather than through this field.
+   */
   text: string;
   /** Set codes, as `cards.set_code` stores them — lowercase. */
   sets: string[];
@@ -96,15 +110,23 @@ export function isFilterActive(filter: PrintingFilter): boolean {
  * The four controls are ANDed; the treatments are ORed *among themselves*, which is the one
  * asymmetry and the one a reader expects: pressing Foil and Promo asks for the premium printings,
  * not for the printings that are both.
+ *
+ * **`filter.text` is read as free text only** — the caller hands over the box with its terms
+ * already lifted out (`usePrintingTerms`' `needle`), and the terms arrive as `matching`: the ids
+ * of the printings Rust says answer every one of them, ANDed with the rest like a fifth control.
+ * `null` is no term narrowing (none typed, or none answered yet), and is the default, so a caller
+ * with no box behind it reads exactly as before; an empty set is a real answer and keeps nothing.
  */
 export function filterPrintings(
   printings: readonly Printing[],
   filter: PrintingFilter,
+  matching: ReadonlySet<string> | null = null,
 ): Printing[] {
   const needle = filter.text.trim().toLowerCase();
   const sets = new Set(filter.sets);
   const langs = new Set(filter.langs);
   return printings.filter((p) => {
+    if (matching !== null && !matching.has(p.id)) return false;
     if (needle !== "" && !matchesText(p, needle)) return false;
     if (sets.size > 0 && !sets.has(p.setCode)) return false;
     if (langs.size > 0 && !langs.has(p.lang)) return false;
@@ -116,11 +138,17 @@ export function filterPrintings(
 }
 
 /**
- * The four fields that differ between two printings of one card.
+ * The four fields that differ between two printings of one card — the box's **free text**, the
+ * words left once its Scryfall terms are lifted out.
  *
  * The card's own `name` is deliberately absent: it is identical on every row of this list, so
  * matching it would either pass everything or nothing. The modal's placeholder says which four
  * these are, because a search box that silently ignores what you typed is worse than no box.
+ *
+ * A substring rather than Scryfall's own reading of a bare word (a name search), and kept so on
+ * purpose: it is what the box did before it spoke the syntax, a bare word here would otherwise
+ * answer all-or-nothing on one card's wall, and a reader after a field by its own rule has the
+ * term for it — `a:`, `s:`, `cn:`.
  */
 function matchesText(p: Printing, needle: string): boolean {
   return (

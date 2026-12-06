@@ -91,6 +91,7 @@ import { receipt, useDecks, type Decks } from "./useDecks";
 import { useDeckSort } from "./useDeckSort";
 import { useFolderPane } from "./useFolderPane";
 import { useNewDeckFormat } from "./useNewDeckFormat";
+import { useTileLists } from "./tileLists";
 
 /**
  * The gallery imports into a deck of its own and never into an existing one — there is no deck
@@ -541,9 +542,12 @@ export function DecksPage() {
    * tree that lost its branches would take away the way out of it, so the sub-folder cards, the
    * `ParentDeckFolderCard` and the sidebar are drawn from the unfiltered tree exactly as before.
    */
+  /** The `Cards` sort reads each tile's count (`tileCardCount`), so a chip press re-sorts. */
+  const turned = useTileLists((s) => s.theory);
   const sortContext = useMemo(
     () => ({ pips: pipsByDeck, brackets: floorByDeck }),
-    [pipsByDeck, floorByDeck],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a fresh context re-runs the sort
+    [pipsByDeck, floorByDeck, turned],
   );
 
   /**

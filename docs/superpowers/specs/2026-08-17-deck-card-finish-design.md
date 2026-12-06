@@ -126,7 +126,7 @@ Every deck-card command addresses by `(deckId, cardId, categoryId, variant)` —
 | `deck_add_card` | `finish` argument; the `ON CONFLICT` target is the constant, so it follows for free |
 | `deck_set_card_quantity` | `finish` argument in the WHERE |
 | `deck_move_card` | `finish` argument; a move keeps the finish |
-| `deck_swap_printing` | `finish` argument; a swap keeps the finish, and its existing fold now folds on the five-part grain |
+| `deck_swap_printing` | `finish` argument; a swap keeps the finish where the new printing is sold in it (else the regular copy — issue #1766, below), and its existing fold now folds on the five-part grain |
 | `deck_set_card_tag` | `finish` argument in the WHERE |
 | `deck_undo::CardRow` | grows `finish` so a restored row comes back shiny. **`Cell` does not** — see §4.1 |
 | `deck_import_commit` | `ImportItem.finish` |
@@ -153,6 +153,15 @@ restored foil row comes back regular, which is a silent wrong answer rather than
 
 This was the one thing in this design that was drafted wrong and corrected by reading `Op::Cards`:
 the first draft grew the cell.
+
+**Amended 2026-12-06 (issue #1766): a swap keeps the finish only where it can.** Carried
+blindly, a Surge Foil swapped onto a printing sold in no foil stayed `foil`, and every surface drew
+a foil sheen on cardboard that does not exist. `deck::landing_finish` now decides the finish a row
+lands in on another printing — its own, unless the new printing's `finishes` is known and lacks
+it, and then NULL (the regular copy, or the printing's sole finish through `played_finish`). The
+swap is never refused for it: the reader picked the printing. The fold looks for its target on the
+landing finish, `deck_split_printing` follows the same rule, and `SwapResult.finish` names the
+finish the row now plays so the card modal open on it is re-anchored there.
 
 ## 5. The new command
 

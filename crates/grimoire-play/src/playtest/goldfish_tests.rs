@@ -731,6 +731,87 @@ fn counters_change_power_and_toughness() {
     assert_eq!(creature.counters[0].kind, "+1/+1");
 }
 
+/// Issue #1773: one press puts a counter on each of the reader's creatures — never on a land,
+/// never on an opponent's — or, with `everyone`, on every player's; one fact says so. Taking off
+/// passes over a creature with none, and nothing to change is a refusal that changes nothing.
+#[test]
+fn a_counter_goes_on_each_creature_in_one_press() {
+    let (empty, yours, everyone, off, refused, after) = engine(|| {
+        let mut game = kept();
+        let plus = |delta, everyone| A::CountersEach {
+            kind: "+1/+1".into(),
+            delta,
+            everyone,
+        };
+        let empty = game.act(plus(1, false)).map(|_| ());
+        put_down(&mut game, "Forest");
+        put_down(&mut game, "Llanowar Elves");
+        let bears = put_down(&mut game, "Grizzly Bears");
+        game.act(A::Control {
+            id: bears,
+            seat: FISH,
+        })
+        .expect("give the bears away");
+        let yours = game.act(plus(1, false)).unwrap();
+        let everyone = game.act(plus(1, true)).unwrap();
+        let off = game.act(plus(-2, true)).unwrap();
+        let refused = game
+            .act(A::CountersEach {
+                kind: "-1/-1".into(),
+                delta: -1,
+                everyone: true,
+            })
+            .map(|_| ());
+        (empty, yours, everyone, off, refused, game.view())
+    });
+    let plus_on = |cards: &[GameCard], name: &str| {
+        find(cards, name)
+            .unwrap()
+            .counters
+            .iter()
+            .find(|c| c.kind == "+1/+1")
+            .map_or(0, |c| c.count)
+    };
+    assert_eq!(empty.unwrap_err(), "You control no creatures.");
+
+    assert_eq!(plus_on(&yours.view.you.battlefield, "Llanowar Elves"), 1);
+    assert_eq!(
+        plus_on(&yours.view.opponents[0].battlefield, "Grizzly Bears"),
+        0
+    );
+    assert!(find(&yours.view.you.battlefield, "Forest")
+        .unwrap()
+        .counters
+        .is_empty());
+    assert!(yours.happened.contains(&H::CountersEach {
+        kind: "+1/+1".into(),
+        delta: 1,
+        creatures: 1,
+        everyone: false,
+    }));
+
+    assert_eq!(plus_on(&everyone.view.you.battlefield, "Llanowar Elves"), 2);
+    assert_eq!(
+        plus_on(&everyone.view.opponents[0].battlefield, "Grizzly Bears"),
+        1
+    );
+    assert!(everyone.happened.contains(&H::CountersEach {
+        kind: "+1/+1".into(),
+        delta: 1,
+        creatures: 2,
+        everyone: true,
+    }));
+
+    assert_eq!(plus_on(&off.view.you.battlefield, "Llanowar Elves"), 0);
+    assert_eq!(
+        plus_on(&off.view.opponents[0].battlefield, "Grizzly Bears"),
+        0
+    );
+
+    assert_eq!(refused.unwrap_err(), "No creature has a -1/-1 counter.");
+    assert_eq!(after.you.battlefield, off.view.you.battlefield);
+}
+
 /// Issue #1332: a `*/*` creature's base is what its own ability makes it, not phase's printed 0,
 /// so the board does not mark one at its own count as pumped.
 #[test]
