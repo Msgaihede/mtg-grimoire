@@ -994,8 +994,8 @@ pub enum PlaytestAction {
     // The sandbox, refused while it is off, taken wherever the reader plays or declares (`main`,
     // `respond`, `attack`, `block`; issue #1522), never in a question: on any card the
     // reader owns or controls, and on any card the table shows (an opponent's battlefield,
-    // graveyard, exile or command zone) — never on an opponent's hand or library. `Control` and
-    // `Mana`, the tenth and eleventh, are below `SetLife`.
+    // graveyard, exile or command zone) — never on an opponent's hand or library.
+    // `PlayerCounters`, `Mana` and `Control`, the tenth to twelfth, are below `SetLife`.
     Move {
         id: u64,
         to: Place,
@@ -1027,6 +1027,17 @@ pub enum PlaytestAction {
     SetLife {
         seat: PlaytestPlayer,
         life: i32,
+    },
+    /// Give a player counters of `kind` by hand (`delta` above zero), or take them away (below
+    /// zero) — poison, energy, experience, rad or tickets (CR 122.1, issue #1775): the counters
+    /// a card the engine does not play would have given, or a count set up to try a line. Any
+    /// seat's, as a life total is. Taking more than they have takes what there is; taking from
+    /// none, or touching speed (CR 702.179, not a counter), is a refusal. Told as the rules'
+    /// own `PlayerCounters`.
+    PlayerCounters {
+        seat: PlaytestPlayer,
+        kind: PlaytestPlayerCounter,
+        delta: i32,
     },
     /// Add mana of `kind` to the reader's pool by hand (`delta` above zero), or take it away
     /// (below zero) — mana a card the engine does not play would have made (issue #1723), or a

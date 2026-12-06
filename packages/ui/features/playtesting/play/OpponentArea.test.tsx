@@ -5,12 +5,13 @@ import { gameCard } from "../table/fixtures";
 import { parityMarks } from "./fixtures";
 import { OpponentArea } from "./OpponentArea";
 
-function setup() {
+function setup({ sandbox = false }: { sandbox?: boolean } = {}) {
   const t = parityMarks();
   const seat = { ...t.view.opponents[0], player: "opponent2" as const };
   const hex = gameCard("Curse of Shallow Graves", { lane: "other", isToken: false });
   const onActivate = vi.fn();
   const onPointCard = vi.fn();
+  const onAct = vi.fn();
   render(
     <ContextMenuProvider>
       <OpponentArea
@@ -20,12 +21,12 @@ function setup() {
         lethal={null}
         active={false}
         won={false}
-        sandbox={false}
-        steppers={false}
+        sandbox={sandbox}
+        steppers={sandbox}
         aimable={false}
         onAim={vi.fn()}
         onLife={vi.fn()}
-        onAct={vi.fn()}
+        onAct={onAct}
         onDrop={vi.fn()}
         onPoint={vi.fn()}
         onUnpoint={vi.fn()}
@@ -36,7 +37,7 @@ function setup() {
       />
     </ContextMenuProvider>,
   );
-  return { t, hex, onActivate, onPointCard };
+  return { t, hex, onActivate, onPointCard, onAct };
 }
 
 describe("OpponentArea", () => {
@@ -69,5 +70,27 @@ describe("OpponentArea", () => {
         name: /^Ragavan, Nimble Pilferer, 1 damage marked, goaded/,
       }),
     ).toBeInTheDocument();
+  });
+
+  it("gives the player an experience counter from their plate's menu, with the sandbox on", () => {
+    const { onAct } = setup({ sandbox: true });
+    const plate = document.querySelector<HTMLElement>('[data-plate="opponent2"]');
+    if (plate === null) throw new Error("no plate");
+    fireEvent.contextMenu(plate);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add an experience counter" }));
+    expect(onAct).toHaveBeenCalledWith({
+      type: "playerCounters",
+      seat: "opponent2",
+      kind: "experience",
+      delta: 1,
+    });
+  });
+
+  it("opens no menu on the plate with the sandbox off", () => {
+    setup();
+    const plate = document.querySelector<HTMLElement>('[data-plate="opponent2"]');
+    if (plate === null) throw new Error("no plate");
+    fireEvent.contextMenu(plate);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

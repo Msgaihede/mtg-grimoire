@@ -1269,7 +1269,8 @@ export function goldfishOpeningHand(): PlaytestView {
 /**
  * What a story's board does with an action — the engine's answer in outline, for clicking
  * through a goldfish story: the reader's sandbox moves on their seat (`../table/fixtures.ts`'
- * `playLocally`), a life total on any seat, the sandbox turned on or off, and a kept hand. The
+ * `playLocally`), a life total and a player's counters on any seat, the sandbox turned on or
+ * off, and a kept hand. The
  * rules are not here: anything else comes back as it was. Never used outside stories and tests.
  */
 export function playLocally(view: PlaytestView, action: PlaytestAction): PlaytestView {
@@ -1287,6 +1288,20 @@ export function playLocally(view: PlaytestView, action: PlaytestAction): Playtes
               o.player === action.seat ? { ...o, life: action.life } : o,
             ),
           };
+    case "playerCounters": {
+      if (action.kind === "speed") return view;
+      const field = action.kind === "ticket" ? "tickets" : action.kind;
+      const counted = (seat: PlaytestSeat): PlaytestSeat => ({
+        ...seat,
+        [field]: Math.max(0, seat[field] + action.delta),
+      });
+      return action.seat === "you"
+        ? { ...view, you: counted(view.you) }
+        : {
+            ...view,
+            opponents: view.opponents.map((o) => (o.player === action.seat ? counted(o) : o)),
+          };
+    }
     case "keep": {
       let you = view.you;
       for (const id of action.bottom)

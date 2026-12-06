@@ -17,8 +17,8 @@ use crate::view::{CardEffect, EffectKind, GameCard, Lane, ManaByType, ManaKind, 
 use super::session::Playtest;
 use super::view::{
     Difficulty, PlaytestAction as A, PlaytestAttackPair, PlaytestHappened as H, PlaytestPhase,
-    PlaytestPickPurpose, PlaytestPlayer, PlaytestRemoval, PlaytestStage as Stage, PlaytestStep,
-    PlaytestStop, PlaytestStopStep, PlaytestView,
+    PlaytestPickPurpose, PlaytestPlayer, PlaytestPlayerCounter, PlaytestRemoval,
+    PlaytestStage as Stage, PlaytestStep, PlaytestStop, PlaytestStopStep, PlaytestView,
 };
 
 const YOU: PlaytestPlayer = PlaytestPlayer::You;
@@ -1602,6 +1602,158 @@ fn a_life_total_the_rules_change_is_told_for_either_seat() {
         total: 42
     }));
     assert_eq!(step.view.opponents[0].life, 38);
+}
+
+/// Issue #1775: an experience counter the rules give reaches the reader's seat and the log —
+/// Mizzix's trigger, for an instant of mana value 1 with none yet (CR 122.1).
+#[test]
+fn an_experience_counter_the_rules_give_is_counted_on_the_seat_and_told() {
+    let (mizzix, step) = engine(|| {
+        let mut cards = deck();
+        cards.push(card(
+            "Mizzix of the Izmagnus",
+            Some("{2}{U}{R}"),
+            "Legendary Creature — Goblin Wizard",
+            "Whenever you cast an instant or sorcery spell with mana value greater than the number of experience counters you have, you get an experience counter.\nInstant and sorcery spells you cast cost {1} less to cast for each experience counter you have.",
+            Some(("2", "2")),
+            1,
+        ));
+        let (mut game, _) = fish(&cards, 7);
+        game.act(A::Keep { bottom: vec![] }).expect("keep seven");
+        let forest = in_hand(&mut game, "Forest");
+        game.act(A::Play { id: forest }).unwrap();
+        put_down(&mut game, "Mizzix of the Izmagnus");
+        let mizzix = find(&game.view().you.battlefield, "Mizzix of the Izmagnus")
+            .unwrap()
+            .clone();
+        let growth = in_hand(&mut game, "Giant Growth");
+        (mizzix, game.act(A::Play { id: growth }).unwrap())
+    });
+    assert!(
+        mizzix.gaps.is_empty(),
+        "the engine plays Mizzix: {:?}",
+        mizzix.gaps
+    );
+    assert!(
+        step.happened.contains(&H::Cast {
+            seat: YOU,
+            name: Some("Giant Growth".into()),
+        }),
+        "{:?}",
+        step.happened
+    );
+    assert_eq!(step.view.you.experience, 1, "{:?}", step.happened);
+    assert!(
+        step.happened.contains(&H::PlayerCounters {
+            seat: YOU,
+            kind: PlaytestPlayerCounter::Experience,
+            delta: 1,
+            total: 1,
+        }),
+        "{:?}",
+        step.happened
+    );
+}
+
+/// Issue #1775: the sandbox gives a player counters, and takes them away — experience, energy,
+/// poison, rad and tickets, on the reader and on the goldfish alike — told as the rules' own
+/// fact. Taking from none, or touching speed, is a refusal, and so is any of it with the sandbox
+/// off; undo puts the count back.
+#[test]
+fn the_sandbox_gives_a_player_counters_and_takes_them_away() {
+    fn counters(seat: PlaytestPlayer, kind: PlaytestPlayerCounter, delta: i32) -> A {
+        A::PlayerCounters { seat, kind, delta }
+    }
+    let (given, taken, emptied, energy, poison, rad_ticket, refused, speed, undone, off) =
+        engine(|| {
+            let mut game = kept();
+            let given = game
+                .act(counters(YOU, PlaytestPlayerCounter::Experience, 3))
+                .unwrap();
+            let taken = game
+                .act(counters(YOU, PlaytestPlayerCounter::Experience, -1))
+                .unwrap();
+            let emptied = game
+                .act(counters(YOU, PlaytestPlayerCounter::Experience, -5))
+                .unwrap();
+            let refused = game
+                .act(counters(YOU, PlaytestPlayerCounter::Experience, -1))
+                .unwrap_err();
+            let energy = game
+                .act(counters(YOU, PlaytestPlayerCounter::Energy, 2))
+                .unwrap();
+            let poison = game
+                .act(counters(FISH, PlaytestPlayerCounter::Poison, 4))
+                .unwrap();
+            game.act(counters(YOU, PlaytestPlayerCounter::Rad, 2))
+                .unwrap();
+            let rad_ticket = game
+                .act(counters(FISH, PlaytestPlayerCounter::Ticket, 1))
+                .unwrap()
+                .view;
+            let speed = game
+                .act(counters(YOU, PlaytestPlayerCounter::Speed, 1))
+                .unwrap_err();
+            let undone = game.act(A::Undo).unwrap().view;
+            game.act(A::SetSandbox { on: false }).unwrap();
+            let off = game
+                .act(counters(YOU, PlaytestPlayerCounter::Experience, 1))
+                .unwrap_err();
+            (
+                given, taken, emptied, energy, poison, rad_ticket, refused, speed, undone, off,
+            )
+        });
+    assert_eq!(
+        given.view.stage,
+        Stage::Main,
+        "the reader stays where they were"
+    );
+    assert_eq!(given.view.you.experience, 3);
+    assert_eq!(
+        given.happened,
+        vec![H::PlayerCounters {
+            seat: YOU,
+            kind: PlaytestPlayerCounter::Experience,
+            delta: 3,
+            total: 3,
+        }]
+    );
+    assert_eq!(taken.view.you.experience, 2);
+    assert!(taken.happened.contains(&H::PlayerCounters {
+        seat: YOU,
+        kind: PlaytestPlayerCounter::Experience,
+        delta: -1,
+        total: 2,
+    }));
+    assert_eq!(
+        emptied.view.you.experience, 0,
+        "taking more than there are takes what there is"
+    );
+    assert!(emptied.happened.contains(&H::PlayerCounters {
+        seat: YOU,
+        kind: PlaytestPlayerCounter::Experience,
+        delta: -2,
+        total: 0,
+    }));
+    assert!(refused.contains("no experience counters"), "{refused}");
+    assert_eq!(energy.view.you.energy, 2);
+    assert_eq!(
+        poison.view.opponents[0].poison, 4,
+        "the goldfish's own count"
+    );
+    assert_eq!(poison.view.you.poison, 0);
+    assert!(poison.happened.contains(&H::PlayerCounters {
+        seat: FISH,
+        kind: PlaytestPlayerCounter::Poison,
+        delta: 4,
+        total: 4,
+    }));
+    assert_eq!(rad_ticket.you.rad, 2);
+    assert_eq!(rad_ticket.opponents[0].tickets, 1);
+    assert!(speed.contains("Speed"), "{speed}");
+    assert_eq!(undone.opponents[0].tickets, 0, "undo takes the ticket back");
+    assert_eq!(undone.you.rad, 2, "and only the ticket");
+    assert!(off.contains("sandbox"), "{off}");
 }
 
 /// The sandbox is a setting in a goldfish game too: off, the goldfish game is played by the rules

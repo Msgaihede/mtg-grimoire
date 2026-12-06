@@ -43,7 +43,7 @@ import { LibraryDialog } from "../table/LibraryDialog";
 import { LifePlate } from "../table/LifePlate";
 import { LifeCommitsContext, type LifeCommits } from "../table/lifeCommits";
 import { ManaTableView } from "../table/ManaTable";
-import { gameMenu } from "../table/menus";
+import { gameMenu, playerMenu } from "../table/menus";
 import { OpeningHand } from "../table/OpeningHand";
 import { HelpPanel, LogPanel } from "../table/Panels";
 import { CommandZone, ExileZone, GraveyardZone, LibraryZone } from "../table/ZonePile";
@@ -152,7 +152,8 @@ import { sandboxEditsAt } from "./sandbox";
  * menu's row — off against the AI, on against the goldfish, at the start). Its moves change the
  * game by hand, outside the rules: a click taps, a drag puts a card in any zone, the T / G / E / H
  * keys, the card menus' moves and counters and token copies, the library's draws and looks, a
- * token from the game menu, the life steppers on every plate. The engine takes them wherever the
+ * token from the game menu, the life steppers on every plate and each plate's right-click menu
+ * of the player's counters (`playerMenu`, issue #1775). The engine takes them wherever the
  * game waits on the reader to play or to declare — the main phase, a response or a step they
  * stopped at, the declare steps (`sandbox.ts`, issue #1522) — never in the middle of a question,
  * so the board offers them only then and only while nothing is with the engine (`edits`); off,
@@ -1016,6 +1017,17 @@ export function PlaytestBoard({
                 onUnpoint={unpoint}
                 compact
                 aim={aims.plates.opponent}
+                buildMenu={
+                  opponent === null
+                    ? undefined
+                    : () =>
+                        playerMenu({
+                          seat: "opponent",
+                          counts: opponent,
+                          sandbox: edits,
+                          onAct: act,
+                        })
+                }
                 className="min-w-0"
               >
                 <LifePlate
@@ -1205,6 +1217,11 @@ export function PlaytestBoard({
             onPointCard={pointCard}
             onUnpoint={unpoint}
             aim={aims.plates.you}
+            buildMenu={
+              you === null
+                ? undefined
+                : () => playerMenu({ seat: "you", counts: you, sandbox: edits, onAct: act })
+            }
           >
             <LifePlate
               seat="you"
@@ -1674,7 +1691,8 @@ function PlaytestHelp({
           <span className="text-dim">
             The sandbox is on. When the game waits on you, drag your cards anywhere, click a
             permanent to tap it (Shift-click taps the pile) and right-click any card for counters,
-            copies, moves and who controls it. Set any life total, and the mana in your pool. Cards
+            copies, moves and who controls it. Set any life total, and the mana in your pool;
+            right-click a player's life for poison, experience, energy, rad and tickets. Cards
             the rules can't play are put down unpaid. To change a step the game passes, add a stop
             there. Answer an open question first.
           </span>

@@ -15,6 +15,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CardImage } from "@/components/CardImage";
+import type { MenuItem } from "@/components/menu/types";
+import { useContextMenu } from "@/components/menu/useContextMenu";
 import type {
   GameCard,
   PlaytestCommanderDamage,
@@ -180,6 +182,10 @@ export function cursesOn(
  * it is outside the game: its art and name, public to every seat. On the reader's own plate, while
  * the rules offer its special action (`toHand`), the chip is a button that puts it into the hand
  * for {3} (`onCompanion`, a `companionToHand`).
+ *
+ * **A right-click on the plate opens the player's menu** (`buildMenu`, issue #1775): the board's
+ * `playerMenu`, their counters given or taken by hand while the sandbox's moves work. An empty
+ * menu opens nothing, and the life stepper's own field keeps the browser's (`isTextField`).
  */
 export function PlateFrame({
   seat,
@@ -190,6 +196,7 @@ export function PlateFrame({
   compact = false,
   className,
   aim,
+  buildMenu,
   standing,
   curses = NO_CURSES,
   onPointCard,
@@ -220,9 +227,12 @@ export function PlateFrame({
   className?: string;
   /** The player as a target a carried card is let go on (`aim.ts`): attacked, or aimed at. */
   aim?: DropAim;
+  /** The player's right-click menu, built at the press (`playerMenu`); absent, none. */
+  buildMenu?: () => MenuItem[];
   children: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
+  const { menu, menuKey } = useContextMenu();
   const aimed = useAimTarget({ ref, aim });
   const standingShown = standing == null ? NO_MARKS : standingMarks(standing);
   const marked =
@@ -236,6 +246,8 @@ export function PlateFrame({
       ref={ref}
       data-plate={seat}
       data-active={active || undefined}
+      onContextMenu={buildMenu === undefined ? undefined : menu(buildMenu)}
+      onKeyDown={buildMenu === undefined ? undefined : menuKey(buildMenu)}
       className={cn(
         "relative flex items-center gap-2 transition-shadow duration-200 motion-reduce:transition-none",
         compact ? "rounded-full" : "rounded-[14px]",

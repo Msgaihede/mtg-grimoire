@@ -513,7 +513,7 @@ checkpoint is dropped: the spell is cast, and the AI may already be answering it
 2026-10-17: **off by default against the AI, on against the goldfish**, and the reader's to turn on
 or off at any stage. Like `setStops` it changes nothing on the table, plays nothing on, and is not
 remembered by undo. Its actions are a hand on the table: move a card anywhere, tap, untap all,
-counters, token copies, preset tokens, draw, mill, shuffle, life totals and the pool's mana — phase's debug actions,
+counters, token copies, preset tokens, draw, mill, shuffle, life totals, a player's counters and the pool's mana — phase's debug actions,
 which the engine permits for the reader's seat (`debug_permitted`) and never for the AI's.
 
 - **Off,** every one of them is refused: "That changes the game by hand. Turn the sandbox on in the
@@ -567,6 +567,20 @@ sandbox on, its Pool row is always there, each type a vertical stepper (`+` abov
 typed amount sent as the difference), greyed while the sandbox's moves do not work. A rules tap
 (`tapForMana`) never goes through it: a land tapped by the rules sets off what watches mana being
 made (Caged Sun, which phase plays, issue #1723), and the sandbox's mana sets off nothing.
+
+**A player's counters are given or taken by hand** (`playerCounters { seat, kind, delta }`, issue
+#1775, 2026-12-06): poison, experience, energy, rad and tickets (CR 122.1), on any seat, as a life
+total is — the counters a card phase does not play would have given (Daxos the Returned and
+Kalemne, Disciple of Iroas have gaps at the current rev; Mizzix, Ezuri and Meren are played in
+full, and their experience counters reach the seat's `experience` and the log by the rules), or a
+count set up to try a line. phase's own `ModifyPlayerCounters` (`ModifyEnergy` for energy, which
+it keeps apart), which sets the count without the counter-placement event: nothing that watches
+counters being put is set off, as a card's `counters` sets off nothing. Taking more than the
+player has takes what there is; taking from none is refused ("There are no experience counters to
+take away."), and so is speed, which is no counter (CR 702.179), and a player out of the game.
+Told as the rules' own `playerCounters { seat, kind, delta, total }` ("You got one experience
+counter, up to 3"). The board offers it on each plate's right-click menu (`playerMenu`) while the
+sandbox's moves work: an Add and a Remove row per counter, Remove greyed at none.
 
 **A permanent put onto the battlefield by hand enters with its intrinsic counters** (issue #1333):
 a planeswalker its loyalty and a battle its defense (CR 306.5b, 310.4b), phase's own
@@ -1165,6 +1179,7 @@ For a seat that is not the reader's, and for the sandbox:
 - `Battlefield`: `flipped`, `readOnly`, `marks` (attack, block or chosen, with a badge), `pick`,
   `onActivate`, `dense` (tighter padding), and `carry` and `aim` (the rules' drags, issue #1335).
 - `PlateFrame`: `aim`, the player as a drop target. `tableDrag.ts`' `useAimTarget` registers one.
+  `buildMenu`, the player's right-click menu (`menus.ts`' `playerMenu`, issue #1775).
 - `LifePlate`: `compact`, a one-row plate 38 px tall; `readOnly`, the number as plain text with the
   sandbox off.
   A plate sends `setLife` 400 ms after the last press; the board has every plate send a change

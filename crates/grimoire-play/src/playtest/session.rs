@@ -168,6 +168,9 @@ const NO_SUCH_PLAYER: &str = "There is no such player in this game.";
 /// The most mana one sandbox edit adds or takes (`mana`): a pool is set up a few at a time.
 const MANA_EDIT_LIMIT: i32 = 99;
 const PLAYER_OUT: &str = "That player is out of the game.";
+/// The most counters one sandbox edit gives or takes (`player_counters`).
+const PLAYER_COUNTER_EDIT_LIMIT: i32 = 99;
+const NO_SPEED_EDIT: &str = "Speed is not a counter: it rises by the rules alone (CR 702.179).";
 const NOT_A_PERSON: &str = "That seat is not a person's at this table.";
 const NO_SPECIAL: &str = "That is no longer on offer.";
 const NOT_YOURS: &str = "Another player is deciding. Wait for your turn to act.";
@@ -4489,9 +4492,80 @@ impl Playtest {
                 out.own(self.you, PlaytestHappened::LifeSet { seat, life, was });
                 Ok(())
             }
+            PlaytestAction::PlayerCounters { seat, kind, delta } => {
+                self.player_counters(seat, kind, delta, out)
+            }
             PlaytestAction::Mana { kind, delta } => self.mana(kind, delta, out),
             _ => Err(MAIN_ONLY.into()),
         }
+    }
+
+    /// A player's counters of `kind` given or taken by hand (issue #1775): poison, energy,
+    /// experience, rad or tickets — the counters a card the engine does not play would have
+    /// given, or a count set up to try a line. Any seat's, as `SetLife` is. phase's own
+    /// `ModifyPlayerCounters` (`ModifyEnergy` for energy, which it keeps apart), which sets the
+    /// count without the counter-placement event: nothing that watches counters being put is set
+    /// off, as a card's `Counters` sets off nothing. Taking more than the player has takes what
+    /// there is; taking from none is a refusal, and so is speed, which is no counter (CR 702.179).
+    fn player_counters(
+        &mut self,
+        seat: PlaytestPlayer,
+        kind: PlaytestPlayerCounter,
+        delta: i32,
+        out: &mut Log,
+    ) -> Result<(), String> {
+        let player = self.eyes().player(seat);
+        if player.0 as usize >= self.state.players.len() {
+            return Err(NO_SUCH_PLAYER.into());
+        }
+        if self.player(player).is_eliminated {
+            return Err(PLAYER_OUT.into());
+        }
+        // phase's kind (`None` for energy, which it keeps apart) and the counters in words.
+        let (counter, word) = match kind {
+            PlaytestPlayerCounter::Poison => (Some(PlayerCounterKind::Poison), "poison counters"),
+            PlaytestPlayerCounter::Experience => {
+                (Some(PlayerCounterKind::Experience), "experience counters")
+            }
+            PlaytestPlayerCounter::Rad => (Some(PlayerCounterKind::Rad), "rad counters"),
+            PlaytestPlayerCounter::Ticket => (Some(PlayerCounterKind::Ticket), "tickets"),
+            PlaytestPlayerCounter::Energy => (None, "energy counters"),
+            PlaytestPlayerCounter::Speed => return Err(NO_SPEED_EDIT.into()),
+        };
+        let count = |p: &engine::types::player::Player| match &counter {
+            Some(k) => p.player_counter(k),
+            None => p.energy,
+        };
+        let was = count(self.player(player));
+        let delta = delta.clamp(-PLAYER_COUNTER_EDIT_LIMIT, PLAYER_COUNTER_EDIT_LIMIT);
+        if delta == 0 {
+            return Ok(());
+        }
+        if delta < 0 && was == 0 {
+            return Err(format!("There are no {word} to take away."));
+        }
+        self.debug(match counter {
+            Some(counter_kind) => DebugAction::ModifyPlayerCounters {
+                player_id: player,
+                counter_kind,
+                delta,
+            },
+            None => DebugAction::ModifyEnergy {
+                player_id: player,
+                delta,
+            },
+        })?;
+        let total = count(self.player(player));
+        out.own(
+            self.you,
+            PlaytestHappened::PlayerCounters {
+                seat,
+                kind,
+                delta: total as i32 - was as i32,
+                total,
+            },
+        );
+        Ok(())
     }
 
     /// Mana of `kind` added to the reader's pool by hand, or taken from it (issue #1723): the
@@ -5215,6 +5289,7 @@ fn is_sandbox(action: &PlaytestAction) -> bool {
             | PlaytestAction::Mill { .. }
             | PlaytestAction::Shuffle
             | PlaytestAction::SetLife { .. }
+            | PlaytestAction::PlayerCounters { .. }
             | PlaytestAction::Mana { .. }
     )
 }
