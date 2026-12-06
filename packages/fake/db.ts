@@ -2406,6 +2406,13 @@ export interface FakeDb {
    */
   customWidgets: CustomWidget[];
   /**
+   * `deck_parked_copies` (user schema v70, issue #1768) — the copies a switch to Virtual filed out
+   * of a deck's group into `Recently removed`, one row per collection row the group held, at
+   * {@link collectionGrain}'s terms minus the folder. {@link reclaimParkedCopies} reads it when the
+   * deck stops being Virtual. Device-local in the crate; empty in every seed.
+   */
+  parkedCopies: FakeParkedCopy[];
+  /**
    * **What the fake read graph answers, by document** — `graph.ts` answers a document listed here
    * (trimmed) with its `data`, and every other one with its refusal. The page holds no schema, so
    * a world that seeds a custom widget seeds the answer its query would get from the desktop.
@@ -3987,6 +3994,8 @@ export function makeDb(init: Partial<FakeDb> = {}): FakeDb {
     // A reader's own widgets, and the graph's answers to their queries — written by a reader (or
     // their agent), so empty everywhere but `starter`, `stickyNotes`' rule.
     customWidgets: [],
+    // Nothing is parked until a deck is switched to Virtual over a group holding copies.
+    parkedCopies: [],
     graphAnswers: {},
     // The eleventh `app_meta` row and a `null` a third time: a reader who has never chosen a
     // landing view. `start_view` answers `home` for it, which is what the app opens on out of
@@ -21807,11 +21816,10 @@ export function writeHandlers(db: FakeDb) {
       // {@link deck_create}'s argument read from the other end: its *absence* is what makes the
       // live readout answer 0 with no new branch anywhere.
       //
-      // **Ceasing to be Virtual makes the group again, empty**, which is the only way back: a
+      // **Ceasing to be Virtual makes the group again**, which is the only way back: a
       // deck that has been given a group can hold copies, and {@link collection_to_deck} refuses
-      // in words when there is none. The copies are **not** fetched back out of
-      // `Recently removed` — nothing recorded which of them came from here, and that is the
-      // reader's own filing to redo, exactly where `Clear actual list…` leaves it. The **name**
+      // in words when there is none, and the copies the way in parked come back into it
+      // (issue #1768). The **name**
       // is the one the deck is called *after* this patch, because the rename above has already
       // run and a group made with the old one would be a drawer labelled with a name the gallery
       // stopped using in this very write.
@@ -21821,19 +21829,17 @@ export function writeHandlers(db: FakeDb) {
       // theory half to `false` on the way in to virtual, and `before.virtualOnly` is true on the
       // way out, so `turnedOn`'s `!before.theoryEnabled` is the only other thing that could have
       // been true and a virtual deck's theory switch is already off.
+      //
+      // **Both arms are lossless since issue #1768**: the way in records what the group held
+      // ({@link parkDeckGroup}) and the way out takes back every copy of it still waiting in
+      // `Recently removed` ({@link reclaimParkedCopies}).
       if (virtualOnly === true && !before.virtualOnly) {
-        releaseUnclaimedCopies(db, deck.id, LIVE);
-        releasePileCopies(
-          db,
-          deck.id,
-          db.deckCards.filter((dc) => dc.deckId === deck.id && dc.variant === LIVE),
-        );
-        const group = deckGroup(db, deck.id);
-        if (group) db.collectionFolders = db.collectionFolders.filter((f) => f !== group);
+        parkDeckGroup(db, deck.id);
       } else if (virtualOnly === false && before.virtualOnly && !deckGroup(db, deck.id)) {
         // Only when there is none — `deck.rs`'s arm (issue #1113): a group an undone press left
         // on a virtual deck must not become a second one.
         createDeckGroup(db, deck.id, deck.name);
+        reclaimParkedCopies(db, deck.id);
       }
       deck.virtualOnly = virtualOnly ?? deck.virtualOnly;
       // `coalesce(?n, separate_x_group)`, and **nothing else happens**: this switch writes one
@@ -22018,6 +22024,7 @@ export function writeHandlers(db: FakeDb) {
       }
       db.decks = db.decks.filter((d) => d.id !== args.id);
       db.deckCards = db.deckCards.filter((dc) => dc.deckId !== args.id);
+      db.parkedCopies = db.parkedCopies.filter((p) => p.deckId !== args.id);
       db.deckCategories = db.deckCategories.filter((c) => c.deckId !== args.id);
       // `deck_tokens.deck_id` is `ON DELETE CASCADE`, so the overrides go with the deck — and
       // nothing else has to happen, because the *list* was never stored: it was derived from
@@ -29998,14 +30005,9 @@ function reverseDeck(
   const plans: ReversalPlan[] = [
     {
       holds:
-        fields.every((f) => VIEW_FIELDS.has(f) || sameValue(deck[f], leaving.deck[f])) &&
-        // `deck_undo::group_can_go` (issue #1113): never back to Virtual over a group the reader
-        // has filed copies into since — dropping it would scatter them.
-        !(
-          fields.includes("virtualOnly") &&
-          target.deck.virtualOnly &&
-          groupHoldsCopies(db, deckId)
-        ),
+        // A step back to Virtual over a group holding copies parks them (issue #1768), so
+        // nothing about the group refuses it any more.
+        fields.every((f) => VIEW_FIELDS.has(f) || sameValue(deck[f], leaving.deck[f])),
       apply: () => {
         const restored = copyDeck(target.deck);
         const row = deck as unknown as Record<string, unknown>;
@@ -30086,22 +30088,80 @@ function reverseDeck(
 
 /**
  * `deck::settle_deck_group` — the deck's group made to agree with its kind after a step put
- * `virtualOnly` back (issue #1113): a Regular deck with none gets one, empty; a Virtual deck's
- * empty group goes. A group holding copies is never dropped here — {@link reverseDeck}'s plan
- * refuses that step before anything is written.
+ * `virtualOnly` back (issue #1113), with the press's own act in each direction (issue #1768): a
+ * Regular deck with none gets one and takes back what was parked; a Virtual deck's group is
+ * parked and goes.
  */
 function settleDeckGroup(db: FakeDb, deck: FakeDeck): void {
   const group = deckGroup(db, deck.id);
-  if (!deck.virtualOnly && !group) createDeckGroup(db, deck.id, deck.name);
-  else if (deck.virtualOnly && group && !groupHoldsCopies(db, deck.id)) {
-    db.collectionFolders = db.collectionFolders.filter((f) => f !== group);
-  }
+  if (!deck.virtualOnly && !group) {
+    createDeckGroup(db, deck.id, deck.name);
+    reclaimParkedCopies(db, deck.id);
+  } else if (deck.virtualOnly && group) parkDeckGroup(db, deck.id);
 }
 
-/** `deck::deck_group_holds_copies` — `false` for a deck with no group. */
-function groupHoldsCopies(db: FakeDb, deckId: number): boolean {
+/** One `deck_parked_copies` row: a parked collection row's grain without its folder, and how many. */
+export interface FakeParkedCopy extends Omit<CollectionGrainTerms, "folderId"> {
+  deckId: number;
+  quantity: number;
+}
+
+/**
+ * `deck::park_deck_group` — becoming Virtual, for the deck's cardboard: record what the group
+ * holds, file it into `Recently removed`, and drop the group (issue #1768). Appended, never
+ * replaced — the crate's argument.
+ */
+function parkDeckGroup(db: FakeDb, deckId: number): void {
   const group = deckGroup(db, deckId);
-  return group !== undefined && db.collectionEntries.some((e) => e.folderId === group.id);
+  if (!group) return;
+  for (const e of db.collectionEntries
+    .filter((e) => e.folderId === group.id && e.quantity > 0)
+    .sort((a, b) => a.id - b.id)) {
+    db.parkedCopies.push({
+      deckId,
+      cardId: e.cardId,
+      finish: e.finish,
+      condition: e.condition,
+      lang: e.lang,
+      altered: e.altered,
+      signed: e.signed,
+      proxy: e.proxy,
+      misprint: e.misprint,
+      serialNumber: e.serialNumber,
+      grading: e.grading,
+      quantity: e.quantity,
+    });
+  }
+  releaseUnclaimedCopies(db, deckId, LIVE);
+  releasePileCopies(
+    db,
+    deckId,
+    db.deckCards.filter((dc) => dc.deckId === deckId && dc.variant === LIVE),
+  );
+  db.collectionFolders = db.collectionFolders.filter((f) => f !== group);
+}
+
+/**
+ * `deck::reclaim_parked_copies` — ceasing to be Virtual: take back into the deck's group every
+ * parked copy still waiting in `Recently removed`, each row clamped at what its grain still holds
+ * there, then forget the ledger (issue #1768). Answers how many came back.
+ */
+function reclaimParkedCopies(db: FakeDb, deckId: number): number {
+  const group = deckGroup(db, deckId);
+  if (!group) return 0;
+  const removed = removedFolder(db);
+  let returned = 0;
+  for (const parked of db.parkedCopies.filter((p) => p.deckId === deckId)) {
+    const key = collectionGrain({ ...parked, folderId: removed.id });
+    const waiting = db.collectionEntries.find((e) => collectionGrain(e) === key);
+    if (!waiting) continue;
+    const take = Math.min(waiting.quantity, parked.quantity);
+    if (take <= 0) continue;
+    moveCopies(db, waiting.id, take, group.id);
+    returned += take;
+  }
+  db.parkedCopies = db.parkedCopies.filter((p) => p.deckId !== deckId);
+  return returned;
 }
 
 /**
