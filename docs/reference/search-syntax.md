@@ -562,11 +562,29 @@ the `c.rowid IN (…)` subquery that keeps an orphan out. The terms are debounce
 root so every deck write re-asks it. An orphan row answers the free text and its own set code, and
 no other term.
 
-**Four filters are explicitly out of it** — `printingFilters.ts`, `deckFilter.ts`,
+**Four filters were out of it until 2026-12-06** — `printingFilters.ts`, `deckFilter.ts`,
 `NoteCardsDialog.tsx` and the shared-collection web viewer all filter an already-fetched array
-in the client. They are not corpus searches, they have no backend to teach, and
-half-implementing the syntax in four hand-rolled `.includes()` filters would create four
-dialects. They keep their plain substring behaviour.
+in the client, and half-implementing the syntax in four hand-rolled `.includes()` filters would
+have created four dialects. **Two of them are card filters and speak it now** (issue #1765), by
+the deck filter's cut rather than by a dialect — the plain words stay the webview's substring
+test, every typed term is asked of Rust:
+
+- **The deck notes' card picker** (`NoteCardsDialog.tsx`) reads its find box through
+  `useDeckCardQuery` itself, so it and `Filter this deck` cannot read one term two ways. A row is
+  one card and stands for every printing of it the deck holds (`NoteCardChoice.printings`), and
+  passes when any of them answers; a card the note names that the deck no longer holds has no
+  deck row to ask, so a typed term hides it while its name still finds it.
+- **The All printings dialog** (`printingFilters.ts`, `usePrintingTerms.ts`) asks `search_cards`
+  with the card's `oracleId`, `collapse: false` and the terms alone — scoped exactly as
+  `card_printings`' `PRINTINGS_WHERE` (`oracle_id = ? AND is_paper = 1`), so the ids answered
+  intersect the wall with nothing lost either side — swept in pages of 200 up to the wall's own
+  1000. A refused search empties the wall rather than dropping the terms, because the tags ride
+  inside it. The free text keeps matching set name, set code, collector number and artist.
+
+**The other two are not card searches, and keep their substring.** `deckFilter.ts` narrows the
+deck gallery by *deck* name. The shared-collection viewer is a stranger's page over a snapshot
+that carries a name, a set code and a collector number per card and no corpus behind it, so
+there is nothing for `t:`, `cmc>=` or a tag to be asked of.
 
 ## Tags in the boxes with no chip row (issue #1765)
 
@@ -834,7 +852,9 @@ panel sits inside the window (`right` 1769 of 1920, `bottom` 726 of 1080).
   refused is listed under [Still refused](#still-refused).
 - **Growing the in-memory facet index**, so every predicate but `t:` and `o:` could narrow a
   facet count.
-- **The four client-side array filters.**
+- ~~**The four client-side array filters.**~~ The two that filter cards speak it since
+  2026-12-06 (issue #1765); the deck gallery's name box and the shared-collection viewer are
+  not card searches. See [Where it is typed](#where-it-is-typed).
 
 ## The whole language (issue #909)
 

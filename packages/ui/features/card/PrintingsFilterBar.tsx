@@ -220,6 +220,11 @@ export function PrintingsFilterBar({
             silently ignores what you typed is worse than no box: the card's own name is identical
             on every row of this list and is the one thing typing it here will not find.
 
+            That is the box's *free text*. It speaks Scryfall's syntax too, like every card box in
+            the app (issue #1765) — `a:avon`, `is:foil`, `cn>=100` — and those terms are not this
+            row's to read: the modal splits the box (`usePrintingTerms`) and asks Rust about them.
+            Here it is one string, sent whole, which is also what `Reset all` clears.
+
             `flex-1` and capped, as the search bar's box is. It could not be while `Clear all`
             appeared at the row's end only with something to clear — a growing box beside an
             arriving button slides every control between them — but `Reset all` is drawn always

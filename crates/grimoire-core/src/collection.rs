@@ -7448,7 +7448,8 @@ mod tests {
                 terms: Vec::new(),
             }])
         };
-        let art = |value: &str, negated| tag(crate::filters::PredicateField::ArtTag, value, negated);
+        let art =
+            |value: &str, negated| tag(crate::filters::PredicateField::ArtTag, value, negated);
         let oracle =
             |value: &str, negated| tag(crate::filters::PredicateField::OracleTag, value, negated);
 
@@ -7502,14 +7503,26 @@ mod tests {
         // The issue's own query, and two more spellings Scryfall folds onto the same tag.
         for spelling in ["star trek", "star-trek", "STARTREK"] {
             assert_eq!(searched(art(spelling, false)), 1, "{spelling}: card-1");
-            assert_eq!(filed(art(spelling, false)), 1, "{spelling}: the orphan has no art");
-            assert_eq!(wished(art(spelling, false)), 1, "{spelling}: nor the orphaned wish");
+            assert_eq!(
+                filed(art(spelling, false)),
+                1,
+                "{spelling}: the orphan has no art"
+            );
+            assert_eq!(
+                wished(art(spelling, false)),
+                1,
+                "{spelling}: nor the orphaned wish"
+            );
         }
 
         // `-atag:"star trek"`: bolt-jp has no illustration at all and is kept, as the orphan is.
         assert_eq!(searched(art("star trek", true)), 2, "bolt-lea, bolt-jp");
         assert_eq!(filed(art("star trek", true)), 2, "bolt-lea and the orphan");
-        assert_eq!(wished(art("star trek", true)), 2, "bolt-lea and the orphaned wish");
+        assert_eq!(
+            wished(art("star trek", true)),
+            2,
+            "bolt-lea and the orphaned wish"
+        );
 
         // The oracle side, keyed on the oracle id rather than the illustration.
         assert_eq!(searched(oracle("ramp", false)), 1);
