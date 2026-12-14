@@ -30,6 +30,13 @@
   change is *for* — `reset::clear_decks` no longer sweeps a directory at all. `cache_clear` keeps
   its two (`data/images/`, `data/tmp/`) and is unchanged.
 
+## [0.77.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.76.0...v0.77.0) (2026-12-14)
+
+
+### Features
+
+* **scanner:** retrain the Neural models (2026-12) ([#1772](https://github.com/Msgaihede/mtg-grimoire/issues/1772)) ([b6b7324](https://github.com/Msgaihede/mtg-grimoire/commit/b6b7324bdf88071980cb98c1d350dc7b4727ceaa))
+
 ## [0.76.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.75.0...v0.76.0) (2026-12-06)
 
 
