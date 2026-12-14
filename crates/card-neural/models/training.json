@@ -1,16 +1,16 @@
 {
   "about": "What the files in this folder scored when they were trained, by network. neural-deliver.yml compares a new run against it in the pull request and rewrites it with the run it delivers (crates/card-neural/train/update_readme.py). Not read by the app.",
   "embedder": {
-    "run": "2026-11",
+    "run": "2026-12",
     "where": "modal",
-    "finished_at": "2026-11-01T04:58:57Z",
-    "git_sha": "817165ad6a6049e146ef567b90f79291d29a2383",
-    "looks": 71368,
+    "finished_at": "2026-12-01T04:49:31Z",
+    "git_sha": "7fe9946d248b9fbc24809e4f12661af52be05f43",
+    "looks": 71538,
     "metrics": {
-      "retrieval_top1": 1.0,
+      "retrieval_top1": 0.9993333333333333,
       "epochs": 30,
-      "views_per_s": 1057,
-      "usd": 1.2283
+      "views_per_s": 1640,
+      "usd": 0.8505
     }
   },
   "detector": {
@@ -32,44 +32,43 @@
     }
   },
   "symbol": {
-    "run": "2026-11",
+    "run": "2026-12",
     "where": "modal",
-    "finished_at": "2026-11-01T04:58:57Z",
-    "git_sha": "817165ad6a6049e146ef567b90f79291d29a2383",
-    "classes": 2001,
+    "finished_at": "2026-12-01T04:49:31Z",
+    "git_sha": "7fe9946d248b9fbc24809e4f12661af52be05f43",
+    "classes": 2008,
     "metrics": {
-      "within_top1": 0.934,
+      "within_top1": 0.92,
       "epochs": 12,
-      "classes": 2001,
-      "views_per_s": 726,
-      "usd": 1.2204
+      "classes": 2008,
+      "views_per_s": 506,
+      "usd": 1.6704
     }
   },
   "band": {
-    "run": "2026-11",
+    "run": "2026-12",
     "where": "modal",
-    "finished_at": "2026-11-01T04:58:57Z",
-    "git_sha": "817165ad6a6049e146ef567b90f79291d29a2383",
-    "classes": 108168,
+    "finished_at": "2026-12-01T04:49:31Z",
+    "git_sha": "7fe9946d248b9fbc24809e4f12661af52be05f43",
+    "classes": 108372,
     "metrics": {
-      "within_top1": 0.95,
+      "within_top1": 0.933,
       "epochs": 14,
-      "classes": 108168,
-      "views_per_s": 687,
-      "usd": 1.2755
+      "classes": 108372,
+      "views_per_s": 636,
+      "usd": 1.3737
     }
   },
   "last_run": {
-    "run": "2026-11",
+    "run": "2026-12",
     "where": "modal",
-    "finished_at": "2026-11-01T04:58:57Z",
-    "git_sha": "817165ad6a6049e146ef567b90f79291d29a2383",
+    "finished_at": "2026-12-01T04:49:31Z",
+    "git_sha": "7fe9946d248b9fbc24809e4f12661af52be05f43",
     "retrained": [
       "embedder",
-      "detector",
       "symbol",
       "band"
     ],
-    "spend_usd": 5.0682
+    "spend_usd": 3.9201
   }
 }
