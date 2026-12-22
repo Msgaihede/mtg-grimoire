@@ -836,7 +836,8 @@ the command zone, another spell on the stack), and `targetPlayers`. They are rea
 named by the face it shows, so every face of a card of several faces is read as the card
 (`card_names`, issue #1144): a Pathway or a Bala Ged Recovery played as its back face keeps its
 printing, and a commander on its back face is still the commander — its tax, its tile, its way back
-to the command zone.
+to the command zone. A face named as another card of that seat's deck is not read so: the name is the other
+card's (Demonic Tutor beside Emeritus of Woe, issue #1798).
 
 **A card is drawn by the side it shows** (`face`, issue #1804). Beside every `cardId` the table
 draws from — `GameCard`, `PlaytestCardRef`, `PlaytestStackItem`, `PlaytestCommanderDamage` — is the

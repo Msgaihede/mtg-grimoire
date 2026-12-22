@@ -273,10 +273,12 @@ pub struct Playtest {
     /// by the card's name (`engine_name`); an object's name is read through `card_names` first.
     by_name: HashMap<(PlayerId, String), String>,
     commanders: HashSet<(PlayerId, String)>,
-    /// Each face's name of a card of several faces → the card's name (`engine_name`), so an
-    /// object on its back face (a Pathway played as its other land, a transformed commander) is
-    /// still its card (issue #1144). Fixed for the game, so not in a `Moment`.
-    card_names: HashMap<String, String>,
+    /// Per seat, each further face's name of a card of several faces → the card's name
+    /// (`engine_name`), so an object on its back face (a Pathway played as its other land, a
+    /// transformed commander) is still its card (issue #1144). A face named as another card of the
+    /// seat's is left out: that name is the other card's (Demonic Tutor beside Emeritus of Woe,
+    /// issue #1798). Fixed for the game, so not in a `Moment`.
+    card_names: CardNames,
     /// The names of the back faces of the cards printed on two sides: an object showing one is
     /// drawn by its printing's other picture (issue #1804). Fixed for the game, as `card_names`.
     backs: HashSet<String>,
@@ -578,18 +580,20 @@ impl Playtest {
 
         let mut by_name = HashMap::new();
         let mut commanders = HashSet::new();
-        let mut card_names = HashMap::new();
+        let mut card_names = CardNames::new();
         let mut backs = HashSet::new();
         let mut piles = |deck: &[CardFacts], seat: PlayerId| {
             let mut piles = Piles::default();
+            let known: HashSet<String> = deck.iter().map(cards::engine_name).collect();
+            let faces = card_names.entry(seat).or_default();
             for card in deck {
                 let name = cards::engine_name(card);
                 if db.get_face_by_name(&name).is_none() {
                     continue;
                 }
                 for face in cards::face_names(card) {
-                    if face != name {
-                        card_names.insert(face, name.clone());
+                    if !known.contains(&face) {
+                        faces.insert(face, name.clone());
                     }
                 }
                 backs.extend(cards::back_name(card).map(str::to_string));
@@ -971,7 +975,7 @@ impl Playtest {
             .collect();
         ids.sort();
         for id in ids {
-            let name = card_name(&self.card_names, &self.state.objects[&id].name).to_string();
+            let name = card_name(&self.card_names, seat, &self.state.objects[&id].name).to_string();
             if let Some(card_id) = queue.get_mut(&name).and_then(Vec::pop) {
                 self.printings.insert(
                     id,
@@ -995,7 +999,7 @@ impl Playtest {
         self.printings.retain(|id, p| {
             let alive = objects
                 .get(id)
-                .is_some_and(|o| card_name(names, face_name(o)) == p.name);
+                .is_some_and(|o| card_name(names, p.owner, face_name(o)) == p.name);
             if !alive {
                 orphans
                     .entry((p.owner, p.name.clone()))
@@ -1015,7 +1019,7 @@ impl Playtest {
         bare.sort();
         for id in bare.into_iter().rev() {
             let o = &objects[&id];
-            let name = card_name(names, face_name(o)).to_string();
+            let name = card_name(names, o.owner, face_name(o)).to_string();
             if let Some(card_id) = orphans.get_mut(&(o.owner, name.clone())).and_then(Vec::pop) {
                 self.printings.insert(
                     id,
@@ -1553,7 +1557,7 @@ impl Playtest {
     /// The deck's printing of a card of `owner`'s by its name: a card outside the game, which
     /// has no object to read one off.
     fn printing_by_name(&self, owner: PlayerId, name: &str) -> Option<String> {
-        let name = card_name(&self.card_names, name);
+        let name = card_name(&self.card_names, owner, name);
         self.by_name.get(&(owner, name.to_string())).cloned()
     }
 
@@ -1690,7 +1694,7 @@ impl Playtest {
 
     /// Whether `name`, on any of its faces, is one of `owner`'s commanders.
     fn is_commander(&self, owner: PlayerId, name: &str) -> bool {
-        let name = card_name(&self.card_names, name);
+        let name = card_name(&self.card_names, owner, name);
         self.commanders.contains(&(owner, name.to_string()))
     }
 
@@ -5473,10 +5477,16 @@ fn paid(fact: &StackPaidFactView) -> PlaytestPaid {
     }
 }
 
-/// The card an object of this name is a face of (`Playtest::card_names`): the card's own name
-/// for a back face, `name` itself otherwise.
-fn card_name<'a>(card_names: &'a HashMap<String, String>, name: &'a str) -> &'a str {
-    card_names.get(name).map_or(name, String::as_str)
+/// Each seat's further faces' names → their cards' (`Playtest::card_names`).
+type CardNames = HashMap<PlayerId, HashMap<String, String>>;
+
+/// The card an object of this name in `owner`'s deck is a face of (`Playtest::card_names`): the
+/// card's own name for a back face, `name` itself otherwise.
+fn card_name<'a>(card_names: &'a CardNames, owner: PlayerId, name: &'a str) -> &'a str {
+    card_names
+        .get(&owner)
+        .and_then(|faces| faces.get(name))
+        .map_or(name, String::as_str)
 }
 
 /// What a stack entry targets, for the board's arrows: the cards the table shows and the players,

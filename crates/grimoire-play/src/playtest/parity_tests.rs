@@ -1109,3 +1109,148 @@ fn a_licids_effect_is_ended_by_a_special_action() {
     );
     assert!(!refused.is_empty());
 }
+
+/// Emeritus of Woe as Scryfall has it (layout `prepare`): the creature, and the spell it holds.
+fn emeritus() -> CardFacts {
+    let face = |name: &str, cost: &str, type_line: &str, text: &str, pt: Option<(&str, &str)>| {
+        crate::cards::FaceFacts {
+            name: name.into(),
+            mana_cost: Some(cost.into()),
+            type_line: Some(type_line.into()),
+            oracle_text: Some(text.into()),
+            power: pt.map(|p| p.0.into()),
+            toughness: pt.map(|p| p.1.into()),
+            ..Default::default()
+        }
+    };
+    CardFacts {
+        layout: Some("prepare".into()),
+        oracle_id: Some("93056597-b964-421f-be2f-e92abef1c2a4".into()),
+        keywords: vec!["Prepared".into()],
+        colors: vec!["B".into()],
+        color_identity: vec!["B".into()],
+        cmc: Some(4.0),
+        oracle_text: None,
+        mana_cost: Some("{3}{B} // {1}{B}".into()),
+        faces: vec![
+            face(
+                "Emeritus of Woe",
+                "{3}{B}",
+                "Creature — Vampire Warlock",
+                "This creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\nAt the beginning of your end step, if two or more creatures died this turn, this creature becomes prepared.",
+                Some(("5", "4")),
+            ),
+            face(
+                "Demonic Tutor",
+                "{1}{B}",
+                "Sorcery",
+                "Search your library for a card, put that card into your hand, then shuffle.",
+                None,
+            ),
+        ],
+        ..card(
+            "Emeritus of Woe // Demonic Tutor",
+            None,
+            "Creature — Vampire Warlock // Sorcery",
+            "",
+            1,
+        )
+    }
+}
+
+/// The card Demonic Tutor, whose name Emeritus of Woe's spell has too.
+fn demonic_tutor() -> CardFacts {
+    CardFacts {
+        oracle_id: Some("the-card-demonic-tutor".into()),
+        ..card(
+            "Demonic Tutor",
+            Some("{1}{B}"),
+            "Sorcery",
+            "Search your library for a card, put that card into your hand, then shuffle.",
+            1,
+        )
+    }
+}
+
+/// A game of `black` beside twenty Swamps, six of them down, with Emeritus of Woe just cast.
+fn emeritus_cast(black: Vec<CardFacts>) -> (Playtest, PlaytestStep) {
+    let mut cards = vec![card(
+        "Swamp",
+        None,
+        "Basic Land — Swamp",
+        "({T}: Add {B}.)",
+        20,
+    )];
+    cards.extend(black);
+    let mut game = kept(&deck(cards));
+    for _ in 0..6 {
+        put(&mut game, "Swamp", Place::Battlefield);
+    }
+    let step = cast(&mut game, "Emeritus of Woe");
+    (game, step)
+}
+
+/// Issue #1798: a creature that enters prepared (CR 722.3) has its spell cast the turn it comes
+/// in, summoning sick or not (CR 302.6 stops only attacks and `{T}`) — also in a deck that plays
+/// the card its spell is named after, listed before it or after. Listed before, the card took the
+/// spell's place in the engine's database, and the creature never entered prepared.
+#[test]
+fn a_prepared_spell_is_cast_the_turn_its_creature_comes_in() {
+    for black in [
+        vec![emeritus()],
+        vec![demonic_tutor(), emeritus()],
+        vec![emeritus(), demonic_tutor()],
+        // Two printings of it are one card to the engine.
+        vec![demonic_tutor(), emeritus(), emeritus()],
+    ] {
+        let listed: Vec<String> = black.iter().map(|c| c.name.clone()).collect();
+        let (cast, tutored) = engine(move || {
+            let (mut game, cast) = emeritus_cast(black);
+            let id = find(&cast.view.you.battlefield, "Emeritus of Woe")
+                .expect("it resolved")
+                .id;
+            let tutored = game.act(A::Activate { id });
+            (cast, tutored)
+        });
+        let creature = find(&cast.view.you.battlefield, "Emeritus of Woe").unwrap();
+        assert!(creature.sick, "{listed:?}");
+        assert!(creature.can_activate, "its spell is offered: {listed:?}");
+        let tutored = tutored.expect("its spell is cast");
+        assert!(
+            tutored
+                .happened
+                .iter()
+                .any(|h| matches!(h, H::Cast { name: Some(n), .. } if n == "Demonic Tutor")),
+            "{listed:?}: {:?}",
+            tutored.happened
+        );
+        let prompt = tutored.view.prompt.as_ref().expect("which card to find");
+        assert_eq!(prompt.kind, "SearchChoice", "{listed:?}");
+        let creature = find(&tutored.view.you.battlefield, "Emeritus of Woe").unwrap();
+        assert!(!creature.can_activate, "unprepared by the cast: {listed:?}");
+    }
+}
+
+/// Issue #1798: the card Demonic Tutor is itself beside Emeritus of Woe — drawn in its own
+/// printing, never the creature's, and cast from the hand.
+#[test]
+fn a_card_named_as_anothers_spell_keeps_its_own_printing() {
+    for black in [
+        vec![demonic_tutor(), emeritus()],
+        vec![emeritus(), demonic_tutor()],
+    ] {
+        let (held, tutored) = engine(move || {
+            let (mut game, _) = emeritus_cast(black);
+            let held = put(&mut game, "Demonic Tutor", Place::Hand);
+            (held, cast(&mut game, "Demonic Tutor"))
+        });
+        let tutor = find(&held.view.you.hand, "Demonic Tutor").unwrap();
+        assert_eq!(tutor.card_id.as_deref(), Some("print-demonic-tutor"));
+        let creature = find(&held.view.you.battlefield, "Emeritus of Woe").unwrap();
+        assert_eq!(
+            creature.card_id.as_deref(),
+            Some("print-emeritus-of-woe-//-demonic-tutor")
+        );
+        assert_eq!(tutored.view.prompt.expect("a search").kind, "SearchChoice");
+    }
+}
