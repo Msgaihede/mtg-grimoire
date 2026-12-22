@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import { KEYS, SPOKEN, calcDisplay, type CalcKey } from "../game/calculator";
 import {
   calcTarget,
+  SLOT_NAMES,
+  commanderName,
   playerName,
   type BoardAction,
   type EditState,
@@ -68,7 +70,12 @@ export function CalculatorDialog({
   const whose =
     edit.source === null
       ? playerName(edit.seat)
-      : `${edit.source < game.seats.length ? playerName(edit.source) : `Opponent ${edit.source - game.seats.length + 1}`} to ${playerName(edit.seat)}`;
+      : `${commanderName(game, edit.source, edit.slot)} to ${playerName(edit.seat)}`;
+  // Which of two commanders is said on the page too; the accessible name has it in `whose`.
+  const heading =
+    edit.source !== null && game.partners[edit.source]
+      ? `${SLOT_NAMES[edit.slot]} commander’s damage dealt`
+      : name;
   const press = (key: CalcKey) => dispatch({ type: "calcKey", key });
   const apply = () => dispatch({ type: "applyCalc", now: Date.now() });
 
@@ -119,7 +126,7 @@ export function CalculatorDialog({
         >
           <div className="flex flex-col gap-0.5 px-1 pt-0.5 pb-1">
             <span className="h-[18px] truncate text-[13px] leading-[18px] font-semibold text-text">
-              {name}
+              {heading}
             </span>
             <div
               aria-live="polite"
