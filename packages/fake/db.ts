@@ -105,7 +105,14 @@ import { draftHandlers } from "./draft";
 import { worldEmitter } from "./event";
 import { qrMatrix } from "./qr";
 import { FAKE_FRAME_MS, newScanScript, resetScanScript, scanStep } from "./scannerScript";
-import { CURRENT_VERSION, NEXT_VERSION, producedManaOf, release, releaseHistory } from "./fixtures";
+import {
+  CURRENT_VERSION,
+  NEXT_VERSION,
+  gameChangerCategoryOf,
+  producedManaOf,
+  release,
+  releaseHistory,
+} from "./fixtures";
 import {
   DEFAULT_PRINTING_GROUP_BY,
   PRINTING_GROUP_BY_OPTIONS,
@@ -3113,10 +3120,10 @@ export interface FakeTagMeta {
  * sentence most of this file's combo prose was written against.)
  *
  * **{@link bracketTag} is the whole reason the feed is worth 27.5 MB.** Wizards' bracket table
- * restricts "intentional early-game two-card infinite combos", which is a fact about an
+ * bars two-card combos below bracket 4, which is a fact about an
  * *interaction* — no card column answers it and no oracle-text grep can be written for it.
  * Spellbook's editors have already made that judgement per combo; the ingest carries their
- * letter through and `validation/bracket.ts` turns it into a floor.
+ * letter through and `validation/bracket.ts` reads it with the combo's size for a floor.
  */
 export interface FakeCombo {
   /** Spellbook's variant id, e.g. `"3422-3587"`. The primary key, and stable across rebuilds. */
@@ -5440,7 +5447,7 @@ interface ComboFixture {
  * * **`R` with `templateCount: 1`** — named cards all present, one requirement this app cannot
  *   check. It is deliberately tagged `R` as well, so a story can show that a *possible* combo
  *   raises nothing even when a definite one of the same letter would raise everything.
- * * **`P`** (floor 3), **`C`** (floor 2) and **`E`** (raises nothing at all).
+ * * **`P`** and **`C`**, two cards each and so floor 4 as well, and **`E`** (raises nothing at all).
  * * **Two `S` rows sharing a card**, neither of which the seeded deck holds — which is what
  *   proves {@link readHandlers.combos_for_cards} is really matching rather than answering a
  *   canned list.
@@ -5523,7 +5530,7 @@ const HAND_WRITTEN_COMBOS: readonly ComboFixture[] = [
     produces: "Infinite colorless mana\nWin the game",
     popularity: 812,
   },
-  // **Constructed** — the floor-3 row.
+  // **Constructed** — a second letter at two cards, which is floor 4 whatever the letter.
   {
     id: "1983-2309",
     bracketTag: "P",
@@ -5534,8 +5541,8 @@ const HAND_WRITTEN_COMBOS: readonly ComboFixture[] = [
     popularity: 947,
   },
   // **Constructed**, but the interaction is real: these two cards genuinely meld into Brisela,
-  // which the corpus carries as a printing of its own. `C` — "for unoptimized decks in bracket
-  // 2+" — is the letter a value play of this shape would earn.
+  // which the corpus carries as a printing of its own. `C` is the
+  // letter a value play of this shape would earn.
   {
     id: "1076-1174",
     bracketTag: "C",
@@ -5546,7 +5553,7 @@ const HAND_WRITTEN_COMBOS: readonly ComboFixture[] = [
     popularity: 2_045,
   },
   // **Constructed**, and the interaction is real again: Ragavan is a 2/1 and crewing a Copter
-  // costs 1, so the monkey flies and loots. `E` — "for any deck" — is the letter, and this row
+  // costs 1, so the monkey flies and loots. `E` is the letter, and this row
   // is the one that raises **nothing**: a combo the estimate lists and never counts.
   //
   // It is also the one combo `starter`'s own Commander deck already contains, which is not an
@@ -8538,10 +8545,8 @@ const DEFAULT_DECK_SORT = "updated:desc";
 /** `decksort::NO_SORT`, verbatim — the one thing {@link writeHandlers.set_deck_sort} refuses. */
 const NO_DECK_SORT = "A deck sort cannot be blank.";
 
-/** The top of what {@link validBracket} accepts — `deck::MAX_BRACKET`. `5` is cEDH, and the
- *  estimate deliberately never *reaches* it: brackets 4 and 5 have identical deck restrictions
- *  and what separates them is an intent no card list shows. That is a fact about the rules and
- *  not about this column, which stores whatever the reader picked. */
+/** The top of what {@link validBracket} accepts — `deck::MAX_BRACKET`, Commander's own scale. This
+ *  column stores whatever the reader picked; the estimate is another number. */
 const MAX_BRACKET = 5;
 
 /**
@@ -9429,6 +9434,7 @@ function toDeckCard(
     rarity: card?.rarity ?? null,
     faces: card?.faces ?? null,
     gameChanger: card?.gameChanger ?? null,
+    gameChangerCategory: card ? gameChangerCategoryOf(card) : null,
     // A **printing** fact, not a deck fact: `deck_cards` stores no finish, and the LEFT JOIN
     // to `cards` is where this comes from — so an orphan's is `null`, exactly as the SQL's is.
     finishes: card?.finishes ?? null,
@@ -12046,13 +12052,23 @@ export function readHandlers(db: FakeDb) {
             // NULL read as `false`: the column is a list membership, so "not on the list" and
             // "no row to ask" are one answer to the only question put to this field.
             gameChanger: card?.gameChanger ?? false,
+            gameChangerCategory: card ? gameChangerCategoryOf(card) : null,
             oracleText: card?.oracleText ?? null,
             faces: card?.faces ?? null,
             // A literal, because the filter above has already pinned it. See
             // `BracketCardRow.categoryActive` in `ipc.ts` for why it is carried at all.
             categoryActive: true,
           };
-          distinct.set(JSON.stringify([row.name, row.gameChanger, row.oracleText, row.faces]), row);
+          distinct.set(
+            JSON.stringify([
+              row.name,
+              row.gameChanger,
+              row.gameChangerCategory,
+              row.oracleText,
+              row.faces,
+            ]),
+            row,
+          );
         }
         const cardIds = [...new Set(rows.map((dc) => dc.cardId))].sort(cmp);
         return {
@@ -12061,11 +12077,12 @@ export function readHandlers(db: FakeDb) {
             (a, b) =>
               cmp(a.name, b.name) ||
               Number(a.gameChanger) - Number(b.gameChanger) ||
+              nullsFirst(a.gameChangerCategory, b.gameChangerCategory) ||
               nullsFirst(a.oracleText, b.oracleText) ||
               nullsFirst(a.faces, b.faces),
           ),
           // `[]` on a store that has never ingested the combo feed, which is a supported state
-          // and not an error: the estimate then reads three signals instead of four.
+          // and not an error: the estimate then reads without them.
           combos: matchCombos(db, cardIds),
         };
       }),

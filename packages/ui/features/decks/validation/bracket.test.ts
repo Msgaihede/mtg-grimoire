@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ComboBracketTag, DeckCombo } from "@/lib/ipc";
+import type { DeckCombo } from "@/lib/ipc";
 import { card, gameChanger, islands, resetRowIds } from "./fixtures";
 import {
-  COMBO_FLOOR,
   bracketWarning,
   comboBrackets,
+  comboFloor,
   describeReason,
   estimateBracket,
 } from "./bracket";
@@ -13,8 +13,7 @@ import type { BracketCardFacts, CardFacts } from "./types";
 /**
  * The bracket estimate is an **advisory**, and these tests are written to say so: they assert
  * the *shape* of the reading — which rule fired, which cards are behind it, that the floor
- * moves in the right direction — as well as the digit, because since the October 2025 rewrite
- * the digit is a **floor** with a rule behind every rung and is therefore worth pinning.
+ * moves in the right direction — as well as the digit, because the digit is a **floor** with a rule behind every rung and is therefore worth pinning.
  *
  * Every card fixture is a real printing, probed read-only out of the local card database on
  * 2026-08-05, and the `gameChanger: true` rows come from `fixtures.ts`'s `GAME_CHANGERS`.
@@ -22,7 +21,7 @@ import type { BracketCardFacts, CardFacts } from "./types";
  * **The `bracketTag` on every combo below is the test's input and not a claim about
  * Spellbook's classification of that particular combo.** The card pairs are real so a failure
  * message reads like Magic; the letter beside them is whichever rung the test is about. What
- * this app promises is that a letter maps to a floor, never that a given combo carries a given
+ * this app promises is what it reads off a letter, never that a given combo carries a given
  * letter — that is Commander Spellbook's editors' call and arrives in the bulk file.
  */
 
@@ -118,7 +117,7 @@ const NEXUS_OF_FATE = card({
   colorIdentity: "U",
 });
 
-/** The third one, which is where this app draws chaining. */
+/** The third one. */
 const TEMPORAL_MANIPULATION = card({
   name: "Temporal Manipulation",
   manaCost: "{3}{U}{U}",
@@ -177,6 +176,7 @@ const NOTHING_FOUND = {
   floor: 2,
   gameChangers: 0,
   gameChangerNames: [],
+  fastManaNames: [],
   massLandDenial: [],
   extraTurns: [],
   combos: [],
@@ -195,12 +195,10 @@ describe("the floor", () => {
 
   /**
    * **1 is a number this estimator cannot produce, and that is the rule rather than a property
-   * of these fixtures** — bracket 1 Exhibition is described by what its builder is *for*
-   * ("prioritize a goal, theme, or idea over power"), which no card list shows, exactly as
-   * bracket 5 is. So the whole corpus of decks this file builds is swept for the two numbers
-   * that may only ever be set by hand.
+   * of these fixtures**: brackets 1 and 2 have the same card limits, and what separates them is
+   * whether the deck puts a theme before power, which no card list shows.
    */
-  it("never answers 1 or 5, whatever it is handed", () => {
+  it("never answers 1, whatever it is handed", () => {
     const decks: CardFacts[][] = [
       [],
       [GRIZZLY_BEARS, RAMPANT_GROWTH, islands(60)],
@@ -215,7 +213,7 @@ describe("the floor", () => {
       for (const list of combos) {
         const { floor } = estimateBracket(deck, list);
         expect(floor).toBeGreaterThanOrEqual(2);
-        expect(floor).toBeLessThanOrEqual(4);
+        expect(floor).toBeLessThanOrEqual(5);
       }
     }
   });
@@ -236,104 +234,78 @@ describe("the floor", () => {
     expect(three.floor).toBe(3);
   });
 
-  it("reads a fourth Game Changer as 4", () => {
-    const estimate = estimateBracket([
-      gameChanger("Rhystic Study"),
-      gameChanger("Cyclonic Rift"),
-      gameChanger("The One Ring"),
-      gameChanger("Ancient Tomb"),
-      islands(60),
-    ]);
+  /** Bracket 4 allows "up to six", so four to six bar a deck from 3 and a seventh from 4. */
+  it("reads four to six Game Changers as 4, and a seventh as 5", () => {
+    const slow = (n: number) =>
+      Array.from({ length: n }, (_, i) => card({ name: `Game Changer ${i}`, gameChanger: true }));
 
-    expect(estimate.gameChangers).toBe(4);
-    expect(estimate.floor).toBe(4);
+    expect(estimateBracket(slow(3)).floor).toBe(3);
+    expect(estimateBracket(slow(4)).floor).toBe(4);
+    expect(estimateBracket(slow(6)).floor).toBe(4);
+    expect(estimateBracket(slow(7)).floor).toBe(5);
+    expect(estimateBracket(slow(7)).reasons.map((r) => r.code)).toEqual(["game-changers"]);
   });
 
-  /**
-   * **4 and not 5.** This module mapped any mass land denial to bracket 5 until the October
-   * 2025 rewrite, on the argument that a deck playing it had decided something about the
-   * table. The current document simply says bracket 4 allows it and bracket 3 does not, and
-   * one Armageddon does not make a cEDH deck.
-   */
-  it("reads mass land denial as 4, not 5", () => {
+  /** Bracket 3 allows no fast mana at all and bracket 4 allows three of it, so one mox is a 4 on
+   *  its own and a fourth is a 5, long before the count of Game Changers says either. */
+  it("reads one to three fast-mana Game Changers as 4, and a fourth as 5", () => {
+    const moxen = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        card({ name: `Mox ${i}`, gameChanger: true, gameChangerCategory: "fastmana" }),
+      );
+
+    expect(estimateBracket(moxen(1)).floor).toBe(4);
+    expect(estimateBracket(moxen(1)).reasons.map((r) => r.code)).toEqual(["fast-mana"]);
+    expect(estimateBracket(moxen(3)).floor).toBe(4);
+    expect(estimateBracket(moxen(4)).floor).toBe(5);
+    expect(estimateBracket(moxen(4)).reasons.map((r) => r.code)).toEqual(["fast-mana"]);
+  });
+
+  /** Mass land denial is barred from every bracket below 5 since December 2026: bracket 4 no longer
+   *  allows it, so one Armageddon leaves a deck nowhere else to be. */
+  it("reads mass land denial as 5", () => {
     const estimate = estimateBracket([ARMAGEDDON, GRIZZLY_BEARS, islands(60)]);
 
     expect(estimate.gameChangers).toBe(0);
-    expect(estimate.floor).toBe(4);
+    expect(estimate.floor).toBe(5);
   });
 
-  /** One is what separates bracket 1 from bracket 2 now that tutors do not: bracket 1 forbids
-   *  extra turns outright, bracket 2 allows them in low quantities. */
-  it("reads a single extra-turn card as 2", () => {
-    expect(estimateBracket([TIME_WARP, GRIZZLY_BEARS, islands(60)]).floor).toBe(2);
+  /** "No more than one extra-turn card per deck" is the announcement's own rule of thumb, for
+   *  bracket 1 as for bracket 3 — so one card is listed and raises nothing. */
+  it("reads a single extra-turn card as 2, with no reason", () => {
+    const estimate = estimateBracket([TIME_WARP, GRIZZLY_BEARS, islands(60)]);
+
+    expect(estimate.extraTurns).toEqual(["Time Warp"]);
+    expect(estimate.floor).toBe(2);
+    expect(estimate.reasons).toEqual([]);
   });
 
-  it("still reads two extra-turn cards as 2", () => {
+  it("reads two extra-turn cards as 4", () => {
     const estimate = estimateBracket([TIME_WARP, NEXUS_OF_FATE, islands(60)]);
 
     expect(estimate.extraTurns).toEqual(["Time Warp", "Nexus of Fate"]);
-    expect(estimate.floor).toBe(2);
-  });
-
-  /** **This app's judgement, not the document's.** "Low quantities … not intended to be
-   *  chained" is as precise as the real text gets; three is where this app draws chaining. */
-  it("reads three extra-turn cards as 4", () => {
-    const estimate = estimateBracket([
-      TIME_WARP,
-      NEXUS_OF_FATE,
-      TEMPORAL_MANIPULATION,
-      islands(60),
-    ]);
-
-    expect(estimate.extraTurns).toHaveLength(3);
     expect(estimate.floor).toBe(4);
+    expect(estimate.reasons.map((r) => r.code)).toEqual(["extra-turns"]);
   });
 
   it("takes the highest rung when several fire", () => {
-    // 1 Game Changer says 3, one Armageddon says 4.
+    // 1 Game Changer says 3, one Armageddon says 5.
     const estimate = estimateBracket([gameChanger("Rhystic Study"), ARMAGEDDON, islands(60)]);
 
-    expect(estimate.floor).toBe(4);
+    expect(estimate.floor).toBe(5);
   });
 
   it("takes the highest rung whichever order the rules are in", () => {
-    // An extra turn says 2, two Game Changers say 3.
+    // Two extra turns say 4, two Game Changers say 3.
     const estimate = estimateBracket([
       TIME_WARP,
+      NEXUS_OF_FATE,
       gameChanger("Rhystic Study"),
       gameChanger("Cyclonic Rift"),
       islands(60),
     ]);
 
-    expect(estimate.floor).toBe(3);
-  });
-
-  /**
-   * **Never 5, however much is in the deck.** Brackets 4 and 5 have identical deck
-   * restrictions; what separates them is whether the deck was built for the cEDH metagame,
-   * which is an intent no card list shows. A reader who is playing cEDH sets the bracket by
-   * hand.
-   */
-  it("never reads 5, whatever the deck holds", () => {
-    const everything = estimateBracket(
-      [
-        gameChanger("Rhystic Study"),
-        gameChanger("Cyclonic Rift"),
-        gameChanger("The One Ring"),
-        gameChanger("Ancient Tomb"),
-        gameChanger("Demonic Tutor"),
-        gameChanger("Smothering Tithe"),
-        gameChanger("Mox Diamond"),
-        ARMAGEDDON,
-        JOKULHAUPS,
-        TIME_WARP,
-        NEXUS_OF_FATE,
-        TEMPORAL_MANIPULATION,
-      ],
-      [combo({ bracketTag: "R" }), combo({ bracketTag: "R" })],
-    );
-
-    expect(everything.floor).toBe(4);
+    expect(estimate.floor).toBe(4);
   });
 });
 
@@ -366,8 +338,8 @@ describe("tutors, which are no longer a signal", () => {
   /** …and a tutor cannot lift a floor that combos and text already set, either: the estimate
    *  of a deck with one is the estimate of the same deck without it. */
   it("changes nothing about a deck that already reads higher", () => {
-    const without = estimateBracket([TIME_WARP, islands(60)]);
-    const with_ = estimateBracket([TIME_WARP, DEMONIC_TUTOR, islands(60)]);
+    const without = estimateBracket([gameChanger("Rhystic Study"), islands(60)]);
+    const with_ = estimateBracket([gameChanger("Rhystic Study"), DEMONIC_TUTOR, islands(60)]);
 
     expect(with_.floor).toBe(without.floor);
     expect(with_.reasons).toEqual(without.reasons);
@@ -394,6 +366,27 @@ describe("Game Changers", () => {
       "The One Ring",
       "Ancient Tomb",
     ]);
+    // The fast mana among them, which has a limit of its own.
+    expect(estimate.fastManaNames).toEqual(["Ancient Tomb"]);
+  });
+
+  /** A row synced before the category existed is still a Game Changer. It is not counted as fast
+   *  mana: the reading is low until the next sync rather than wrong. */
+  it("counts a Game Changer whose category is unknown, and not as fast mana", () => {
+    const tomb = { ...gameChanger("Ancient Tomb"), gameChangerCategory: null };
+    const estimate = estimateBracket([tomb, islands(60)]);
+
+    expect(estimate.gameChangers).toBe(1);
+    expect(estimate.fastManaNames).toEqual([]);
+    expect(estimate.floor).toBe(3);
+  });
+
+  /** The list is `game_changer`'s to keep. A category on a card that is off it — one the panel has
+   *  removed, in a corpus half a sync behind — is not a Game Changer by the back door. */
+  it("reads the category only on a card that is on the list", () => {
+    const off = card({ name: "Off The List", gameChanger: false, gameChangerCategory: "fastmana" });
+
+    expect(estimateBracket([off, islands(60)])).toEqual(NOTHING_FOUND);
   });
 
   /** The flag is `boolean | null`: an orphaned row knows nothing about itself and must not be
@@ -649,28 +642,41 @@ describe("extra turns", () => {
 });
 
 describe("combos", () => {
-  /** The whole of what this app decides about a combo: Spellbook's editors chose the letter,
-   *  this turns the letter into a rung. */
-  it.each([
-    ["R", 4],
-    ["S", 3],
-    ["P", 3],
-    ["O", 2],
-    ["C", 2],
-  ] as const)("reads a combo tagged %s as %i", (bracketTag, floor) => {
-    expect(estimateBracket([islands(60)], [combo({ bracketTag })]).floor).toBe(floor);
+  /** Two cards is what the rules bar below bracket 4, "at any point in the game": the letter only
+   *  says whether the combo does something. */
+  it.each(["R", "S", "P", "O", "C"] as const)("reads a two-card combo tagged %s as 4", (tag) => {
+    expect(estimateBracket([islands(60)], [combo({ bracketTag: tag })]).floor).toBe(4);
   });
 
-  /** `E` is Spellbook's "for any deck", which is the floor already — it can only raise a
-   *  reading by mistake. It is still shown, because the reader should see what their deck
-   *  does. */
+  /** …and nothing bars a third card's worth of setup, except where Spellbook says the result is
+   *  one bracket 3 does not allow however it is reached: infinite turns, or a lock on the table. */
+  it("reads a three-card combo as 4 only where it is tagged R", () => {
+    const three = (bracketTag: DeckCombo["bracketTag"]) =>
+      estimateBracket([islands(60)], [combo({ bracketTag, cards: ["A", "B", "C"] })]).floor;
+
+    expect(three("R")).toBe(4);
+    for (const tag of ["S", "P", "O", "C"] as const) expect(three(tag)).toBe(2);
+  });
+
+  it("reads a combo that produces mass land denial as 5", () => {
+    const lock = combo({
+      bracketTag: "R",
+      cards: ["Karn, the Great Creator", "Mycosynth Lattice"],
+      produces: "Lock\nMass Land Denial",
+    });
+
+    expect(estimateBracket([islands(60)], [lock]).floor).toBe(5);
+  });
+
+  /** `E` is a loop that wins nothing by itself, so it bars a deck from nowhere. It is still shown,
+   *  because the reader should see what their deck does. */
   it("raises nothing for a combo tagged E, and still reports it", () => {
-    const exhibition = combo({ bracketTag: "E", cards: ["Squirrel Nest", "Earthcraft"] });
-    const estimate = estimateBracket([islands(60)], [exhibition]);
+    const loop = combo({ bracketTag: "E", cards: ["Squirrel Nest", "Earthcraft"] });
+    const estimate = estimateBracket([islands(60)], [loop]);
 
     expect(estimate.floor).toBe(2);
     expect(estimate.reasons).toEqual([]);
-    expect(estimate.combos).toEqual([exhibition]);
+    expect(estimate.combos).toEqual([loop]);
   });
 
   /** `B` is a **legality** finding, not a power one: `engine.ts` already reports the banned
@@ -719,31 +725,35 @@ describe("combos", () => {
 
     expect(estimate.combos).toEqual([definite]);
     expect(estimate.possibleCombos).toEqual([possible]);
-    // The R combo would have said 4 had it counted; the P one is what is left.
-    expect(estimate.floor).toBe(3);
+    expect(estimate.floor).toBe(4);
+    expect(estimate.reasons.map((r) => r.combo)).toEqual([definite]);
   });
 
   /**
    * **No combos is a supported state, not an empty answer.** A database that has never fetched
-   * Commander Spellbook's bulk file hands over nothing, and the estimate reads three signals
-   * instead of four rather than refusing.
+   * Commander Spellbook's bulk file hands over nothing, and the estimate reads without
+   * them rather than refusing.
    */
   it("reads a deck with the argument left off entirely", () => {
     const withArgument = estimateBracket([ARMAGEDDON, islands(60)], []);
     const without = estimateBracket([ARMAGEDDON, islands(60)]);
 
     expect(without).toEqual(withArgument);
-    expect(without.floor).toBe(4);
+    expect(without.floor).toBe(5);
     expect(without.combos).toEqual([]);
   });
 
   it("takes the highest of several combos", () => {
     const estimate = estimateBracket(
       [islands(60)],
-      [combo({ bracketTag: "C" }), combo({ bracketTag: "R" }), combo({ bracketTag: "O" })],
+      [
+        combo({ bracketTag: "C" }),
+        combo({ bracketTag: "R", produces: "Mass Land Denial" }),
+        combo({ bracketTag: "O" }),
+      ],
     );
 
-    expect(estimate.floor).toBe(4);
+    expect(estimate.floor).toBe(5);
   });
 
   it("lets a combo outrank the cards, and the cards outrank a combo", () => {
@@ -754,119 +764,56 @@ describe("combos", () => {
     const cardsWin = estimateBracket([ARMAGEDDON, islands(60)], [combo({ bracketTag: "C" })]);
 
     expect(comboWins.floor).toBe(4);
-    expect(cardsWin.floor).toBe(4);
+    expect(cardsWin.floor).toBe(5);
     expect(cardsWin.reasons.map((r) => r.code)).toEqual(["mass-land-denial"]);
   });
 });
 
 /**
- * The **card side's** reading of the table the block above reads as a deck advisory.
+ * The **card side's** reading of the rule the block above reads as a deck advisory.
  *
  * Two questions, never one statement: `estimateBracket` asks *how strong is this pile* and
  * answers a lower bound it may raise, and this asks *where does this one combo belong* and
  * answers the set a reader is shown. So a floor of N comes back as N through 5, and the two
- * `null`s in {@link COMBO_FLOOR} — which the estimate treats alike, because neither raises
- * anything — have to be told apart here.
+ * kinds of `null` {@link comboFloor} answers — which the estimate treats alike, because neither
+ * raises anything — have to be told apart here.
  */
 describe("comboBrackets", () => {
-  /** Every letter, as the pane draws it. `B` is the empty list and `E` is all five; the rest
-   *  are their own rung through 5. */
   it.each([
-    ["R", [4, 5]],
-    ["S", [3, 4, 5]],
-    ["P", [3, 4, 5]],
-    ["O", [2, 3, 4, 5]],
-    ["C", [2, 3, 4, 5]],
-    ["E", [1, 2, 3, 4, 5]],
-    ["B", []],
-  ] as const)("answers %s with %j", (tag, brackets) => {
-    expect(comboBrackets(tag)).toEqual(brackets);
+    ["R", 2, "Win the game", [4, 5]],
+    ["R", 4, "Infinite turns", [4, 5]],
+    ["S", 2, "Infinite mana", [4, 5]],
+    ["P", 2, "Infinite mana", [4, 5]],
+    ["O", 2, "Infinite mana", [4, 5]],
+    ["C", 2, "Infinite mana", [4, 5]],
+    ["C", 1, "Infinite mana", [4, 5]],
+    ["S", 3, "Infinite mana", [1, 2, 3, 4, 5]],
+    ["P", 3, "Infinite mana", [1, 2, 3, 4, 5]],
+    ["E", 2, "Infinite death triggers", [1, 2, 3, 4, 5]],
+    ["R", 2, "Lock\nMass Land Denial", [5]],
+    ["R", 3, "Mass Land Denial", [5]],
+    ["B", 2, "Win the game", []],
+    ["B", 2, "Mass Land Denial", []],
+  ] as const)("answers %s with %i pieces, producing %j, with %j", (tag, pieces, does, brackets) => {
+    expect(comboBrackets(tag, pieces, does)).toEqual(brackets);
+  });
+
+  /** The feature is a whole line of the feed's list, so a feature that merely mentions it is not
+   *  it. */
+  it("reads mass land denial as a line, not as a substring", () => {
+    expect(comboFloor("E", 3, "Near-mass land denial\nMass Land Denial for you")).toBeNull();
   });
 
   /**
-   * **`E` has no floor because it is legal everywhere** — Spellbook's *for any deck*, which is
-   * bracket 1 and up, so the honest answer is all five. That is the `?? 1` arm and it is the
-   * only thing that reaches it.
-   *
-   * The mutation this catches is an `E` answering `[]`: it looks right beside the estimate,
-   * where `E` genuinely raises nothing, and it would draw *Not legal in Commander* over a combo
-   * anybody may play.
+   * **`B` and `E` both have no floor and mean opposite things**: *Banned* is legal in no bracket,
+   * and a loop that wins nothing is legal in all of them. The mutation this catches drops the `B`
+   * arm, and the coalesce below it then hands a banned combo every bracket there is.
    */
-  it("answers all five for E, whose null means legal everywhere", () => {
-    expect(COMBO_FLOOR.E).toBeNull();
-    expect(comboBrackets("E")).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  /**
-   * **`B` has no floor because *Banned* is a legality finding rather than a power one** — the
-   * same `null`, meaning the opposite thing. There is no bracket a banned combo is legal in, so
-   * the answer is the empty list and the caller says *Not legal in Commander* rather than
-   * drawing five empty pips.
-   *
-   * The mutation this catches is the one letter of the function that is not derived: drop the
-   * `B` arm and the coalesce below it hands a banned combo E's answer, so the pane says it is
-   * legal in every bracket there is. Both readings are plausible and only one is true, which is
-   * why this letter is asserted against **E's** answer as well as against the empty list.
-   */
-  it("answers nothing for B, whose null means banned rather than unbounded", () => {
-    expect(COMBO_FLOOR.B).toBeNull();
-    expect(comboBrackets("B")).toEqual([]);
-    // The two nulls are told apart before the `?? 1` is reached, and this is what says so.
-    expect(comboBrackets("B")).not.toEqual(comboBrackets("E"));
-  });
-
-  /**
-   * The derivation itself, pinned against {@link COMBO_FLOOR}'s own number rather than against
-   * the literals above: the lowest bracket answered **is** the table's floor, nothing below it
-   * survives, and the run reaches 5.
-   *
-   * So a second tag-to-bracket table — written in this dialog, or in the next surface that
-   * wants to draw a letter — would have to disagree with the one table to pass, which is the
-   * whole of what `comboBrackets` exists to make impossible. A re-tabulated copy that happened
-   * to agree today still fails here the day `COMBO_FLOOR` moves a rung.
-   */
-  it.each(Object.keys(COMBO_FLOOR) as ComboBracketTag[])(
-    "derives %s from COMBO_FLOOR's own number",
-    (tag) => {
-      const brackets = comboBrackets(tag);
-
-      if (tag === "B") {
-        expect(brackets).toEqual([]);
-        return;
-      }
-
-      const floor = COMBO_FLOOR[tag] ?? 1;
-      expect(brackets[0]).toBe(floor);
-      expect(brackets).toHaveLength(6 - floor);
-      expect(brackets.some((bracket) => bracket < floor)).toBe(false);
-    },
-  );
-
-  /** The sweep above reads its letters off the table, so a table that lost one would simply
-   *  stop testing it rather than go red. Seven is the whole of `ComboBracketTag`. */
-  it("is total over the seven letters, so the sweep above cannot go quiet", () => {
-    expect(Object.keys(COMBO_FLOOR).sort()).toEqual(["B", "C", "E", "O", "P", "R", "S"]);
-  });
-
-  /**
-   * **Every non-empty answer is a contiguous run ending at 5**, and that is a contract rather
-   * than an observation: `CombosDialog`'s `bracketRange` abbreviates the set to `2–5` off the
-   * first and last elements alone, so a run with a hole in it, or one stopping short of 5,
-   * would be drawn on the rail as a range it is not — with the pips beside it still correct and
-   * nothing else going red.
-   *
-   * The letters come off {@link COMBO_FLOOR} rather than out of a list here, so an eighth tag
-   * with a floor of its own is swept by this the day it lands. `B` filters itself out: the
-   * property is about a run, and the empty list is the absence of one rather than a short one.
-   */
-  it.each(
-    (Object.keys(COMBO_FLOOR) as ComboBracketTag[]).filter((tag) => comboBrackets(tag).length > 0),
-  )("answers %s as a contiguous run ending at 5", (tag) => {
-    const brackets = comboBrackets(tag);
-    const run = Array.from({ length: brackets.length }, (_, step) => brackets[0] + step);
-
-    expect(brackets[brackets.length - 1]).toBe(5);
-    expect(brackets).toEqual(run);
+  it("tells the two combos with no floor apart", () => {
+    expect(comboFloor("B", 2, "Win the game")).toBeNull();
+    expect(comboFloor("E", 2, "Win the game")).toBeNull();
+    expect(comboBrackets("B", 2, "")).toEqual([]);
+    expect(comboBrackets("E", 2, "")).toEqual([1, 2, 3, 4, 5]);
   });
 });
 
@@ -895,7 +842,7 @@ describe("reasons", () => {
     const estimate = estimateBracket([ARMAGEDDON, WILDFIRE, islands(60)]);
 
     expect(estimate.reasons).toEqual([
-      { code: "mass-land-denial", floor: 4, cards: ["Armageddon", "Wildfire"] },
+      { code: "mass-land-denial", floor: 5, cards: ["Armageddon", "Wildfire"] },
     ]);
   });
 
@@ -920,7 +867,7 @@ describe("reasons", () => {
   /** **Only the rules that reached the floor.** A rule that fired lower is a signal the panel
    *  still lists by name and is not a reason for the number. */
   it("drops a rule that fired below the floor", () => {
-    // Two Game Changers say 3; one Armageddon says 4 and is the only reason for the 4.
+    // Two Game Changers say 3; one Armageddon says 5 and is the only reason for the 5.
     const estimate = estimateBracket([
       gameChanger("Rhystic Study"),
       gameChanger("Cyclonic Rift"),
@@ -928,13 +875,13 @@ describe("reasons", () => {
       islands(60),
     ]);
 
-    expect(estimate.floor).toBe(4);
+    expect(estimate.floor).toBe(5);
     expect(estimate.reasons.map((r) => r.code)).toEqual(["mass-land-denial"]);
     // …and the dropped signal is still visible where the panel reads it.
     expect(estimate.gameChangerNames).toEqual(["Rhystic Study", "Cyclonic Rift"]);
   });
 
-  /** Everything that reached the floor, in the order the module reads its signals: the three
+  /** Everything that reached the floor, in the order the module reads its signals: the ones
    *  it always has first, the combos it may not have at all last. */
   it("lists every rule that reached the floor", () => {
     const estimate = estimateBracket(
@@ -943,10 +890,8 @@ describe("reasons", () => {
         gameChanger("Cyclonic Rift"),
         gameChanger("The One Ring"),
         gameChanger("Ancient Tomb"),
-        ARMAGEDDON,
         TIME_WARP,
         NEXUS_OF_FATE,
-        TEMPORAL_MANIPULATION,
         islands(60),
       ],
       [combo({ bracketTag: "R" })],
@@ -954,7 +899,7 @@ describe("reasons", () => {
 
     expect(estimate.reasons.map((r) => r.code)).toEqual([
       "game-changers",
-      "mass-land-denial",
+      "fast-mana",
       "extra-turns",
       "combo",
     ]);
@@ -977,6 +922,14 @@ describe("describeReason", () => {
     const estimate = estimateBracket([gameChanger("Rhystic Study"), islands(60)]);
 
     expect(describeReason(estimate.reasons[0])).toBe("1 Game Changer: Rhystic Study");
+  });
+
+  it("counts and names the fast mana", () => {
+    const estimate = estimateBracket([gameChanger("Ancient Tomb"), gameChanger("Mox Diamond")]);
+
+    expect(describeReason(estimate.reasons[0])).toBe(
+      "2 fast-mana Game Changers: Ancient Tomb, Mox Diamond",
+    );
   });
 
   it("pluralises and lists", () => {
@@ -1036,45 +989,31 @@ describe("bracketWarning", () => {
   });
 
   it("says nothing when the set bracket is exactly the floor", () => {
-    expect(bracketWarning(4, armageddonDeck())).toBeNull();
+    expect(bracketWarning(5, armageddonDeck())).toBeNull();
   });
 
   /** A deck set above its floor is an ordinary thing — a bracket is a ceiling the table agreed
    *  on, and playing under it is not a mistake. */
   it("says nothing when the set bracket is above the floor", () => {
-    expect(bracketWarning(5, armageddonDeck())).toBeNull();
+    expect(bracketWarning(4, estimateBracket([gameChanger("Rhystic Study")]))).toBeNull();
   });
 
   /**
-   * **The empty-`reasons` guard, which became reachable on 2026-09-01 and is the whole of what
-   * keeps bracket 1 settable.** This deck's floor is `2` and the reader has set `1`, so the
-   * first two guards let it through; what stops the sentence is that no rule fired, and there
-   * is therefore nothing to tell them. Exhibition is a claim about what a deck is *for* and no
-   * card in this one contradicts it.
+   * **The empty-`reasons` guard, which is the whole of what keeps bracket 1 settable.** This deck's
+   * floor is `2` and the reader has set `1`, so the first two guards let it through; what stops the
+   * sentence is that no rule fired, and there is therefore nothing to tell them. One extra-turn
+   * card is inside bracket 1's limits as it is inside bracket 2's.
    */
-  it("says nothing to a deck set to bracket 1 that flags nothing at all", () => {
+  it("says nothing to a deck set to bracket 1 that breaks none of its limits", () => {
     expect(bracketWarning(1, estimateBracket([GRIZZLY_BEARS, islands(60)]))).toBeNull();
-  });
-
-  /**
-   * …and the other half of the same rule: bracket 1 is the one bracket that forbids extra turns
-   * outright, so the rule that fires at 2 is what a reader who set 1 hears about. This is the
-   * whole job the extra-turn rung kept when it stopped being what lifted a deck off the floor.
-   */
-  it("names the extra turn to a deck set to bracket 1 that plays one", () => {
-    const message = bracketWarning(1, estimateBracket([TIME_WARP, GRIZZLY_BEARS, islands(60)]));
-
-    expect(message).toBe(
-      "Set to bracket 1, but the cards suggest bracket 2+ " +
-        "(1 extra-turn card: Time Warp). Mention it to your playgroup.",
-    );
+    expect(bracketWarning(1, estimateBracket([TIME_WARP, islands(60)]))).toBeNull();
   });
 
   it("names both numbers and the reason when the set bracket is below the floor", () => {
     const message = bracketWarning(2, armageddonDeck());
 
     expect(message).toBe(
-      "Set to bracket 2, but the cards suggest bracket 4+ " +
+      "Set to bracket 2, but the cards suggest bracket 5+ " +
         "(mass land denial: Armageddon). Mention it to your playgroup.",
     );
   });
@@ -1113,34 +1052,35 @@ describe("bracketWarning", () => {
 
 /**
  * The deck **gallery** asks this same question about every tile on the wall, and it cannot hand
- * over a `DeckCard`: `deck_bracket_reads` sends five fields per card so that one read can answer
+ * over a `DeckCard`: `deck_bracket_reads` sends six fields per card so that one read can answer
  * for every deck at once, where `deck_get` sends forty and answers for one. `BracketCardFacts` is
  * that shape, and these tests are the fence on the claim `types.ts` makes about it — **that the
- * five are the whole of what the estimator reads**. A sixth field creeping into a rule shows up
+ * six are the whole of what the estimator reads**. A sixth field creeping into a rule shows up
  * here as a bare row and a whole row disagreeing about one deck.
  */
-describe("estimating from the gallery's five-field row", () => {
+describe("estimating from the gallery's six-field row", () => {
   /** Exactly the {@link BracketCardFacts} projection of a whole row, which is what Rust sends. */
   function narrow(cards: readonly CardFacts[]): BracketCardFacts[] {
     return cards.map((c) => ({
       categoryActive: c.categoryActive,
       name: c.name,
       gameChanger: c.gameChanger,
+      gameChangerCategory: c.gameChangerCategory,
       oracleText: c.oracleText,
       faces: c.faces,
     }));
   }
 
   /**
-   * All three text-and-column signals at once — a Game Changer, mass land denial and an extra
-   * turn — so the two readings have to agree about every list on the estimate and not merely
+   * Every text-and-column signal at once — fast mana, mass land denial and an extra turn — so the two readings have to agree about every list on the estimate and not merely
    * about the digit at the top of it.
    */
-  const DECK = [ARMAGEDDON, gameChanger("Rhystic Study"), TIME_WARP, GRIZZLY_BEARS, islands(60)];
+  const DECK = [ARMAGEDDON, gameChanger("Ancient Tomb"), TIME_WARP, GRIZZLY_BEARS, islands(60)];
 
   it("reads the same estimate as the equivalent whole DeckCard", () => {
     expect(estimateBracket(narrow(DECK))).toEqual(estimateBracket(DECK));
-    expect(estimateBracket(narrow(DECK)).floor).toBe(4);
+    expect(estimateBracket(narrow(DECK)).floor).toBe(5);
+    expect(estimateBracket(narrow(DECK)).fastManaNames).toEqual(["Ancient Tomb"]);
   });
 
   it("takes the combos the same way", () => {
@@ -1151,7 +1091,7 @@ describe("estimating from the gallery's five-field row", () => {
     );
   });
 
-  /** `categoryActive` is one of the five because the estimator's filter is the first thing it
+  /** `categoryActive` is one of the six because the estimator's filter is the first thing it
    *  does, and a row that omitted it would be a different type rather than a smaller one. */
   it("still drops a switched-off pile", () => {
     const switchedOff = narrow([{ ...ARMAGEDDON, categoryActive: false }, GRIZZLY_BEARS]);
@@ -1160,7 +1100,7 @@ describe("estimating from the gallery's five-field row", () => {
     expect(estimateBracket(switchedOff).floor).toBe(2);
   });
 
-  /** `faces` is the fifth, and the only one of the five that is JSON: a double-faced card's back
+  /** `faces` is the only one of the six that is JSON: a double-faced card's back
    *  is where half of these greps' evidence lives, and a row without it would silently read a
    *  transform as a vanilla front face. */
   it("still reads the back face out of faces", () => {
@@ -1168,6 +1108,7 @@ describe("estimating from the gallery's five-field row", () => {
       categoryActive: true,
       name: "Front // Back",
       gameChanger: false,
+      gameChangerCategory: null,
       oracleText: "Draw a card.",
       faces: JSON.stringify([
         { oracle_text: "Draw a card." },
@@ -1181,11 +1122,12 @@ describe("estimating from the gallery's five-field row", () => {
   /** A bare object literal satisfies the parameter — the whole point of the narrowing, and what
    *  keeps the gallery from having to invent an `id`, a `quantity` and thirty-four other fields
    *  it was never sent. */
-  it("accepts an object that has the five fields and nothing else", () => {
+  it("accepts an object that has the six fields and nothing else", () => {
     const row: BracketCardFacts = {
       categoryActive: true,
       name: "Sol Ring",
       gameChanger: null,
+      gameChangerCategory: null,
       oracleText: null,
       faces: null,
     };

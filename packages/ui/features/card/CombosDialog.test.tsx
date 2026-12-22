@@ -628,23 +628,22 @@ it("falls back to the first row of the new list when a search drops the picked o
 
 it("names a rail row in words rather than as one run-together token", async () => {
   // **A `gap` is not a word separator to the accessible-name computation.** Left to compute itself
-  // this button would read `3–5Boros CharmSpicy2 cardsYou own every piece` — the range box, the
+  // this button would read `4–5Boros Charm2 cardsYou own every piece` — the range box, the
   // names, the size and the ownership mark run together, because the spaces on the row are flex
   // gaps. This repo has shipped exactly that failure once already, as `Missing2`.
   //
-  // It also pins what the built name *says*, which changed with the redesign: the old one ended
-  // `— S Spicy` because the letter was what the row drew. Nothing draws a letter now, so the
-  // brackets are spelled out instead — `bracketSentence`, the same string the pane's pips carry.
+  // It also pins what the built name *says*: the brackets by number — `bracketSentence`, the same
+  // string the pane's pips carry — and never Spellbook's letter or its name for one.
   //
   // Catches: dropping the `aria-label` (silent — the button still works, and the name it computes
-  // instead is still *findable*, just not by anything a reader would say); reinstating the bare
-  // letter; and losing either half of `ownedSummary`, which is why two rows are asserted.
+  // instead is still *findable*, just not by anything a reader would say); reinstating the
+  // classification; and losing either half of `ownedSummary`, which is why two rows are asserted.
   combosForCard.mockResolvedValue(
     page([
       combo({ id: "owned-whole" }),
       combo({
         id: "short-one",
-        bracketTag: "C",
+        bracketTag: "E",
         pieces: [
           piece(),
           piece({ oracleId: "o3", name: "Avacyn, Angel of Hope", cardId: "c3", owned: 0 }),
@@ -656,10 +655,10 @@ it("names a rail row in words rather than as one run-together token", async () =
 
   const buttons = rowButtons(await combosList());
   expect(buttons[0]).toHaveAccessibleName(
-    "Boros Charm — Spicy. Legal in brackets 3, 4 and 5. 2 cards. You own every piece.",
+    "Boros Charm. Legal in brackets 4 and 5. 2 cards. You own every piece.",
   );
   expect(buttons[1]).toHaveAccessibleName(
-    "Avacyn, Angel of Hope — Core. Legal in brackets 2, 3, 4 and 5. 2 cards. Missing 1.",
+    "Avacyn, Angel of Hope. Legal in brackets 1, 2, 3, 4 and 5. 2 cards. Missing 1.",
   );
 });
 
@@ -669,13 +668,13 @@ it("says the brackets a combo is legal in once, and as a sentence", async () => 
   // numbers, two of which would sound identical to the three that are filled.
   //
   // Catches: dropping the `role`/`aria-label` pair; deriving the list a second time instead of
-  // reading `comboBrackets` (a `C` combo's floor is 2, so anything that mistook it for 3 fails on
-  // the string); and drawing only the legal pips, which would keep the label right and leave the
-  // row reading `2345` — the text-content assertion is the half that sees it.
+  // reading `comboBrackets` (the size and the letter both decide, so anything that read the letter
+  // alone fails on the string); and drawing only the legal pips, which would keep the label right and
+  // leave the row reading `45` — the text-content assertion is the half that sees it.
   combosForCard.mockResolvedValue(page([combo({ bracketTag: "C" })]));
   renderWithCard();
 
-  const pips = await screen.findByRole("img", { name: "Legal in brackets 2, 3, 4 and 5" });
+  const pips = await screen.findByRole("img", { name: "Legal in brackets 4 and 5" });
   expect(pips).toHaveTextContent("12345");
 });
 

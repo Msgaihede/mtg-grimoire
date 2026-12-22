@@ -1,4 +1,4 @@
-import { COMBO_TAG } from "@/features/decks/DeckBracket";
+import { comboBrackets } from "@/features/decks/validation/bracket";
 import { plural } from "@/lib/counts";
 import type { CardCombo, CardCombosPage, ComboPiece, ComboStatus } from "@/lib/ipc";
 
@@ -137,7 +137,17 @@ export function nextComboOffset(pages: readonly CardCombosPage[]): number | unde
 }
 
 /**
- * The brackets a combo is legal in, as a range: `2–5`, `4–5`, `1–5`.
+ * The brackets one combo is legal in — the deck estimate's own rule, asked of a card-side row.
+ *
+ * A template is a piece here as it is there: Spellbook's "a creature with flying" is a card the
+ * combo needs, whichever card the reader brings for it.
+ */
+export function cardComboBrackets(combo: CardCombo): readonly number[] {
+  return comboBrackets(combo.bracketTag, combo.cardCount + combo.templateCount, combo.produces);
+}
+
+/**
+ * The brackets a combo is legal in, as a range: `4–5`, `1–5`, or `5` alone.
  *
  * The rail's 42px box, and the reason it is a *range* rather than five pips at rail scale: every
  * answer `comboBrackets` can give is a contiguous run up to 5, because it is a floor read
@@ -149,6 +159,7 @@ export function nextComboOffset(pages: readonly CardCombosPage[]): number | unde
  */
 export function bracketRange(brackets: readonly number[]): string {
   if (brackets.length === 0) return "Not legal";
+  if (brackets.length === 1) return `${brackets[0]}`;
   return `${brackets[0]}–${brackets[brackets.length - 1]}`;
 }
 
@@ -212,10 +223,8 @@ export function ownedSummary(missing: number): string {
  * concatenates text nodes and the *spaces* on this row are flex gaps. This repo has been bitten by
  * exactly that with a label and its count computing as `Missing2`.
  *
- * **It replaces `comboLabel`, which named a disclosure, and it says a different thing.** That one
- * ended `— S Spicy`: the letter led, because the letter was what the row drew. Nothing draws a
- * letter any more, so nothing here says one — the row shows a bracket *range* and the name of the
- * classification, and this is those two in words plus the size and the ownership.
+ * **Commander Spellbook's name for the classification is not in here**, and it is drawn nowhere: its
+ * names are the panel's old bracket names, and the brackets are said by number (issue #1800).
  *
  * **Every visible string on the row is in here verbatim**, which is WCAG 2.5.3 rather than
  * tidiness: an accessible name that paraphrased `Missing 1` as "one piece missing" would be a
@@ -228,9 +237,8 @@ export function comboRowLabel(
   names: string,
   brackets: readonly number[],
 ): string {
-  const tag = COMBO_TAG[combo.bracketTag];
   const parts = [
-    `${names} — ${tag.name}`,
+    names,
     bracketSentence(brackets),
     plural(combo.cardCount, "card"),
     ownedSummary(missingCount(combo)),

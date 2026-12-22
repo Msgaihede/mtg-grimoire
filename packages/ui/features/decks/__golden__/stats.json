@@ -35,6 +35,7 @@
     "rarity": "common",
     "faces": null,
     "gameChanger": false,
+    "gameChangerCategory": null,
     "finishes": null,
     "everUncommon": false,
     "unitPrice": null,

@@ -776,6 +776,14 @@ pub const USER_SCHEMA_VERSION: i64 = 70;
 /// and rebuild, because what is behind it is a download. Sharing a scale would invite somebody
 /// to subtract them.
 ///
+/// **11 (2026-12-22, [#1800](https://github.com/Msgaihede/mtg-grimoire/issues/1800)) is
+/// `cards.game_changer_category`** — which of the Commander Format Panel's five groups a Game
+/// Changer is in, which the bracket rules of 14 December 2026 need: bracket 3 allows no *permanent
+/// fast mana* and bracket 4 allows three. Scryfall's own field, verbatim. **The first column rung
+/// over `raw` that backfills**, because only the Game Changers carry it
+/// ([`add_game_changer_category`]); a NULL on one is a card stored before Scryfall published the
+/// field, which the next full ingest answers. Gated on the shape, never on this number.
+///
 /// **10 (2026-11-25) is the rulings feed's two tables, `rulings` and `ruling_meta`** — Scryfall's
 /// rulings bulk file ([`crate::rulings`]), which the desktop fetches weekly and the local MCP
 /// server's `card_rulings` answers an agent from. **The first corpus rung that adds tables rather
@@ -951,7 +959,7 @@ pub const USER_SCHEMA_VERSION: i64 = 70;
 /// on an INSERT naming four columns the table does not have. [`migrate_corpus`] therefore asks
 /// the *shape*; this number is the record of what the shape is, and the thing a future rung
 /// will still want to have moved.
-pub const CORPUS_SCHEMA_VERSION: i64 = 10;
+pub const CORPUS_SCHEMA_VERSION: i64 = 11;
 
 /// Which of the two files a table lives in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5286,7 +5294,7 @@ CREATE TABLE {schema}.cards (
     image_status TEXT,
     image_updated_at TEXT,
     search_text TEXT,
-    raw TEXT NOT NULL, image_uris TEXT, face_image_uris TEXT, artist TEXT, power TEXT, toughness TEXT, legal_mask INTEGER NOT NULL DEFAULT 0, produced_mana TEXT, type_mask INTEGER NOT NULL DEFAULT 0, keywords TEXT, print_facts TEXT);
+    raw TEXT NOT NULL, image_uris TEXT, face_image_uris TEXT, artist TEXT, power TEXT, toughness TEXT, legal_mask INTEGER NOT NULL DEFAULT 0, produced_mana TEXT, type_mask INTEGER NOT NULL DEFAULT 0, keywords TEXT, print_facts TEXT, game_changer_category TEXT);
 
 CREATE TABLE {schema}.sets (
                 code TEXT PRIMARY KEY, name TEXT NOT NULL, arena_code TEXT, mtgo_code TEXT,
@@ -8913,9 +8921,9 @@ pub fn migrate_user(conn: &Connection) -> rusqlite::Result<()> {
 /// cards already exists` and stops the launch rather than quietly doing nothing. Anything else
 /// is a file with a shape, and the only things these rungs have to say about one are that the
 /// combo feed's three tables may be a version behind, that `cards` may be missing
-/// `produced_mana`, `type_mask`, `keywords` or `print_facts`, that `sets` may be missing
-/// `printed_size`, `block_code` or `block`, and that `format_specs` may be missing `validates`
-/// or the `unspecified` row it exists for.
+/// `produced_mana`, `type_mask`, `keywords`, `print_facts` or `game_changer_category`, that `sets`
+/// may be missing `printed_size`, `block_code` or `block`, and that `format_specs` may be missing
+/// `validates` or the `unspecified` row it exists for.
 ///
 /// **Every rung is gated on the shape and not on `v < CORPUS_SCHEMA_VERSION`, and that is the
 /// trap worth writing down.** `crate::split`'s `finish` stamps [`CORPUS_SCHEMA_VERSION`] — head,
@@ -9047,6 +9055,12 @@ pub fn migrate_corpus(conn: &Connection) -> rusqlite::Result<()> {
         // downloaded.
         if rulings_are_owed(conn, CORPUS)? {
             add_ruling_tables(conn, CORPUS)?;
+        }
+        // Corpus schema 11, the shape gate over `cards` once more. Under a version gate the
+        // symptom is schema 3's: `table cards_staging has no column named
+        // game_changer_category` at the first ingest after the upgrade.
+        if game_changer_category_is_owed(conn, CORPUS)? {
+            add_game_changer_category(conn, CORPUS)?;
         }
         // Not a rung — no shape moves and no version is owed — but a data repair asked on
         // every launch for the rungs' own reason: a version gate would skip every converted
@@ -9436,6 +9450,64 @@ fn add_print_facts(conn: &Connection, schema: &str) -> rusqlite::Result<()> {
         schema,
         "ALTER TABLE {schema}.cards ADD COLUMN print_facts TEXT;",
     ))
+}
+
+/// Whether corpus schema 11's `ALTER` is owed on `cards` in `schema` — [`print_facts_is_owed`]
+/// over the same table, one column on, for every one of its reasons.
+fn game_changer_category_is_owed(conn: &Connection, schema: &str) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA {schema}.table_info(cards)"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(!names.is_empty() && !names.iter().any(|n| n == "game_changer_category"))
+}
+
+/// Corpus schema 11: give `cards` its `game_changer_category` column, and fill it from the cards
+/// already stored.
+///
+/// [`add_print_facts`]' shape — schema-qualified, no index, no `cards_fts` rebuild — **with a
+/// backfill, which that rung could not afford and this one can.** Both facts live in the gzip
+/// `raw` SQL cannot see into, but this one is on the Game Changers alone: a few dozen cards, whose
+/// printings the `game_changer` column already names. So the rung reads those rows through
+/// [`crate::card_row::raw_json`] and the bracket estimate is right at the first launch rather than
+/// after the next ingest.
+///
+/// **A row it cannot read stays NULL and never stops the launch**: a `raw` that will not inflate or
+/// parse, and a card stored before Scryfall published the field. The next full ingest rewrites
+/// `cards` and answers both. A `cards` without the two columns the backfill reads owes it nothing.
+fn add_game_changer_category(conn: &Connection, schema: &str) -> rusqlite::Result<()> {
+    conn.execute_batch(&on_schema(
+        schema,
+        "ALTER TABLE {schema}.cards ADD COLUMN game_changer_category TEXT;",
+    ))?;
+    let readable: i64 = conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('cards', ?1) WHERE name IN ('game_changer', 'raw')",
+        [schema],
+        |r| r.get(0),
+    )?;
+    if readable < 2 {
+        return Ok(());
+    }
+    let stored: Vec<(String, Vec<u8>)> = conn
+        .prepare(&on_schema(
+            schema,
+            "SELECT id, CAST(raw AS BLOB) FROM {schema}.cards WHERE game_changer = 1",
+        ))?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut write = conn.prepare(&on_schema(
+        schema,
+        "UPDATE {schema}.cards SET game_changer_category = ?2 WHERE id = ?1",
+    ))?;
+    for (id, raw) in stored {
+        let category = crate::card_row::raw_json(&raw)
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+            .and_then(|card| Some(card.get("game_changer_category")?.as_str()?.to_owned()));
+        if let Some(category) = category {
+            write.execute(rusqlite::params![id, category])?;
+        }
+    }
+    Ok(())
 }
 
 /// `sets`' column names in `schema` — empty when the table is not there, which is what `PRAGMA
@@ -10631,6 +10703,8 @@ pub(crate) mod tests {
         add_set_blocks(&ladder, "main").unwrap();
         // Corpus schema 10's, the two tables it adds. Take it away and both go red as missing.
         add_ruling_tables(&ladder, "main").unwrap();
+        // Corpus schema 11's. Take it away and `cards` goes red, a column short of the literal's.
+        add_game_changer_category(&ladder, "main").unwrap();
         let want = dump(&ladder, "main");
 
         let pair = memory_pair();
@@ -24003,6 +24077,96 @@ pub(crate) mod tests {
         migrate_corpus(&conn).expect("a launch must not die over a repair it cannot carry out");
     }
 
+    // ---- corpus schema 11: which group a Game Changer is in ---------------------------
+
+    /// A pair whose corpus wears head's stamp over a `cards` with no `game_changer_category` —
+    /// the state every converted database and every fresh install arrives in.
+    fn corpus_missing_game_changer_category() -> Connection {
+        let conn = memory_pair();
+        conn.execute_batch(&format!(
+            "ALTER TABLE {CORPUS}.cards DROP COLUMN game_changer_category;
+             PRAGMA {CORPUS}.user_version = {CORPUS_SCHEMA_VERSION};"
+        ))
+        .unwrap();
+        conn
+    }
+
+    /// The rung adds the column whatever the version says, and fills it from the stored cards:
+    /// gzip or plain. What it cannot read stays NULL and does not stop the launch, and a card that
+    /// is no Game Changer is not read at all.
+    #[test]
+    fn the_game_changer_category_rung_fills_from_the_stored_cards() {
+        let conn = corpus_missing_game_changer_category();
+        assert!(!corpus_cards_has(&conn, "game_changer_category"));
+        let vault = r#"{"name":"Mana Vault","game_changer_category":"fastmana"}"#;
+        let rows: [(&str, Option<i64>, Vec<u8>); 7] = [
+            ("gzip", Some(1), crate::card_row::gzip_raw(vault)),
+            ("plain", Some(1), vault.as_bytes().to_vec()),
+            ("before", Some(1), br#"{"name":"Rhystic Study"}"#.to_vec()),
+            (
+                "null",
+                Some(1),
+                br#"{"game_changer_category":null}"#.to_vec(),
+            ),
+            ("damaged", Some(1), vec![0x1f, 0x8b, 0, 1, 2]),
+            ("not one", Some(0), vault.as_bytes().to_vec()),
+            ("unknown", None, vault.as_bytes().to_vec()),
+        ];
+        for (id, flag, raw) in rows {
+            conn.execute(
+                "INSERT INTO cards (id, name, set_code, collector_number, lang, layout, \
+                 game_changer, raw) VALUES (?1, ?1, 'tst', '1', 'en', 'normal', ?2, ?3)",
+                rusqlite::params![id, flag, raw],
+            )
+            .unwrap();
+        }
+
+        migrate_corpus(&conn).expect("a damaged `raw` must not stop the launch");
+
+        let category = |id: &str| -> Option<String> {
+            conn.query_row(
+                "SELECT game_changer_category FROM cards WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(category("gzip").as_deref(), Some("fastmana"));
+        assert_eq!(category("plain").as_deref(), Some("fastmana"));
+        for id in ["before", "null", "damaged", "not one", "unknown"] {
+            assert_eq!(category(id), None, "{id}");
+        }
+        // `ADD COLUMN` has no `IF NOT EXISTS`, so an ungated second pass would stop the launch.
+        assert!(!game_changer_category_is_owed(&conn, CORPUS).unwrap());
+        migrate_corpus(&conn).unwrap();
+    }
+
+    /// Schema-qualified, and a missing `cards` owes nothing — every rung's two rules.
+    #[test]
+    fn the_game_changer_category_rung_is_the_corpus_alone_and_survives_no_cards() {
+        let conn = corpus_missing_game_changer_category();
+        conn.execute_batch("CREATE TABLE main.cards (id TEXT PRIMARY KEY);")
+            .unwrap();
+        add_game_changer_category(&conn, CORPUS).unwrap();
+        assert!(corpus_cards_has(&conn, "game_changer_category"));
+        let user_side: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('cards', 'main')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(user_side, 1, "the reader's own file is not altered");
+
+        let bare = memory_pair();
+        bare.execute_batch(&format!(
+            "DROP TABLE {CORPUS}.cards_fts; DROP TABLE {CORPUS}.cards;"
+        ))
+        .unwrap();
+        assert!(!game_changer_category_is_owed(&bare, CORPUS).unwrap());
+        migrate_corpus(&bare).unwrap();
+    }
+
     /// And it takes an interrupted ingest's staging pair with it, so nothing shaped like
     /// yesterday is left in a file the rung has just declared to be at head.
     #[test]
@@ -24246,7 +24410,7 @@ pub(crate) mod tests {
         assert_eq!(corpus_version(&conn), CORPUS_SCHEMA_VERSION);
     }
 
-    /// **The upgrade**: a schema 9 corpus climbs to 10 with both tables, empty, and nothing else
+    /// **The upgrade**: a schema 9 corpus climbs to head with both tables, empty, and nothing else
     /// moves. Twice is once — the gate asks the shape, and the shape is satisfied.
     #[test]
     fn a_corpus_without_the_ruling_tables_gets_them() {
@@ -24260,7 +24424,7 @@ pub(crate) mod tests {
 
         migrate_corpus(&conn).unwrap();
 
-        assert_eq!(corpus_version(&conn), 10);
+        assert_eq!(corpus_version(&conn), CORPUS_SCHEMA_VERSION);
         for table in RULING_TABLE_NAMES {
             assert!(corpus_has_table(&conn, table), "{table} after the climb");
             let rows: i64 = conn
@@ -24277,7 +24441,7 @@ pub(crate) mod tests {
         assert!(!rulings_are_owed(&conn, CORPUS).unwrap());
 
         migrate_corpus(&conn).unwrap();
-        assert_eq!(corpus_version(&conn), 10);
+        assert_eq!(corpus_version(&conn), CORPUS_SCHEMA_VERSION);
     }
 
     /// **The population a version gate would miss**: head's number over a corpus with neither

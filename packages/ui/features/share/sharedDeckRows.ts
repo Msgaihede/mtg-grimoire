@@ -114,6 +114,7 @@ export function sharedDeckRows(snapshot: ShareSnapshot, deck: ShareDeck): Shared
       rarity: null,
       faces: null,
       gameChanger: null,
+      gameChangerCategory: null,
       finishes: null,
       // The printing's, when the publisher's build carried them (`pt`) — the deck face draws a
       // Surge Foil copy as surge from it, exactly as the reader's own deck does.

@@ -395,6 +395,7 @@ export function card(overrides: Partial<CardFacts> = {}): CardFacts {
     rarity: "common",
     faces: null,
     gameChanger: false,
+    gameChangerCategory: null,
     // A printing fact the engine never reads -- it is here so the row is a whole DeckCard.
     finishes: null,
     everUncommon: false,
@@ -440,6 +441,7 @@ export function islands(quantity: number, kind: CategoryKind = "main"): CardFact
  */
 export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
   "Rhystic Study": {
+    gameChangerCategory: "advantage",
     manaCost: "{2}{U}",
     cmc: 3,
     typeLine: "Enchantment",
@@ -450,6 +452,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "common",
   },
   "Cyclonic Rift": {
+    gameChangerCategory: "disruption",
     manaCost: "{1}{U}",
     cmc: 2,
     typeLine: "Instant",
@@ -461,6 +464,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "rare",
   },
   "The One Ring": {
+    gameChangerCategory: "advantage",
     manaCost: "{4}",
     cmc: 4,
     typeLine: "Legendary Artifact",
@@ -474,6 +478,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "mythic",
   },
   "Ancient Tomb": {
+    gameChangerCategory: "fastmana",
     manaCost: null,
     cmc: 0,
     typeLine: "Land",
@@ -483,6 +488,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "mythic",
   },
   "Demonic Tutor": {
+    gameChangerCategory: "tutor",
     manaCost: "{1}{B}",
     cmc: 2,
     typeLine: "Sorcery",
@@ -492,6 +498,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "uncommon",
   },
   "Smothering Tithe": {
+    gameChangerCategory: "advantage",
     manaCost: "{3}{W}",
     cmc: 4,
     typeLine: "Enchantment",
@@ -504,6 +511,7 @@ export const GAME_CHANGERS: Record<string, Partial<CardFacts>> = {
     rarity: "mythic",
   },
   "Mox Diamond": {
+    gameChangerCategory: "fastmana",
     manaCost: "{0}",
     cmc: 0,
     typeLine: "Artifact",

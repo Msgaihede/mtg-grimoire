@@ -32,49 +32,38 @@ serialisation, and nothing in them can be added to a figure that does.
 
 ## The table as it stands
 
-| Bracket | Earliest game end | Game Changers | Mass land denial | Extra turns | Tutors | Two-card infinite combos |
+The [14 December 2026 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026),
+read live on 2026-12-22 and implemented the same day
+([#1800](https://github.com/Msgaihede/mtg-grimoire/issues/1800)). The panel still calls it a beta.
+
+| Bracket | Turns of setup | Game Changers | Fast-mana Game Changers | Mass land denial | Extra turns | Two-card combos |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 Exhibition | turn 9+ | none | no | **no** | unrestricted | no |
-| 2 Core | turn 8+ | none | no | low quantities, not chained | unrestricted | no |
-| 3 Upgraded | turn 6+ | **up to 3** | no | low quantities, not chained | unrestricted | no *early-game* ones |
-| 4 Optimized | turn 4+ | unlimited | yes | yes | unrestricted | yes |
-| 5 cEDH | any turn | unlimited | yes | yes | unrestricted | yes |
+| 1 | about 9 | none | none | no | not several | no |
+| 2 | about 8 | none | none | no | not several | no |
+| 3 | about 7 | **up to 3** | **none** | no | not several | no, at any point in the game |
+| 4 | about 5 | **up to 6** | **up to 3** | **no** | yes | yes |
+| 5 | any | unlimited | unlimited | yes | yes | yes |
 
-Three announcements made it, in order: the
-[February 2025 beta](https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta)
-introduced the five brackets and their prohibitions; the
-[21 October 2025 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025)
-re-based every bracket on an **expected earliest game-ending turn** and **removed the tutor
-limits from every one of them**; the
-[9 February 2026 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026)
-touched Game Changers only (`Farewell` and `Biorhythm`) and said in as many words that the panel
-wants to "cool it on bracket-level changes for the time being" — so October 2025 is the live
-wording and the table above is it.
+**The app shows a bracket's number and never its name.** The panel renamed most of them in that
+update, and the owner's call on the issue is that the number is what a table says. It covers
+Spellbook's names for its tags too, which are named after the panel's *old* brackets: neither is
+drawn, spoken or answered by the MCP server anywhere.
 
-**`bracket.ts` implemented the February 2025 beta until 2026-08-27**, which means it was wrong
-for ten months. Three things had to move when it was brought current:
+What changed against October 2025, which this app implemented from 2026-08-27 until then:
 
-- **Tutors stopped being a signal.** `isTutor` was the *only* thing separating this app's
-  bracket 1 from its bracket 2, and the separation no longer exists in the rules. The grep and
-  everything that fed it were deleted. **Extra turns took the job**: bracket 1 forbids them
-  outright and bracket 2 allows them "in low quantities … not intended to be chained in
-  succession or looped". That line survives the 2026-09-01 change that stopped the floor reaching
-  1 at all: extra turns no longer lift a deck off the bottom, because the bottom is 2 — what they
-  do instead is give `bracketWarning` its one sentence for a deck the reader has set to 1 by hand.
-- **Mass land denial became a bracket-4 signal.** It mapped to **5** here, on the argument that
-  a deck playing it "has decided something about the table" — an over-read the file made on
-  purpose and which the current text simply contradicts. One Armageddon does not make a cEDH
-  deck.
-- **The number stopped being a bracket and became a floor**, and stopped being able to reach 5
-  at all — and, from 2026-09-01, 1 either. Both have sections of their own below.
+- **Mass land denial is barred from bracket 4**, so one Armageddon is a floor of 5. It was 4.
+- **Bracket 4 has limits of its own**, so the floor can reach 5 at all. Before, brackets 4 and 5
+  had the same deck restrictions.
+- **Fast mana is counted apart** within the Game Changers list, which itself grew to 59 cards.
+- **Extra turns have a rule of thumb**: no more than one such card in a deck, below bracket 4.
+- **Two-card combos are barred from bracket 3 outright.** The *early-game* qualifier is gone.
 
-The clauses the bracket picker draws beside each rung (`BRACKETS` in `DeckBracket.tsx`) are that
-table paraphrased, and 1's and 5's clauses both say out loud what no card list can show — see
-**Why the floor is never 5, and never 1**.
+Tutors have not been a signal since October 2025. The clauses the bracket picker draws under the
+row (`BRACKETS` in `DeckBracket.tsx`) are this table paraphrased.
 
 ## The estimate is a floor
 
-**Every bracket restriction is written as a prohibition.** Bracket 2 may not play mass land
+**Every bracket restriction is written as a prohibition.** Bracket 4 may not play mass land
 denial; bracket 3 may play at most three Game Changers. What a card list can honestly answer is
 therefore always "not allowed below N", never "is N" — so `BracketEstimate.floor` is the lowest
 bracket the deck is allowed in, and it is the only reading that makes a *set* bracket checkable
@@ -83,25 +72,22 @@ against it at all.
 The rungs, as shipped in `rulesThatFired` (`packages/ui/features/decks/validation/bracket.ts`):
 
 ```
-4  ≥ 4 Game Changers · any mass land denial · ≥ 3 extra-turn cards · a combo tagged R
-3  1–3 Game Changers · a combo tagged P or S
-2  any extra-turn card · a combo tagged C or O
+5  ≥ 7 Game Changers · ≥ 4 fast-mana Game Changers · any mass land denial
+   · a combo that produces Mass Land Denial
+4  4–6 Game Changers · 1–3 fast-mana Game Changers · ≥ 2 extra-turn cards
+   · a combo tagged R · a two-card combo tagged S, P, O or C
+3  1–3 Game Changers
 2  none of the above — BASE_FLOOR, and not a rule, so it fires no reason
 ```
 
-Highest wins, and the seed of that `Math.max` is `BASE_FLOOR` rather than 1. Three things about
-the shape rather than the numbers:
+Highest wins, and the seed of that `Math.max` is `BASE_FLOOR`. Two things about the shape rather
+than the numbers:
 
-- **The bottom two rows read the same number and are not the same thing.** `BASE_FLOOR` is where
-  the fold *starts*; the extra-turn and combo rules above it are rules that **fired**, so they land
-  in `BracketEstimate.reasons` and the base does not. Both give a floor of 2 and only one of them
-  can say why — which is exactly the distinction `bracketWarning` needs when the bracket set by
-  hand is 1.
 - **A rule that fired below the floor is a signal, not a reason.** Every entry in
   `BracketEstimate.reasons` forces the floor the estimate reports; the rest are still listed by
-  name on the estimate's own fields (`gameChangerNames`, `massLandDenial`, `extraTurns`), which
-  is what the advisory's *What this read* disclosure draws. `reasons` is empty exactly when no rule
-  fired at all — a floor of `BASE_FLOOR` reached by nothing.
+  name on the estimate's own fields (`gameChangerNames`, `fastManaNames`, `massLandDenial`,
+  `extraTurns`), which is what the advisory's *How this was estimated* disclosure draws. A single
+  extra-turn card is listed there and fires nothing. `reasons` is empty exactly when no rule fired.
 - **A reason carries the cards it read**, and `describeReason` is the one place a reason becomes
   a phrase — exported so the button and the panel cannot word the same fact two different ways.
   It lists at most three card names before it starts counting (`NAMES_IN_A_SENTENCE`), because a
@@ -114,69 +100,34 @@ floor is two oracle-text greps and a third party's classification, and the reade
 knows whether their playgroup cares); and it **names one reason, not all of them** (every entry
 in `reasons` forces the same floor, so there is no strongest one to find).
 
-## Why the floor is never 5, and never 1
+## Why the floor is never 1, and can be 5
 
-**Both ends of the scale are an intent; only the middle three are a card list.**
+**Brackets 1 and 2 have the same card limits, word for word.** What separates them is whether the
+deck puts a theme before power, which no card list shows. So a deck that flags nothing reads as 2
+(`BASE_FLOOR`, since 2026-09-01,
+[#342](https://github.com/Msgaihede/mtg-grimoire/issues/342)), and 1 is a number only the reader can
+write down. A deck set to 1 that fires nothing is told nothing: that is `bracketWarning`'s
+empty-`reasons` guard.
 
-**Brackets 4 and 5 have identical _deck_ restrictions.** Both allow unlimited Game Changers,
-mass land denial, extra turns and two-card combos. What separates them is whether the deck is
-built for the cEDH metagame — an intent, not a card. An estimator that reads card contents can
-therefore never honestly return 5, so this one does not, and `bracket.ts`'s module header says
-where the old `bracket: 5` went for the reader who remembers it.
+**5 is a reading since December 2026**, because bracket 4 has limits a card list can break. A deck
+built to win at any cost whose cards happen to fit bracket 4 is still the reader's to set to 5.
 
-**Bracket 1 went the same way on 2026-09-01**
-([#342](https://github.com/Msgaihede/mtg-grimoire/issues/342)), and it is the same argument
-upside down. The October 2025 update words Exhibition entirely in terms of what the deck is
-*for* — players expect "decks to prioritize a goal, theme, or idea over power", "win conditions
-to be highly thematic or substandard", "gameplay to be an opportunity to show off your
-creations" (read live from the announcement, 2026-09-01). Its only *card* prohibition that
-bracket 2 does not also carry is extra turns, so a pile of Grizzly Bears, Rampant Growth and
-sixty Islands satisfies every printed restriction bracket 1 names and is still not an Exhibition
-deck unless its builder says it is. Answering `~1` off a card list was this module claiming to
-see the one thing it cannot see.
+## Judgements that are this app's rather than the document's
 
-**Bracket 2 Core is what a deck that flags nothing honestly reads as** — "decks to be
-unoptimized and straightforward", which is a description of a deck with no Game Changers, no
-denial, no chained turns and no combo in it. `BASE_FLOOR` in `bracket.ts` is that number, and
-nothing else moved with it: every rung in `rulesThatFired` fires exactly where it did, so a deck
-that read 3 or 4 reads the same today.
-
-**What the two rules that fire *at* 2 kept is their whole job**, which used to be a side effect
-of raising the number and is now the point of them. A deck the reader has set to bracket 1 that
-plays one Time Warp is told so, because the extra-turn rule fired and 2 is above the 1 they set;
-a deck set to 1 that fires nothing is told nothing, because there is no reason to name and
-Exhibition is a claim no card in it contradicts. That is `bracketWarning`'s empty-`reasons`
-guard, which was unreachable before this change and is now the case that matters most.
-
-A reader who is playing cEDH sets 5 by hand, and a reader building an Exhibition deck sets 1.
-That is the whole reason the picker exists, and it is why `decks.bracket` accepts numbers the
-estimate cannot produce.
-
-## Three judgements that are this app's rather than the document's
-
-The document is silent on all three, so each is a decision that could reasonably have gone the
-other way. They are stated here and at their own definitions so that a reader who disagrees is
-disagreeing with something written down.
-
-1. **`>= 3 extra-turn cards → 4.`** Brackets 2 and 3 both allow extra turns "in low quantities …
-   not intended to be chained in succession or looped", and nothing says what a low quantity is.
-   Three is where this app draws chaining. Below it they still fire, at **2**, which is the line
-   bracket 1 draws by forbidding them outright. `rulesThatFired` labels this one in as many
-   words; it is the only cell in that table that does.
-2. **`S` and `O` take the _lower_ of the two brackets Spellbook hedges between, and `B` raises
-   nothing at all.** "Probably 3 or 4" is not evidence a deck is barred from 3, which is the only
-   reading a floor can honestly give a hedge. `B` (Banned) is a *legality* finding rather than a
-   power one — `engine.ts` already reports those cards off the banned list — and a bracket
-   estimate that quietly re-reported it as power level would be answering a different question
-   with the same words. Both still appear in the combo list the reader sees. `COMBO_FLOOR` is
-   where this lives.
-3. **A combo that also needs a template raises nothing, and is shown anyway.** Its named cards
+1. **`≥ 2 extra-turn cards → 4`.** The rule is "no intent to take multiple extra turns", and the
+   announcement's own rule of thumb is no more than one such card in a deck. The grep counts cards,
+   so a single card that takes two turns reads as one.
+2. **A two-card combo counts whatever its tag, except `E` and `B`.** The rule is about the number of
+   cards. `E` is a loop that wins nothing by itself, and `B` (Banned) is a *legality* finding that
+   `engine.ts` already reports off the banned list. `comboFloor` is where this lives.
+3. **A bigger combo counts only where it is tagged `R`.** Nothing in the rules bars a three-card
+   combo, but Spellbook gives `R` to combos whose *result* is barred below 4, extra turns among them.
+4. **A combo that also needs a template raises nothing, and is shown anyway.** Its named cards
    are all in the deck, but it needs something no card list can answer for — "a creature with
    flying", "a way to sacrifice a creature" — so it lands in `possibleCombos`, out of the
-   arithmetic and on the screen. Both halves matter: counting it would invent a restriction the
-   deck may not have, and dropping it silently would hide a real interaction from the one person
-   who *can* tell whether the template is there. That is why the split is a field rather than a
-   filter.
+   arithmetic and on the screen. Counting it would invent a restriction the deck may not have, and
+   dropping it silently would hide a real interaction from the one person who *can* tell whether the
+   template is there.
 
 ## What the app can see, and how well
 
@@ -184,11 +135,21 @@ Four signals. Three come from data the app always has; the fourth is a bulk feed
 and gets on its own. It can still be absent — a first run that has not finished it yet, or one
 that failed — so each reader of it below says what the estimate does then.
 
-### Game Changers — a column
+### Game Changers — two columns
 
-`cards.game_changer`, maintained by the panel and delivered by the ordinary card sync. Nothing in
-`bracket.ts` hardcodes the list, which is the whole reason the count is trustworthy: the February
-2026 additions arrived without a code change. `gameChanger` is `boolean | null` and a `null` — an
+`cards.game_changer` and `cards.game_changer_category` (corpus schema 11), maintained by the panel
+and delivered by the ordinary card sync. Nothing in `bracket.ts` hardcodes either list, which is the
+whole reason the counts are trustworthy: a list change arrives without a code change.
+
+**Scryfall has everything this needs; MTGJSON would add nothing** (it carries only the yes or no,
+as `isGameChanger`). Scryfall's `game_changer_category` puts each card in one of the panel's groups —
+on 2026-12-22 `disruption` 17, `tutor` 15, `fastmana` 12, `advantage` 11, `combo` 4, which is the
+announcement's 59 — and its twelve `fastmana` cards are the announcement's *Permanent Fast Mana*
+list card for card. Only `fastmana` is read. The rung backfills the column from each row's stored
+JSON, so a corpus whose last sync carried the field needs no new one; a row without it is a Game
+Changer of an unknown group, counted as one and never as fast mana, until the next sync.
+
+`gameChanger` is `boolean | null` and a `null` — an
 orphaned row that knows nothing about itself — is counted in **neither** direction.
 
 **The category is a second, hand-written list, and it only words the mark** (issue #1801). Since
@@ -216,7 +177,7 @@ column is asked *where* rather than *how many*.
 categoryActive`), so the two cannot disagree about which cards are in the conversation — but they
 count different things and are free to print different numbers. The chip sums **copies**; the
 estimate dedupes by **name** (`seen`, so a card filed in two piles is one Game Changer against the
-1–3 / ≥ 4 thresholds, which is what the bracket rules mean). In a singleton Commander deck with no
+thresholds, which is what the bracket rules mean). In a singleton Commander deck with no
 card in two piles those are the same number, which is every deck the bracket applies to and most
 of the rest.
 
@@ -243,7 +204,7 @@ clauses that had never been tested is independently load-bearing for this much:
   aimed at the *Homelands* expansion), and `Boil`, `Boiling Seas` and `Tsunami`, whose
   `Destroy all Islands.` is a colour hoser this app has decided not to read as denial. Without
   it, `Islands` and `Highlands` are `lands`, and a single hit pins the whole estimate at bracket
-  4. `does not read a set name that ends in lands as the word` is the test.
+  5. `does not read a set name that ends in lands as the word` is the test.
 - **The sentence-at-a-time split keeps out nine**, and lets **none** back in — so it costs no
   true positive: `Bontu's Last Reckoning`, `Bolas's Citadel`, `Cold Snap`, `Mana Vortex`,
   `Mistbind Clique`, `Rite of Ruin`, `Solar Tide`, `Urza's Sylex` and `Wrath of Leknif`. Each
@@ -255,8 +216,8 @@ Every well-known piece survives the cut: Armageddon, Ravages of War, Ruination,
 Jokulhaups, Obliterate, Decree of Annihilation, Wildfire, Death Cloud, Pox, Catastrophe,
 Devastation, Global Ruin, Tectonic Break, Fall of the Thran, From the Ashes.
 
-**None of this changed in the October 2025 rewrite, deliberately.** What moved is what the
-*mapping* does with a hit — bracket 4 now, not bracket 5 — and not one word of what counts as one.
+**None of this has changed with the rules, deliberately.** What moves is what the *mapping* does with
+a hit — bracket 5 since December 2026, 4 before it — and not one word of what counts as one.
 
 ### Extra turns — the same grep discipline, for a different reason
 
@@ -274,8 +235,8 @@ sentence anywhere must not be able to hide every turn it grants.
 ### Two-card infinite combos — a joined database
 
 A combo is a fact about an *interaction* and cannot be read out of either card's text. It arrives
-from the feed below, already carrying Commander Spellbook's editors' own classification, which is
-why this app never has to decide what "an intentional early-game two-card infinite combo" is.
+from the feed below with its cards, what it produces and Commander Spellbook's editors' own
+classification; `comboFloor(tag, pieces, produces)` turns those into a floor.
 
 **An empty combo list is a real answer and not a missing one.** `estimateBracket`'s second
 argument defaults to `[]`, and a database that has never fetched the file gets an estimate that
@@ -298,8 +259,9 @@ from the same active-category filter `estimateBracket` applies to the cards — 
 
 ### What it deliberately does not try to see
 
-The **expected earliest game-ending turn** that October 2025 re-based every bracket on. That is a
-claim about how a deck plays, and no list of cards answers it.
+The **turns of setup** each bracket expects before a game ends, and whether an owner *intends* the
+extra turns their cards allow. Both are claims about how a deck plays, and no list of cards answers
+them.
 
 ## The combo feed
 
@@ -441,17 +403,27 @@ date.
 ### `bracketTag`, and the floor each letter implies
 
 The letter is Spellbook's, carried through verbatim by the ingest and stored unread; the floor is
-this app's, and `COMBO_FLOOR` in `bracket.ts` is the only place the two meet.
+this app's, and `comboFloor` in `bracket.ts` is the only place the two meet. The letters were
+assigned under the older rules, so since December 2026 the floor also reads how many pieces the combo
+has (named cards plus templates) and what it produces: a combo whose `produces` has the line
+`Mass Land Denial` is a 5 whatever its letter, `B` apart.
 
-| Code | Name | Spellbook's own words | Floor here | Count on 2026-08-27 |
+| Code | Spellbook's name (never drawn) | Floor, two pieces | Floor, three or more | Count on 2026-08-27 |
 | --- | --- | --- | --- | --- |
-| `E` | Exhibition | "For any deck" | none | 82 629 |
-| `S` | Spicy | "Probably 3 or 4, but hard to classify" | 3 | 10 755 |
-| `R` | Ruthless | "For competitive decks at brackets 4+" | 4 | 6 265 |
-| `O` | Oddball | "Probably 2 or 3, but hard to classify" | 2 | 3 047 |
-| `P` | Powerful | "For strong decks in bracket 3+" | 3 | 2 521 |
-| `C` | Core | "For unoptimized decks in bracket 2+" | 2 | 261 |
-| `B` | Banned | "Not legal in Commander" | none | **0** |
+| `E` | Exhibition | none | none | 82 629 |
+| `S` | Spicy | 4 | none | 10 755 |
+| `R` | Ruthless | 4 | 4 | 6 265 |
+| `O` | Oddball | 4 | none | 3 047 |
+| `P` | Powerful | 4 | none | 2 521 |
+| `C` | Core | 4 | none | 261 |
+| `B` | Banned | legal nowhere | legal nowhere | **0** |
+
+⚠️ **Spellbook is about to drop `bracketTag` from the file.**
+[Its draft backend change](https://github.com/SpaceCowMedia/commander-spellbook-backend/pull/1341)
+(open on 2026-12-22) replaces it with `bracket`, `bracketVerdicts` and `bracketReasons`, computed
+from the December 2026 rules. The day that ships, `combos.rs` skips every variant for want of a
+letter and refuses the file: the stored combos stand and stop updating. The ingest has to learn the
+new fields before then.
 
 Two of those rows change how the whole feature reads:
 
@@ -461,7 +433,7 @@ Two of those rows change how the whole feature reads:
   draws the list regardless, because what the deck *does* is worth knowing whether or not it
   moves a digit.
 - **`B` does not occur in the live file at all.** The ingest accepts the letter, the schema
-  stores it and `COMBO_FLOOR` maps it to no floor, so the whole `B` path is a branch that is
+  stores it and `comboFloor` answers no floor for it, so the whole `B` path is a branch that is
   currently unreachable from real data. It is tested (`raises nothing for a combo tagged B, and
   still reports it`) and it is not exercised.
 
@@ -469,29 +441,13 @@ The vocabulary is the *feed's*, so `combos.bracket_tag` carries **no CHECK**: th
 adds an eighth letter should be an ingest that skips those variants and a jump in
 `combo_meta.skipped`, not a migration that fails. TypeScript spells the seven as a closed union
 (`ComboBracketTag`), which is why an unknown letter is skipped at the reduce step rather than
-stored — a letter a total map has never heard of reaches the panel as `undefined`. `COMBO_FLOOR`
-still reads `?? null` on top of that, so a letter that somehow got through raises nothing rather
+stored. `comboFloor` answers `null` for one that somehow got through, so it raises nothing rather
 than poisoning the `Math.max`.
 
-**No surface in the app prints the letter itself, and the card side reads this table's floor
-column** (2026-09-20). What stood here until then was *the card side draws the same letters and
-reads no floor at all*, and both halves were true of the arrangement it described: the accordion's
-header printed `E · Exhibition — for any deck`, letter first, and the floor was the deck
-advisory's business alone. The card side draws five bracket **pips** now, from `comboBrackets` —
-which lives beside `COMBO_FLOOR` in `bracket.ts` and is derived from it, never tabulated a second
-time — because the pips say what the letter *meant*, which is the thing a reader wanted it for,
-and a bare `R` beside them would be a second vocabulary to learn. The deck side prints no letter
-either: `DeckBracket`'s combo list is `{tag.name} — {tag.forces}`, and this change did not touch
-that file.
-
-What both sides still draw is `COMBO_TAG` — the *name* and Spellbook's own words — exported from
-`DeckBracket.tsx` since 2026-09-08 rather than copied, for the reason the first paragraph of this
-section gives: the classification is the **feed's**, so there is one right answer to what `S`
-means and it is not per-panel. Two tables spelling seven letters are two things that can come to
-disagree, in two surfaces a reader moves between inside one session. **`comboBrackets` is that
-same rule applied to the floor column** — one table, read by two surfaces, never respelled — and
-*A rail and a pane* below has what the card side does with it, including why the two `null`s in
-`COMBO_FLOOR` come out of it at opposite ends.
+**No surface prints the letter or its name; both sides say the brackets** (the card side since
+2026-09-20, the deck side since 2026-12-22, when `COMBO_TAG` was deleted). `comboBrackets` lives
+beside `comboFloor` and is derived from it — N through 5 for a floor of N — so the deck advisory's
+line, the rail's range, the pane's pips and the phone's list cannot come to disagree about a combo.
 
 ### One ingest, measured
 
@@ -721,10 +677,7 @@ express "put it back to Auto" without a command of its own or a double-`Option` 
 struct. It mirrors `decks.default_category_id`'s `AUTO_CATEGORY` deliberately, and the two are one
 vocabulary.
 
-**`0` is not "bracket 0", and the estimate's refusal to reach 5 is a different absence
-altogether.** The sentinel says the reader has not answered; the missing 5 is a fact about the
-rules. A deck can still be *set* to 5, which is exactly why the column takes it and the estimate
-does not produce it.
+**`0` is not "bracket 0".** The sentinel says the reader has not answered.
 
 The rest of the column's mechanics — where it rides, its `?` hole, its audit word, and what
 `duplicate_deck` does with it — are in
@@ -737,8 +690,8 @@ the only place it is decided: the button's treatment and the panel's first line 
 function returned something", so the two cannot end up disagreeing about whether there is a
 mismatch. The sentence names both numbers and one reason and stops:
 
-> Set to bracket 2, but this deck reads as bracket 4 or higher (mass land denial: Armageddon) —
-> worth a word with the table before the game.
+> Set to bracket 2, but the cards suggest bracket 5+ (mass land denial: Armageddon). Mention it to
+> your playgroup.
 
 On the button the same fact is drawn as `Bracket 2 · ~4` in a tinted accent surface —
 deliberately neither of the format check's two colours, because a bracket 2 deck holding a
@@ -787,9 +740,9 @@ window they just closed is seeing that, and not a bug.
 ### `BracketCardFacts` — the narrowing `CardFacts` was refused, earning its way in
 
 `estimateBracket` now takes `readonly BracketCardFacts[]`, which is
-`Pick<CardFacts, "categoryActive" | "name" | "gameChanger" | "oracleText" | "faces">`. Those five
-are exactly what it reads and there is no sixth: `categoryActive` is the filter, `name` is what
-it dedupes and *names* by, `gameChanger` is the synced column, and `oracleText` plus `faces` are
+`Pick<CardFacts, "categoryActive" | "name" | "gameChanger" | "oracleText" | "faces">` with `gameChangerCategory`. Those six
+are exactly what it reads and there is no seventh: `categoryActive` is the filter, `name` is what
+it dedupes and *names* by, `gameChanger` and `gameChangerCategory` are the synced columns, and `oracleText` plus `faces` are
 the two greps' whole input. It never looks at a legality, a colour identity, a quantity or a
 category kind — which is why a bracket can be read from a card list that has none of them.
 
@@ -798,7 +751,7 @@ deliberately not narrowed to *it*, and
 nothing about that has changed: the validation engine really does read `categoryKind`,
 `categoryActive` and `quantity`, so narrowing the type every rule shares would be claiming a card
 in a deck is no more than a card. What changed is that a **second surface** now asks the bracket
-question, and a parameter typed `CardFacts` would have made `deck_bracket_reads`' five-field row
+question, and a parameter typed `CardFacts` would have made `deck_bracket_reads`' narrow row
 illegal at the type level while being perfectly sufficient at the value level. So the narrowing
 is the shape of *one function's appetite*, not a claim about what a deck card is. A `DeckCard[]`
 still satisfies it, so the deck editor's call site is untouched.
@@ -1276,8 +1229,8 @@ empty headline is a row that draws nothing at all. Under them, `3 cards · Missi
 **always a word rather than only a colour**.
 
 **The row's accessible name is built, and it says a different thing from the accordion's.**
-`comboRowLabel` joins the names, `COMBO_TAG`'s name, `bracketSentence`'s words, the size and the
-ownership into four sentences. Left to compute itself the button would read
+`comboRowLabel` joins the names, `bracketSentence`'s words, the size and the ownership into four
+sentences. Left to compute itself the button would read
 `2–5Rings of Brighthearth2 cardsMissing 1`, because the accname computation concatenates text
 nodes and every space on that row is a flex **gap** — the `Missing2` failure this repo has already
 paid for, one surface over. The old name ended `— S Spicy` and led with the letter because the
@@ -1305,11 +1258,11 @@ rather than a remount for its own sake: a five-piece combo with three steps is t
 pane, and a reader who read to the foot of one and pressed the next row would otherwise arrive
 halfway down a different combo.
 
-**The brackets are derived from `COMBO_FLOOR` and never tabulated a second time.**
-`comboBrackets(tag)` lives beside that table in `bracket.ts` and returns **N through 5 for a floor
+**The brackets are derived from `comboFloor` and never tabulated a second time.**
+`comboBrackets(tag, pieces, produces)` lives beside that function in `bracket.ts` and returns **N through 5 for a floor
 of N** — the same statement the deck advisory makes as a lower bound, said as a set because the
-card side is not estimating a deck's bracket and has no bound to raise. **The two `null`s in
-`COMBO_FLOOR` mean opposite things, and this is the only place that has to know it**: `E` answers
+card side is not estimating a deck's bracket and has no bound to raise. **`comboFloor`'s
+two kinds of `null` mean opposite things, and this is the only place that has to know it**: `E` answers
 all five, because it is legal everywhere; `B` answers the **empty list**, because *Banned* is a
 legality finding rather than a power floor, and the caller then says *Not legal in Commander*
 rather than drawing five empty pips. The floor column itself is in *`bracketTag`, and the floor
@@ -1325,12 +1278,8 @@ the group a reader hears five separate numbers with no statement of what they ar
 that are *not* filled are read identically to the three that are — the filled/unfilled pair being
 a colour difference, which is exactly the kind of statement this app never makes on its own.
 
-**The letter is gone from this side of the app; `COMBO_TAG` is not.** `R`, `S`, `P` and the rest
-appear nowhere in this dialog, because the pips say what the letter *meant*, which is the thing a
-reader wanted it for. What is still drawn — and still imported from `DeckBracket.tsx` rather than
-respelled — is the tag's **name** and its `forces` sentence (`Spicy — probably 3 or 4, but hard to
-classify`), in one text node so the name and what it forces cannot be read apart. The deck side is
-untouched by this change and prints the same two, also without a letter.
+**Neither the letter nor its name is drawn.** The pips say what the letter *meant*, which is the thing
+a reader wanted it for. The name and its sentence stood beside the pips until 2026-12-22.
 
 **Paging is scrolling, and `PAGE_SIZE` is 50.** The *Show more* button is gone. A sentinel `<div>`
 sits at the foot of the rail's scroller and an `IntersectionObserver` **rooted on that scroller**
@@ -1434,7 +1383,7 @@ the one line over the rail.
 
 **The rail row and the pips, read off the window.** A row's built name came back as
 `Forsaken Monument — Ruthless. Legal in brackets 4 and 5. 2 cards. Missing 2.` — the other pieces,
-the tag's name, the brackets in words, and no letter anywhere. The pips group carries
+the tag's name (gone since 2026-12-22), the brackets in words, and no letter anywhere. The pips group carries
 `aria-label` `Legal in brackets 1, 2, 3, 4 and 5` over a `textContent` of `12345`, so all five are
 drawn and the group speaks once.
 
@@ -1510,10 +1459,10 @@ without a relaunch, and it is covered in the suite and in Storybook instead.
 | `crates/grimoire-core/src/deck.rs` | `AUTO_BRACKET`, `valid_bracket`, `BAD_BRACKET`, the column on `DeckRow`/`DeckPatch`/`DeckBefore` and the audit line — **and `deck_bracket_reads`**, with `BRACKET_CARDS_SQL` and `BRACKET_IDS_SQL` behind it |
 | `packages/ui/lib/ipc.ts` | `AUTO_BRACKET`, `ComboBracketTag`, `DeckCombo`, `ComboStatus`, `ComboProgress` and the calls — plus `BracketCardRow`/`DeckBracketRead`/`deckBracketReads`, and the card side's `ComboPiece`/`CardCombo`/`ComboCountBucket`/`CardCombosPage`, plus `CardCombosQuery`, which mirrors no Rust struct and exists so the call site and `cardCombosKey` cannot disagree about what was asked |
 | `packages/ui/lib/query.ts` | `COMBOS_KEY`, `COMBOS_STATUS_KEY`, `combosForCardsKey`, `cardCombosKey` — one root, so an ingest landing under an open deck or an open card refills it. The last two are **deliberately not both `"forCards"`**: every prefix-scoped TanStack operation matches by prefix, so one spelling would let a targeted invalidation of the cheap read throw away the expensive one |
-| `packages/ui/features/decks/validation/types.ts` | `BracketCardFacts` — the five fields, and why the narrowing lives there and not on `CardFacts` |
-| `packages/ui/features/decks/validation/bracket.ts` | The floor, the two greps, `COMBO_FLOOR` — **exported since 2026-09-20** — and `comboBrackets` beside it, the card side's five pips derived from that one table and never tabulated a second time; plus `describeReason` and `bracketWarning` |
-| `crates/grimoire-core/src/deck_rules/bracket.rs` | The Rust port of `bracket.ts` — `estimate_bracket`, the greps as hand-written matchers, `COMBO_FLOOR`, `describe_reason`, `bracket_warning` — held to it by `packages/ui/features/decks/__golden__/bracket.json`, and read by the `deck_check` table command for a host with no window (the MCP server). The page never calls it |
-| `packages/ui/features/decks/DeckBracket.tsx` | The readout, the picker, the combo list, and the four states of the combo read — **and `COMBO_TAG`**, exported since the card side became its second reader, because two tables spelling Spellbook's seven letters are two things that can come to disagree about what `S` means |
+| `packages/ui/features/decks/validation/types.ts` | `BracketCardFacts` — the six fields, and why the narrowing lives there and not on `CardFacts` |
+| `packages/ui/features/decks/validation/bracket.ts` | The floor, the two greps, `comboFloor` and `comboBrackets` beside it, which every surface that names a combo's brackets draws; plus `describeReason` and `bracketWarning` |
+| `crates/grimoire-core/src/deck_rules/bracket.rs` | The Rust port of `bracket.ts` — `estimate_bracket`, the greps as hand-written matchers, `combo_floor`, `combo_brackets`, `describe_reason`, `bracket_warning` — held to it by `packages/ui/features/decks/__golden__/bracket.json`, and read by the `deck_check` table command for a host with no window (the MCP server). The page never calls it |
+| `packages/ui/features/decks/DeckBracket.tsx` | The readout, the picker, the combo list, and the four states of the combo read |
 | `packages/ui/features/card/CombosDialog.tsx` | The card side's whole surface: the `Rail` with its sentinel and `IntersectionObserver`, the `Pane`, `PAGE_SIZE` (50 since 2026-09-20), `bracketRange` / `bracketSentence` / `comboRowLabel`, the search box and the two filters, the piece art at `w-44` and its owned mark, the four empty sentences, `AS_OF`, and the Spellbook permalink |
 | `packages/ui/features/card/CardModalRail.tsx` | The `Combos` row — a noun in the first block, at the end of it, because nothing a reader has learnt the position of moves |
 | `packages/ui/features/card/cardDetailKey.ts` | The one `card_detail` key the modal and all four of its overlays share, so opening this dialog is a cache read rather than a round trip |
@@ -1530,5 +1479,7 @@ without a relaunch, and it is covered in the suite and in Storybook instead.
 - [Introducing Commander Brackets Beta](https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta)
 - [Commander Brackets Beta Update – October 21, 2025](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025)
 - [Commander Brackets Beta Update – February 9, 2026](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026)
+- [Commander Brackets Beta Update – December 14, 2026](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026)
+- [Scryfall card objects](https://scryfall.com/docs/api/cards) — `game_changer`, `game_changer_category`
 - [Commander Spellbook syntax guide](https://commanderspellbook.com/syntax-guide/)
 - [The 2026-08-27 research](../superpowers/research/2026-08-27-commander-brackets-and-combos.md) — every rule and every pre-build measurement, verified live

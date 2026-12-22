@@ -886,6 +886,11 @@ impl DeckCard {
     async fn game_changer(&self) -> Option<bool> {
         self.0.game_changer
     }
+    /// Which group of the Commander Game Changers list the card is in: `fastmana`, `tutor`,
+    /// `advantage`, `disruption` or `combo`; absent on any other card.
+    async fn game_changer_category(&self) -> Option<&str> {
+        self.0.game_changer_category.as_deref()
+    }
     /// Every finish this printing exists in (`nonfoil`, `foil`, `etched`) — not the finish the
     /// deck plays, which is `finish`.
     async fn printing_finishes(&self) -> Option<Vec<String>> {

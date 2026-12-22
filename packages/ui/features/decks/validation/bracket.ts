@@ -1,86 +1,63 @@
 /**
  * The Commander bracket, estimated — **a floor, an advisory, and never a verdict**.
  *
- * Brackets are the Commander Format Panel's power-level scale (1 Exhibition … 5 cEDH), and
- * every published word about them says the same thing: they are a conversation opener between
- * four players at a table, "advisory only, not hard validation". So this module returns a
- * {@link BracketEstimate} rather than {@link ValidationIssue}s, nothing it computes can make a
- * deck illegal, and {@link bracketWarning}'s one sentence is written to be read as a remark
- * rather than as an error.
+ * Brackets are the Commander Format Panel's power scale, 1 to 5, and every published word about
+ * them says the same thing: they are a conversation opener between players at a table. So this
+ * module returns a {@link BracketEstimate} rather than {@link ValidationIssue}s, nothing it
+ * computes can make a deck illegal, and {@link bracketWarning}'s one sentence is written to be
+ * read as a remark rather than as an error.
+ *
+ * **The brackets are numbers here, and only numbers.** The panel names them and has renamed most of
+ * them once already (14 December 2026); the owner's call on issue #1800 is that this app shows the
+ * number alone.
+ *
+ * ## The rules, as of 14 December 2026
+ *
+ * [The announcement](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026):
+ *
+ *     1, 2  no Game Changers · no two-card combos · no more than one extra turn · no mass land denial
+ *     3     up to 3 Game Changers, none of them fast mana · the rest as in 1 and 2
+ *     4     up to 6 Game Changers, up to 3 of them fast mana · no mass land denial
+ *     5     no restrictions
  *
  * ## What it reads, and how well it can see each one
  *
- * * **Game Changers** are a *column* (`cards.game_changer`), maintained by the panel and
- *   delivered by a sync — 53 cards on 2026-08-04, plus `Farewell` and `Biorhythm` from the
- *   2026-02-09 update, and growing. Nothing here hardcodes the list, which is the whole reason
- *   the count is trustworthy.
+ * * **Game Changers**, and which of them are **permanent fast mana**, are two *columns*
+ *   (`cards.game_changer`, `cards.game_changer_category`), maintained by the panel and delivered by
+ *   a sync. Nothing here hardcodes either list, which is the whole reason the counts are
+ *   trustworthy.
  * * **Mass land denial** and **extra turns** are read out of oracle text, so they are
  *   heuristics with names attached. The estimate discloses the cards behind each number for
  *   exactly that reason: a reader who disagrees can see which card caused it.
- * * **Two-card infinite combos** are a fact about an *interaction* and cannot be read out of
- *   any card's own text. They arrive as {@link DeckCombo}s from Commander Spellbook's bulk
- *   file, each already carrying that project's editors' own `bracketTag` — so this app never
- *   has to decide what "an intentional early-game combo" is. **A database that has never
- *   fetched that file is a supported state**: `combos` defaults to empty and the estimate
- *   reads three signals instead of four. That is the floor working, not an error.
+ * * **Combos** are a fact about an *interaction* and cannot be read out of any card's own text.
+ *   They arrive as {@link DeckCombo}s from Commander Spellbook's bulk file; {@link comboFloor} is
+ *   what this app makes of one. **A database that has never fetched that file is a supported
+ *   state**: `combos` defaults to empty and the estimate reads without them. That is the floor
+ *   working, not an error.
  *
- * What it still deliberately does **not** try to see: the "expected earliest game-ending turn"
- * that the 21 October 2025 update re-based every bracket on. That is a claim about how a deck
- * plays, and no list of cards answers it.
+ * What it deliberately does **not** try to see: how many turns of setup a deck needs, and whether
+ * its owner *intends* the extra turns and combos its cards allow. Both are claims about how a deck
+ * plays, and no list of cards answers them.
  *
  * ## Why a floor and not a bracket
  *
- * Every bracket restriction is written as a prohibition — bracket 2 may not play mass land
- * denial, bracket 3 may play at most three Game Changers — so what a card list can honestly
- * answer is always "not allowed below N", never "is N". {@link BracketEstimate.floor} is that
- * number, and it is why a *set* bracket can be checked against it at all: a deck told it is
- * bracket 2 that reads as a floor of 4 is a mismatch worth a sentence, and a deck told it is
- * bracket 5 never is.
+ * Every bracket restriction is written as a prohibition, so what a card list can honestly answer
+ * is always "not allowed below N", never "is N". {@link BracketEstimate.floor} is that number, and
+ * it is why a *set* bracket can be checked against it at all: a deck told it is bracket 2 that
+ * reads as a floor of 4 is a mismatch worth a sentence, and a deck told it is bracket 5 never is.
  *
- * ## Why the floor is never 5 — and, since 2026-09-01, never 1
+ * ## Why the floor is never 1, and can be 5
  *
- * **Both ends of the scale are an intent; only the middle three are a card list.** A reader who
- * remembers `bracket: 5`, or a deck that used to read `~1`, should know where each went.
+ * **Brackets 1 and 2 have the same card limits, word for word.** What separates them is whether the
+ * deck puts a theme before power, which no card list shows. So a deck that flags nothing reads as
+ * {@link BASE_FLOOR}, 2, and 1 is a number only a reader can write down.
  *
- * **Brackets 4 and 5 have identical *deck* restrictions.** Both allow unlimited Game Changers,
- * mass land denial, extra turns and combos; what separates them is whether the deck is built
- * for the cEDH metagame, which is an intent no card list shows. An estimator that reads card
- * contents can therefore never honestly return 5, so this one does not.
+ * **5 is a reading since the December 2026 rules.** Until then brackets 4 and 5 had identical deck
+ * restrictions and the floor stopped at 4; now 4 has limits of its own, and a deck past them is
+ * allowed nowhere else. A deck built to win at any cost whose cards fit bracket 4 is still the
+ * reader's to set to 5.
  *
- * **Bracket 1 is that same claim upside down**, which this module missed by reading Exhibition as
- * a table of prohibitions. The October 2025 update words it entirely in terms of what the deck
- * is *for*: players expect "decks to prioritize a goal, theme, or idea over power", "win
- * conditions to be highly thematic or substandard", "gameplay to be an opportunity to show off
- * your creations". Its only *card* prohibition bracket 2 does not also carry is extra turns — so
- * a pile of Grizzly Bears, Rampant Growth and sixty Islands satisfies every printed restriction
- * bracket 1 names and is still not an Exhibition deck unless its builder says so. Returning `~1`
- * off a card list was this module claiming to see the one thing it cannot see. **Bracket 2 Core
- * is what a deck that flags nothing honestly reads as**: "decks to be unoptimized and
- * straightforward", which is a description of a deck with no Game Changers, no denial, no
- * chained turns and no combo in it.
- *
- * So the estimate spans **2 to 4**, {@link BASE_FLOOR} is where it starts, and 1 and 5 are the
- * two numbers only a reader can write down. That is the whole reason the picker exists, and why
- * `decks.bracket` accepts numbers the estimate cannot produce.
- *
- * ## Why tutors are gone
- *
- * The [21 October 2025 update](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025)
- * **removed the tutor limits from every bracket**; the table reads "unrestricted" in all five
- * rows. This module used to carry an `isTutor` grep, and it was the *only* thing separating
- * its bracket 1 from its bracket 2 — so deleting it would have collapsed the bottom of the
- * scale had nothing taken the job. **Extra turns took it**: bracket 1 forbids them outright,
- * and bracket 2 allows them "in low quantities … not intended to be chained in succession or
- * looped".
- *
- * That line is still drawn and it is no longer drawn by the *number*, because 1 is not a number
- * this module returns. It is drawn by {@link bracketWarning} instead: a deck the reader has set
- * to bracket 1 that holds one Time Warp gets told so, because the extra-turn rule fires at 2 and
- * 2 is above the 1 they set. A deck that flags nothing and is set to 1 is told nothing at all,
- * which is the correct answer — Exhibition is a claim about intent, and no card in that deck
- * contradicts it.
- *
- * Full record: `docs/superpowers/research/2026-08-27-commander-brackets-and-combos.md`.
+ * Full record: `docs/reference/commander-brackets.md`.
  */
 import type { ComboBracketTag, DeckCombo } from "@/lib/ipc";
 import type { BracketCardFacts } from "./types";
@@ -99,12 +76,12 @@ export interface BracketReason {
    * Stable machine handle, so a panel can group by it and a test can name one without matching
    * prose — the same contract {@link ValidationIssue.code} holds.
    */
-  code: "game-changers" | "mass-land-denial" | "extra-turns" | "combo";
-  /** The bracket this rule alone forces: 2, 3 or 4. Never 1, and never 5. */
+  code: "game-changers" | "fast-mana" | "mass-land-denial" | "extra-turns" | "combo";
+  /** The bracket this rule alone forces: 3, 4 or 5. */
   floor: number;
   /**
-   * The card names behind it — the Game Changers, the denial, the extra-turn cards, or the
-   * combo's own cards in the order Spellbook lists them.
+   * The card names behind it — the Game Changers, the fast mana among them, the denial, the
+   * extra-turn cards, or the combo's own cards in the order Spellbook lists them.
    */
   cards: string[];
   /** The combo behind a `"combo"` reason, and absent on every other. */
@@ -114,13 +91,15 @@ export interface BracketReason {
 /** A reading of a deck's power level: the floor, and everything it was read from. */
 export interface BracketEstimate {
   /**
-   * **2–4, and never 1 or 5** — the lowest bracket this deck is allowed in, not the bracket it
-   * is. See the module header for where both ends went; {@link BASE_FLOOR} is the bottom.
+   * **2–5, and never 1** — the lowest bracket this deck is allowed in, not the bracket it is.
+   * See the module header for why; {@link BASE_FLOOR} is the bottom.
    */
   floor: number;
   gameChangers: number;
   /** The cards behind the number, for the panel's disclosure. */
   gameChangerNames: string[];
+  /** The ones among {@link gameChangerNames} the panel files under permanent fast mana. */
+  fastManaNames: string[];
   massLandDenial: string[];
   extraTurns: string[];
   /**
@@ -143,9 +122,9 @@ export interface BracketEstimate {
   /**
    * Every rule that set or matched {@link floor}.
    *
-   * **Empty exactly when no rule fired at all** — which is now a floor of {@link BASE_FLOOR}
-   * reached by nothing rather than a floor of 1, and is why {@link bracketWarning} carries a
-   * guard for an empty list instead of an assertion.
+   * **Empty exactly when no rule fired at all** — a floor of {@link BASE_FLOOR} reached by
+   * nothing, and why {@link bracketWarning} carries a guard for an empty list instead of an
+   * assertion.
    */
   reasons: BracketReason[];
 }
@@ -197,7 +176,7 @@ const LANDS = /\blands\b/;
  *
  * "Sacrifice" and "lands" in one sentence is a *cost* far more often than it is denial —
  * Lotus Field, Lotus Vale, Mana Seism, Devastating Summons, every `Kicker—Sacrifice two lands`
- * — and one hit here pins the whole estimate at bracket 4. Real mass land denial is written at
+ * — and one hit here pins the whole estimate at bracket 5. Real mass land denial is written at
  * the table: `each player`, `each opponent`, or `all lands`.
  */
 const TABLE_FACING = /each player|each opponent|all lands/;
@@ -226,9 +205,9 @@ const TABLE_FACING = /each player|each opponent|all lands/;
  * Ruination, Jokulhaups, Obliterate, Decree of Annihilation, Wildfire, Death Cloud, Pox,
  * Catastrophe, Devastation, Global Ruin, Tectonic Break, Fall of the Thran, From the Ashes.
  *
- * **Unchanged by the October 2025 rewrite, and deliberately so.** What that update moved is
- * what the *mapping* does with a hit — bracket 4 now, not bracket 5 — and not one word of what
- * counts as a hit.
+ * **Unchanged by the rules' rewrites, and deliberately so.** What an update moves is what the
+ * *mapping* does with a hit — bracket 5 since December 2026 — and not one word of what counts as a
+ * hit.
  */
 function isMassLandDenial(text: string): boolean {
   return sentencesOf(text).some((sentence) => {
@@ -264,9 +243,8 @@ const TURN_DENIAL = /extra turn[^.\n]*?skips that turn|skips that turn[^.\n]*?in
  * this card, and it is the only card in the corpus the two readings disagree about (65 against
  * 64).
  *
- * **This grep carries more weight than it used to.** Until October 2025 it lifted a deck off
- * bracket 1 alongside a tutor grep; the tutors are gone and extra turns now hold that line
- * alone, because bracket 1 is the one bracket that forbids them outright.
+ * **It counts cards, not turns**, which is the panel's own rule of thumb ("no more than one
+ * extra-turn card per deck"): Time Stretch, which hands out two on its own, is one card here.
  */
 function isExtraTurn(text: string): boolean {
   return sentencesOf(text).some(
@@ -274,80 +252,77 @@ function isExtraTurn(text: string): boolean {
   );
 }
 
-/**
- * Spellbook's `bracketTag`, as a floor. **This table is the whole of what this app decides
- * about combos** — the editors of Commander Spellbook classified each variant, the ingest
- * carries their letter through unread, and this turns the letter into a number.
- *
- *     R  Ruthless     "for competitive decks at brackets 4+"          →  4
- *     S  Spicy        "probably 3 or 4, but hard to classify"         →  3
- *     P  Powerful     "for strong decks in bracket 3+"                →  3
- *     O  Oddball      "probably 2 or 3, but hard to classify"         →  2
- *     C  Core         "for unoptimized decks in bracket 2+"           →  2
- *     E  Exhibition   "for any deck"                                  →  nothing
- *     B  Banned       "not legal in Commander"                        →  nothing
- *
- * The two `null`s are not oversights. **`E` says the combo is fine at bracket 1**, which is the
- * floor already, so it can only raise a deck's reading by mistake. **`B` is a legality finding,
- * not a power one** — the cards in it are banned, `engine.ts` already says so from the banned
- * list, and a bracket estimate that quietly re-reported it as power level would be answering a
- * different question with the same words. Both still appear in
- * {@link BracketEstimate.combos}, because the reader should see what their deck does.
- *
- * `S` and `O` take the *lower* of the two brackets Spellbook hedges between, which is the only
- * reading a floor can honestly give: "probably 3 or 4" is not evidence a deck is barred from 3.
- */
-export const COMBO_FLOOR: Record<ComboBracketTag, number | null> = {
-  R: 4,
-  S: 3,
-  P: 3,
-  O: 2,
-  C: 2,
-  E: null,
-  B: null,
-};
+/** The feature Commander Spellbook's editors file a combo under when it takes the table's lands. */
+const MASS_LAND_DENIAL_FEATURE = "Mass Land Denial";
+
+/** The letters of a two-card combo that *does* something: every one but `E` and `B`. */
+const RELEVANT_TAGS: ReadonlySet<string> = new Set<ComboBracketTag>(["R", "S", "P", "O", "C"]);
 
 /**
- * The brackets a combo is legal in, as the five numbers a reader is shown.
+ * The bracket a combo forces, or `null` where it forces none. **This is the whole of what this app
+ * decides about combos.**
  *
- * **Derived from {@link COMBO_FLOOR} and never tabulated a second time.** A floor of N means
- * "this combo belongs in bracket N and up", which is N through 5 — the same statement the deck
- * advisory makes as a lower bound, said as a set because the card side is not estimating a
- * deck's bracket and has no bound to raise.
+ *     5  it produces mass land denial, which every bracket below 5 bars
+ *     4  it is tagged `R` — infinite turns, control of every opponent's turns, a fast two-card win
+ *     4  it is two cards, tagged `S`, `P`, `O` or `C`
+ *     -  anything else
+ *
+ * **The number of pieces is what decides since December 2026**, and Spellbook's letter only says
+ * whether the combo matters. The rules used to bar an *early* two-card combo, and the letters
+ * encode how early; they now bar a two-card combo outright below bracket 4, "at any point in the
+ * game", and say nothing about a combo of three cards or more. So an `S` or a `C` is a 4 with two
+ * pieces and nothing with three.
+ *
+ * * **`E` raises nothing at any size**: Spellbook files a loop there when it wins nothing by
+ *   itself, such as a creature entering forever with nothing watching.
+ * * **`B` raises nothing**: it is a legality finding and not a power one. The cards in it are
+ *   banned, and `engine.ts` already says so.
+ * * **`P` at three cards raises nothing here** because the letter then means "holds a Game
+ *   Changer", and the Game Changer rule counts that card itself.
+ * * **A letter this build does not know raises nothing**: it comes out of a file this app does not
+ *   control.
+ *
+ * `pieces` is the cards the combo names plus the unnamed ones it also needs (`templateCount`), so a
+ * two-card combo that wants "a sacrifice outlet" too is three.
+ */
+export function comboFloor(tag: ComboBracketTag, pieces: number, produces: string): number | null {
+  if (tag === "B") return null;
+  if (produces.split("\n").includes(MASS_LAND_DENIAL_FEATURE)) return 5;
+  if (tag === "R") return 4;
+  return pieces <= 2 && RELEVANT_TAGS.has(tag) ? 4 : null;
+}
+
+/**
+ * The brackets a combo is allowed in, as the numbers a reader is shown.
+ *
+ * **Derived from {@link comboFloor} and never tabulated a second time.** A floor of N means N
+ * through 5 — the same statement the deck advisory makes as a lower bound, said as a set because
+ * the card side is not estimating a deck's bracket and has no bound to raise.
  *
  * `B` is the exception and it is not a floor at all: *Banned* is a legality finding, so the
  * answer is the empty list and the caller says "not legal in Commander" rather than drawing
- * five empty pips. `E` has no floor for the opposite reason — it is legal everywhere — so it
- * answers all five. The two nulls in {@link COMBO_FLOOR} mean different things and this is the
- * only place that has to know it.
- *
- * **`?? 1` is `E`'s arm and not a fallback for an unknown letter.** `ComboBracketTag` is a
- * closed union and the table is total over it, so the only `undefined` this coalesce can ever
- * see comes from a cast — the same shape `estimateBracket` already tolerates one rung below,
- * where an eighth letter raises nothing rather than poisoning the arithmetic. Here it answers
- * all five brackets, which is the honest reading of a classification this build does not know:
- * we have no evidence it is barred from anywhere.
+ * five empty pips. Every other `null` answers all five: nothing bars the combo from anywhere.
  */
-export function comboBrackets(tag: ComboBracketTag): readonly number[] {
+export function comboBrackets(
+  tag: ComboBracketTag,
+  pieces: number,
+  produces: string,
+): readonly number[] {
   if (tag === "B") return [];
-  const floor = COMBO_FLOOR[tag] ?? 1;
+  const floor = comboFloor(tag, pieces, produces) ?? 1;
   return [1, 2, 3, 4, 5].filter((n) => n >= floor);
 }
 
 /**
- * Where the estimate starts: **2, Core** — the bracket a deck that flags nothing reads as.
+ * Where the estimate starts: **2**, what a deck that flags nothing reads as.
  *
- * It was `1` until 2026-09-01 and that was the wrong bottom, for the reason the module header
- * gives at length: bracket 1 Exhibition is described in the October 2025 update entirely by what
- * its builder is *trying to do*, and no card list can see that. Bracket 2 is the lowest rung
- * whose description — "unoptimized and straightforward" — is a claim about the cards themselves.
- *
- * Nothing else moved with it. Every rung in {@link rulesThatFired} still fires exactly where it
- * did, so a deck that read 3 or 4 reads the same number today; what changed is only the deck
- * that fires nothing, and the two rules that fire *at* 2 keep their whole job, which is
- * {@link bracketWarning} against a bracket 1 the reader set by hand.
+ * Not 1, because brackets 1 and 2 have the same card limits and differ only in what the builder is
+ * trying to do. See the module header.
  */
 const BASE_FLOOR = 2;
+
+/** `cards.game_changer_category` for the panel's *Permanent Fast Mana* — Scryfall's own slug. */
+const FAST_MANA = "fastmana";
 
 /**
  * A reading of this deck's bracket floor.
@@ -361,7 +336,7 @@ const BASE_FLOOR = 2;
  *
  * **`combos` is optional and empty is a real answer, not a missing one.** A database that has
  * never fetched Commander Spellbook's bulk file has no combo rows to hand over, and the
- * estimate it gets back reads three signals instead of four. The caller — and only the caller
+ * estimate it gets back reads without them. The caller — and only the caller
  * — knows which of those two an empty list is: `combosStatus()` reports whether anything was
  * ever ingested, and the panel says so in words rather than implying the deck has no combos.
  *
@@ -373,8 +348,8 @@ const BASE_FLOOR = 2;
  *
  * **`cards` is {@link BracketCardFacts} rather than the whole `CardFacts` row**, which is a
  * narrowing of the *parameter* and not a change to anything this function does — it already
- * read exactly these five fields and no other. What it buys is a second caller: the deck
- * gallery estimates a floor for every tile on the wall, and `deck_bracket_reads` sends it five
+ * read exactly these six fields and no other. What it buys is a second caller: the deck
+ * gallery estimates a floor for every tile on the wall, and `deck_bracket_reads` sends it six
  * fields per card instead of forty, which is a read it can afford to make for every deck at
  * once. `types.ts` carries the whole argument, including why `CardFacts` itself stays wide.
  * A `DeckCard[]` still satisfies this, so the deck editor's call site is untouched.
@@ -390,6 +365,7 @@ export function estimateBracket(
   const deck = cards.filter((card) => card.categoryActive);
 
   const gameChangerNames: string[] = [];
+  const fastManaNames: string[] = [];
   const massLandDenial: string[] = [];
   const extraTurns: string[] = [];
 
@@ -399,7 +375,12 @@ export function estimateBracket(
     seen.add(card.name);
     // `gameChanger` is `boolean | null`: an orphaned row knows nothing about itself, and a
     // `null` must not be counted in either direction.
-    if (card.gameChanger === true) gameChangerNames.push(card.name);
+    if (card.gameChanger === true) {
+      gameChangerNames.push(card.name);
+      // A Game Changer whose category this database has not synced yet is counted as a Game
+      // Changer and not as fast mana: the floor is then low rather than wrong.
+      if (card.gameChangerCategory === FAST_MANA) fastManaNames.push(card.name);
+    }
     const text = textOf(card);
     if (isMassLandDenial(text)) massLandDenial.push(card.name);
     if (isExtraTurn(text)) extraTurns.push(card.name);
@@ -411,13 +392,20 @@ export function estimateBracket(
   const definite = combos.filter((combo) => combo.templateCount === 0);
   const possibleCombos = combos.filter((combo) => combo.templateCount !== 0);
 
-  const fired = rulesThatFired(gameChangerNames, massLandDenial, extraTurns, definite);
+  const fired = rulesThatFired(
+    gameChangerNames,
+    fastManaNames,
+    massLandDenial,
+    extraTurns,
+    definite,
+  );
   const floor = fired.reduce((high, reason) => Math.max(high, reason.floor), BASE_FLOOR);
 
   return {
     floor,
     gameChangers: gameChangerNames.length,
     gameChangerNames,
+    fastManaNames,
     massLandDenial,
     extraTurns,
     combos: definite,
@@ -433,67 +421,54 @@ export function estimateBracket(
  *
  * The mapping, in one table:
  *
- *     4  ≥ 4 Game Changers · any mass land denial · ≥ 3 extra-turn cards · a combo tagged R
- *     3  1–3 Game Changers · a combo tagged P or S
- *     2  any extra-turn card · a combo tagged C or O
+ *     5  ≥ 7 Game Changers · ≥ 4 of them fast mana · any mass land denial
+ *     4  4–6 Game Changers · 1–3 of them fast mana · ≥ 2 extra-turn cards
+ *     3  1–3 Game Changers
  *     2  none of the above — {@link BASE_FLOOR}, and not a rule, so it fires no reason
  *
- * The bottom two rows read the same number and are not the same thing, which is the one shape in
- * this table worth reading twice. {@link BASE_FLOOR} is where the caller's `Math.max` *starts*;
- * the extra-turn and combo rules above it are rules that **fired**, so they land in
- * {@link BracketEstimate.reasons} and the base does not. Both give a floor of 2 and only one of
- * them can tell a reader why — which is exactly the distinction {@link bracketWarning} needs
- * when the bracket set by hand is 1.
+ * plus whatever {@link comboFloor} answers for each combo, which is 4 or 5.
  *
- * Three of those cells deserve their provenance stated, because two are the document's and one
- * is not:
- *
- * * **≥ 4 Game Changers → 4** is the document's, read off the only numbered cell in it: bracket
- *   3 allows "up to 3", so a fourth is what puts a deck past it. Bracket 4 names no ceiling and
- *   neither does this.
- * * **Any mass land denial → 4** is the document's. It was a **5** here until this rewrite, on
- *   the argument that a deck playing it "has decided something about the table" — an over-read
- *   this file made on purpose and which the current text simply contradicts. One Armageddon
- *   does not make a cEDH deck.
- * * **≥ 3 extra-turn cards → 4 is this app's judgement and not the document's.** Brackets 2 and
- *   3 both allow extra turns "in low quantities … not intended to be chained in succession or
- *   looped", and the document never says what a low quantity is. Three is where this app draws
- *   chaining. Below it they still fire, at 2, which is the line bracket 1 draws by forbidding
- *   them outright.
+ * Every cell is the announcement's own number, read as "past what the bracket below allows".
+ * **≥ 2 extra-turn cards → 4** is its rule of thumb rather than its rule: the question it asks is
+ * "Do you intend to take more than one additional turn?", and it says that no more than one
+ * extra-turn card "will generally get you there". One card therefore fires nothing at all, in
+ * bracket 1 as in bracket 3.
  *
  * Order matters only for {@link bracketWarning}, which prints the first reason it is given:
- * the three signals read from data this app always has come before the combos, which are a
- * fourth signal a database may not have at all.
+ * the signals read from data this app always has come before the combos, which a database may not
+ * have at all.
  */
 function rulesThatFired(
   gameChangerNames: string[],
+  fastManaNames: string[],
   massLandDenial: string[],
   extraTurns: string[],
   combos: readonly DeckCombo[],
 ): BracketReason[] {
   const fired: BracketReason[] = [];
 
-  if (gameChangerNames.length >= 4) {
-    fired.push({ code: "game-changers", floor: 4, cards: [...gameChangerNames] });
-  } else if (gameChangerNames.length >= 1) {
-    fired.push({ code: "game-changers", floor: 3, cards: [...gameChangerNames] });
+  if (gameChangerNames.length >= 1) {
+    const n = gameChangerNames.length;
+    const floor = n >= 7 ? 5 : n >= 4 ? 4 : 3;
+    fired.push({ code: "game-changers", floor, cards: [...gameChangerNames] });
+  }
+
+  if (fastManaNames.length >= 1) {
+    const floor = fastManaNames.length >= 4 ? 5 : 4;
+    fired.push({ code: "fast-mana", floor, cards: [...fastManaNames] });
   }
 
   if (massLandDenial.length >= 1) {
-    fired.push({ code: "mass-land-denial", floor: 4, cards: [...massLandDenial] });
+    fired.push({ code: "mass-land-denial", floor: 5, cards: [...massLandDenial] });
   }
 
-  if (extraTurns.length >= 3) {
+  if (extraTurns.length >= 2) {
     fired.push({ code: "extra-turns", floor: 4, cards: [...extraTurns] });
-  } else if (extraTurns.length >= 1) {
-    fired.push({ code: "extra-turns", floor: 2, cards: [...extraTurns] });
   }
 
   for (const combo of combos) {
-    // `?? null` and not a lookup taken on trust: `bracketTag` comes out of a bulk file this
-    // app does not control, and a letter Spellbook adds later must raise nothing rather than
-    // reading as `undefined` and poisoning the `Math.max`.
-    const floor = COMBO_FLOOR[combo.bracketTag] ?? null;
+    const pieces = combo.cards.length + combo.templateCount;
+    const floor = comboFloor(combo.bracketTag, pieces, combo.produces);
     if (floor !== null) fired.push({ code: "combo", floor, cards: [...combo.cards], combo });
   }
 
@@ -519,7 +494,7 @@ function nameList(names: string[]): string {
  * One reason as a noun phrase, ready to be dropped into a sentence.
  *
  * Exported because the advisory panel and {@link bracketWarning} must not word the same fact
- * two different ways — a reader who sees "3 extra-turn cards" on the button and "extra turns"
+ * two different ways — a reader who sees "2 extra-turn cards" on the button and "extra turns"
  * in the panel is being told about two things.
  *
  * A combo names **all** its cards rather than the first three, because a combo is the set: the
@@ -531,6 +506,8 @@ export function describeReason(reason: BracketReason): string {
   switch (reason.code) {
     case "game-changers":
       return `${n} Game Changer${n === 1 ? "" : "s"}: ${nameList(reason.cards)}`;
+    case "fast-mana":
+      return `${n} fast-mana Game Changer${n === 1 ? "" : "s"}: ${nameList(reason.cards)}`;
     case "mass-land-denial":
       return `mass land denial: ${nameList(reason.cards)}`;
     case "extra-turns":
@@ -565,15 +542,9 @@ export function describeReason(reason: BracketReason): string {
 export function bracketWarning(set: number, estimate: BracketEstimate): string | null {
   if (set < 1) return null;
   if (estimate.floor <= set) return null;
-  // **Reachable since the floor stopped being able to reach 1, and it is now the case that
-  // matters most.** It used to be a guard against nothing — `reasons` was empty exactly when the
-  // floor was 1, which is at or below every settable bracket — and today it is exactly one deck:
-  // one the reader has set to **bracket 1** that fires no rule at all. Its floor is
-  // `BASE_FLOOR`, which is above the 1 they set, and there is nothing to tell them. That silence
-  // is the right answer rather than a missing sentence: Exhibition is a claim about what the
-  // deck is *for*, the estimate reads only what is in it, and not one card in that deck
-  // contradicts the claim. A deck set to 1 that plays a Time Warp is the other case, and it does
-  // get its sentence — the extra-turn rule fired, so there is a reason to name.
+  // Exactly one deck gets here with no reason: one the reader has set to **bracket 1** that fires no
+  // rule. Its floor is `BASE_FLOOR`, above the 1 they set, and there is nothing to tell them — 1 and
+  // 2 have the same card limits, so not one card in the deck contradicts them.
   if (estimate.reasons.length === 0) return null;
 
   return (

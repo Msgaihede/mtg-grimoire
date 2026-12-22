@@ -86,6 +86,7 @@ const BOLT: DeckCard = {
   rarity: "common",
   faces: null,
   gameChanger: false,
+  gameChangerCategory: null,
   finishes: null,
   promoTypes: null,
   everUncommon: false,

@@ -5,7 +5,7 @@
  * `DeckBracket` asks this question for the deck that is open; this asks it for a wall of them.
  * The two must give the same answer about one deck, so the *vocabulary* is shared by
  * construction ({@link bracketLabel} below is written against `DeckBracket.tsx:223-224`) and the
- * arithmetic is literally the same function — `estimateBracket`, run here over the five fields
+ * arithmetic is literally the same function — `estimateBracket`, run here over the six fields
  * `deck_bracket_reads` ships instead of over the forty `deck_get` does.
  *
  * **One caveat, and it is a difference in the question rather than in the answer.** The editor

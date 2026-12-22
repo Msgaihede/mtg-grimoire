@@ -35,6 +35,7 @@
 
 use crate::sync::AppState;
 use grimoire_core::commands::dispatch;
+use grimoire_core::deck_rules::bracket::combo_brackets;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -323,8 +324,8 @@ pub fn list() -> Vec<Value> {
             "A card's combos",
             "Combos that name a card, from Commander Spellbook's list (Commander-legal combos \
              only: a combo needing a card banned in Commander is not in it). Each is short: \
-             comboId, the cards, what it produces, its bracket, how many unnamed cards (templates) \
-             it also needs and its popularity; get_combo has the steps. Answers total, matching \
+             comboId, the cards, what it produces, the brackets it is allowed in, how many \
+             unnamed cards (templates) it also needs and its popularity; get_combo has the steps. Answers total, matching \
              (after the filters), ownedTotal, sizes (combos by number of cards) and comboData.",
             json!({
                 "cardId": card_id.clone(),
@@ -1649,21 +1650,6 @@ async fn list_decks(state: &Arc<AppState>, args: &Args) -> Result<Value, String>
     Ok(json!({ "decks": decks }))
 }
 
-/// The word for a Commander Spellbook bracket letter; an unknown letter is passed through.
-fn bracket_word(letter: &str) -> String {
-    match letter {
-        "R" => "Ruthless",
-        "S" => "Spicy",
-        "P" => "Powerful",
-        "O" => "Oddball",
-        "C" => "Core",
-        "E" => "Exhibition",
-        "B" => "Banned",
-        other => other,
-    }
-    .to_owned()
-}
-
 /// A newline-joined column as a list, empty lines dropped.
 fn lines(value: &Value, field: &str) -> Vec<String> {
     value
@@ -1781,15 +1767,20 @@ fn short_combo(v: &Value) -> Value {
             .filter_map(|p| p.get("name").cloned())
             .collect(),
     };
-    let letter = v
-        .get("bracketTag")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    // The brackets this combo is allowed in, by the app's own rule: the feed's letter alone is no
+    // floor, so it is not answered.
+    let text = |field: &str| v.get(field).and_then(Value::as_str).unwrap_or_default();
+    let templates = v.get("templateCount").and_then(Value::as_i64).unwrap_or(0);
+    let brackets = combo_brackets(
+        text("bracketTag"),
+        cards.len() as i64 + templates,
+        text("produces"),
+    );
     let mut out = json!({
         "comboId": v.get("id"),
         "cards": cards,
         "produces": lines(v, "produces"),
-        "bracketTag": bracket_word(letter),
+        "brackets": brackets,
         "templatesNeeded": v.get("templateCount"),
         "popularity": v.get("popularity"),
     });
@@ -3467,7 +3458,7 @@ mod tests {
         assert_eq!(got["total"], 1);
         let one = &got["combos"][0];
         assert_eq!(one["comboId"], "c1");
-        assert_eq!(one["bracketTag"], "Ruthless");
+        assert_eq!(one["brackets"], json!([4, 5]));
         assert_eq!(one["cards"], json!(["Card A", "Card B"]));
         assert_eq!(one["produces"], json!(["Infinite mana", "Infinite life"]));
         assert_eq!(one["templatesNeeded"], 1);
@@ -3505,7 +3496,11 @@ mod tests {
             downloaded(c);
         });
         let got = done(&state, "get_combo", json!({ "comboId": "c1" })).await;
-        assert_eq!(got["bracketTag"], "Spicy");
+        assert_eq!(
+            got["brackets"],
+            json!([1, 2, 3, 4, 5]),
+            "two cards and a template are three pieces"
+        );
         assert_eq!(got["steps"], json!(["Tap A.", "Tap B."]));
         assert_eq!(
             got["prerequisites"]["easy"],
