@@ -47,7 +47,14 @@ function question(kind: string, over: Partial<PlaytestPrompt>): PlaytestPrompt {
   };
 }
 
-const ref = (id: number, name: string) => ({ id, name, cardId: null, text: null, cause: null });
+const ref = (id: number, name: string) => ({
+  id,
+  name,
+  cardId: null,
+  face: 0,
+  text: null,
+  cause: null,
+});
 
 const named = (index: number, label: string) => ({
   index,

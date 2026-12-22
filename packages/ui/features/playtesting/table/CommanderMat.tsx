@@ -12,11 +12,20 @@ import { cardImageUrl } from "@/lib/images";
  * on it read against the same colour they do on the plain felt. The art is a `CardImage` like
  * every card picture, never a raw image.
  */
-export function CommanderMat({ cardId, name }: { cardId: string; name: string }): JSX.Element {
+export function CommanderMat({
+  cardId,
+  face,
+  name,
+}: {
+  cardId: string;
+  /** The side the commander shows: its name and its art are one face's. */
+  face: number;
+  name: string;
+}): JSX.Element {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
       <CardImage
-        src={cardImageUrl(cardId, 0, "art")}
+        src={cardImageUrl(cardId, face, "art")}
         alt=""
         className="block h-full w-full object-cover"
       />

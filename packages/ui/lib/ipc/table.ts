@@ -74,6 +74,11 @@ export interface GameCard {
   id: number;
   /** The printing to draw it by; `null` for a token the engine has no picture for. */
   cardId: string | null;
+  /**
+   * Which side of that printing it shows (CR 712), as `cardImageUrl` takes it: 0 the front, 1 the
+   * back — a permanent that transformed, a modal double-faced card cast or played by its back.
+   */
+  face: number;
   name: string;
   typeLine: string;
   lane: GameLane;
@@ -147,12 +152,7 @@ export interface GameCard {
 
 /** A mark the rules put on a permanent that is neither a counter nor an effect. */
 export type GameCardMark =
-  | "goaded"
-  | "monstrous"
-  | "renowned"
-  | "saddled"
-  | "suspected"
-  | "ringBearer";
+  "goaded" | "monstrous" | "renowned" | "saddled" | "suspected" | "ringBearer";
 
 export interface CardCounter {
   /** As a reader names it: `+1/+1`, `loyalty`, `charge`. */

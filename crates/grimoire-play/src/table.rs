@@ -18,12 +18,20 @@ use crate::view::{
     Place,
 };
 
-/// One object as a board draws it. `card_id` is the printing to draw it by, which only the
-/// session knows (it follows a card across zones by name); `is_commander` and `gaps` likewise.
+/// The picture a board draws a card by: the printing, and the side of it (0 the front, 1 the
+/// back). The default is no picture.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Picture {
+    pub card_id: Option<String>,
+    pub face: u8,
+}
+
+/// One object as a board draws it. `picture` is what to draw it by, which only the session knows
+/// (a printing follows a card across zones by name); `is_commander` and `gaps` likewise.
 pub(crate) fn game_card(
     state: &GameState,
     id: ObjectId,
-    card_id: Option<String>,
+    picture: Picture,
     is_commander: bool,
     gaps: Vec<String>,
 ) -> Option<GameCard> {
@@ -50,7 +58,8 @@ pub(crate) fn game_card(
     counters.sort_by(|a, b| a.kind.cmp(&b.kind));
     Some(GameCard {
         id: id.0,
-        card_id,
+        card_id: picture.card_id,
+        face: picture.face,
         name: o.name.clone(),
         type_line: type_line(o),
         lane,

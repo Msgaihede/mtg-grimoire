@@ -26,6 +26,7 @@ function libraryPick(over: Partial<PlaytestPick>): PlaytestPrompt {
     id: 10 + i,
     name,
     cardId: null,
+    face: 0,
     text: null,
     cause: null,
   }));

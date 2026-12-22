@@ -285,6 +285,17 @@ pub fn face_names(card: &CardFacts) -> Vec<String> {
     }
 }
 
+/// The name of `card`'s back face, for a card printed on two sides (CR 712.1): a transforming or a
+/// modal double-faced card. `None` for a card whose faces share one side — a split card, an
+/// adventure, a flip card (CR 710) — since its one picture shows them all.
+pub fn back_name(card: &CardFacts) -> Option<&str> {
+    let two_sided = matches!(
+        card.layout.as_deref().map(engine_layout),
+        Some("transform" | "modal_dfc")
+    );
+    (two_sided && is_multi(card)).then(|| card.faces[1].name.as_str())
+}
+
 /// The deck's own card database: every face of every card in it, and the extra cards a game
 /// needs beside them (`extra`, already in the export's shape — the goldfish's library).
 pub fn database(cards: &[CardFacts], extra: &[(String, Value)]) -> Result<CardDatabase, String> {
@@ -367,5 +378,25 @@ mod tests {
             ..CardFacts::default()
         };
         assert_eq!(engine_name(&plain), "Forest");
+    }
+
+    #[test]
+    fn only_a_card_of_two_sides_has_a_back_to_picture() {
+        let of = |layout: &str| CardFacts {
+            layout: Some(layout.into()),
+            faces: ["One", "Two"]
+                .map(|name| FaceFacts {
+                    name: name.into(),
+                    ..FaceFacts::default()
+                })
+                .into(),
+            ..CardFacts::default()
+        };
+        for layout in ["transform", "modal_dfc"] {
+            assert_eq!(back_name(&of(layout)), Some("Two"), "{layout}");
+        }
+        for layout in ["split", "flip", "adventure", "omen", "prepare", "normal"] {
+            assert_eq!(back_name(&of(layout)), None, "{layout}");
+        }
     }
 }

@@ -780,7 +780,7 @@ export function PlaytestBoard({
           />
         )}
         {playmat === "commander" && commander?.cardId != null && (
-          <CommanderMat cardId={commander.cardId} name={commander.name} />
+          <CommanderMat cardId={commander.cardId} face={commander.face} name={commander.name} />
         )}
 
         {/* The two tables' dashed edges, drawn under everything on them (each opponent area draws
@@ -1247,6 +1247,7 @@ export function PlaytestBoard({
               title={`You · ${deckName}`}
               life={you?.life ?? 0}
               cardId={commander?.cardId ?? null}
+              face={commander?.face}
               highlight={view?.winner === "you"}
               readOnly={!sandboxOn}
               disabled={!edits}

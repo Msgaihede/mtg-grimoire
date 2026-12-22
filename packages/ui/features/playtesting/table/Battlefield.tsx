@@ -927,6 +927,7 @@ export function emblemCard(emblem: PlaytestEmblem): GameCard {
   return {
     id: emblem.id,
     cardId: emblem.cardId,
+    face: 0,
     name: emblem.source === null ? "Emblem" : `${emblem.source} emblem`,
     typeLine: "Emblem",
     lane: "other",

@@ -400,6 +400,9 @@ pub struct PlaytestCommanderDamage {
     pub id: u64,
     pub name: String,
     pub card_id: Option<String>,
+    /// The side of that printing it shows, as `GameCard::face`.
+    #[serde(default)]
+    pub face: u8,
     /// Whose commander it is.
     pub player: PlaytestPlayer,
     pub damage: u32,
@@ -781,6 +784,9 @@ pub struct PlaytestCardRef {
     pub id: u64,
     pub name: String,
     pub card_id: Option<String>,
+    /// The side of that printing it shows, as `GameCard::face`.
+    #[serde(default)]
+    pub face: u8,
     /// Present when the ref stands for one of the card's abilities rather than the card: a
     /// trigger to put in order, a replacement effect to choose — the ability's words, as the
     /// engine gives them.
@@ -810,6 +816,9 @@ pub struct PlaytestStackItem {
     /// The spell, or the ability's source.
     pub name: String,
     pub card_id: Option<String>,
+    /// The side of that printing it shows, as `GameCard::face`.
+    #[serde(default)]
+    pub face: u8,
     pub seat: PlaytestPlayer,
     /// An ability rather than a spell.
     pub ability: bool,

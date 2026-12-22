@@ -665,7 +665,13 @@ describe("PlaytestBoard at a four-player table", () => {
 
   it("draws an opponent's emblem on that opponent's own table", () => {
     const { view } = fourPlayer();
-    const emblem = { id: 9100, source: "Nissa, Who Shakes the World", cardId: null, text: [] };
+    const emblem = {
+      id: 9100,
+      source: "Nissa, Who Shakes the World",
+      cardId: null,
+      face: 0,
+      text: [],
+    };
     view.opponents = view.opponents.map((o) =>
       o.player === "opponent2" ? { ...o, emblems: [emblem] } : o,
     );
