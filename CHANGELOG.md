@@ -30,6 +30,25 @@
   change is *for* — `reset::clear_decks` no longer sweeps a directory at all. `cache_clear` keeps
   its two (`data/images/`, `data/tmp/`) and is unchanged.
 
+## [0.77.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.76.0...v0.77.0) (2026-12-22)
+
+
+### Features
+
+* **collection:** move one copy of a stack to another folder ([#1796](https://github.com/Msgaihede/mtg-grimoire/issues/1796)) ([#1811](https://github.com/Msgaihede/mtg-grimoire/issues/1811)) ([c5980b6](https://github.com/Msgaihede/mtg-grimoire/commit/c5980b6a2456f8ade919bd763e8104d0b85c6a40))
+* **combos:** read combos that carry no bracketTag ([#1815](https://github.com/Msgaihede/mtg-grimoire/issues/1815)) ([1b482b7](https://github.com/Msgaihede/mtg-grimoire/commit/1b482b73ed2bdf6e86f540a0f9eef41732da4300))
+* **decks:** estimate brackets by the December 2026 rules ([#1814](https://github.com/Msgaihede/mtg-grimoire/issues/1814)) ([50f10a9](https://github.com/Msgaihede/mtg-grimoire/commit/50f10a9401cc32a98e22d1bd07423f6b7223316d))
+* **life:** partner commanders in the life tracker ([#1778](https://github.com/Msgaihede/mtg-grimoire/issues/1778)) ([#1809](https://github.com/Msgaihede/mtg-grimoire/issues/1809)) ([2c139a9](https://github.com/Msgaihede/mtg-grimoire/commit/2c139a920552725e0944dc0c15338b4ace51a2e0))
+* **light:** filter a deck's cards on the phone's deck page ([#1808](https://github.com/Msgaihede/mtg-grimoire/issues/1808)) ([6d051ca](https://github.com/Msgaihede/mtg-grimoire/commit/6d051cab5cd6a9191cbd8111238749ac774d17ad)), closes [#1780](https://github.com/Msgaihede/mtg-grimoire/issues/1780)
+* **scanner:** retrain the Neural models (2026-12) ([#1772](https://github.com/Msgaihede/mtg-grimoire/issues/1772)) ([b6b7324](https://github.com/Msgaihede/mtg-grimoire/commit/b6b7324bdf88071980cb98c1d350dc7b4727ceaa))
+* **ui:** name a Game Changer's category in the crown's tooltip ([#1813](https://github.com/Msgaihede/mtg-grimoire/issues/1813)) ([65fa019](https://github.com/Msgaihede/mtg-grimoire/commit/65fa019436893e562d45439047c9fd88451f5de0)), closes [#1801](https://github.com/Msgaihede/mtg-grimoire/issues/1801)
+
+
+### Bug Fixes
+
+* **playtest:** draw a transformed permanent by its back face ([#1810](https://github.com/Msgaihede/mtg-grimoire/issues/1810)) ([bd25761](https://github.com/Msgaihede/mtg-grimoire/commit/bd257613a0d1e4052b27734fdb8864a9df4550a4)), closes [#1804](https://github.com/Msgaihede/mtg-grimoire/issues/1804)
+* **playtest:** prepare a creature whose spell shares a card's name ([#1798](https://github.com/Msgaihede/mtg-grimoire/issues/1798)) ([#1812](https://github.com/Msgaihede/mtg-grimoire/issues/1812)) ([071ad67](https://github.com/Msgaihede/mtg-grimoire/commit/071ad672af0bb2de9fa8ae497d5dd0fe7a537a11))
+
 ## [0.76.0](https://github.com/Msgaihede/mtg-grimoire/compare/v0.75.0...v0.76.0) (2026-12-06)
 
 
