@@ -615,3 +615,88 @@ describe("a deck's two views", () => {
     expect(useWallDensity.getState().offset).toBe(1);
   });
 });
+
+/**
+ * The deck's filter box (issue #1780) — the desktop editor's own reading of it, over the piles.
+ */
+describe("a deck's filter", () => {
+  afterEach(resetDeckView);
+
+  const box = () => screen.findByRole("searchbox", { name: "Filter this deck" }, SETTLE);
+  const status = () => screen.getByRole("status", { name: "Cards shown" });
+  const main = () => within(screen.getByRole("main"));
+
+  it("narrows the piles to the cards typed, drops the piles with none, and leaves the rail", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${KENRITH}` });
+    const field = await box();
+    await screen.findByRole("region", { name: "Check" }, SETTLE);
+    const whole = regions();
+    expect(status()).toBeEmptyDOMElement();
+
+    await userEvent.type(field, "kenrith");
+
+    const commander = within(screen.getByRole("list", { name: "Commander" }));
+    expect(
+      commander.getByRole("button", { name: /^Kenrith, the Returned King/ }),
+    ).toBeInTheDocument();
+    // One pile answers; the rail under it is the whole deck's and stays.
+    expect(regions()).toEqual(["Commander", ...whole.slice(whole.indexOf("Check"))]);
+    expect(status()).toHaveTextContent("Shown 1");
+
+    await userEvent.clear(field);
+    expect(regions()).toEqual(whole);
+    expect(status()).toBeEmptyDOMElement();
+  });
+
+  it("filters the list view as it filters the wall", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    await userEvent.type(await box(), "lightning bolt");
+    const view = screen.getByRole("group", { name: "Deck view" });
+    for (const name of ["Grid", "List"]) {
+      await userEvent.click(within(view).getByRole("button", { name }));
+      const pile = within(screen.getByRole("list", { name: "Main deck" }));
+      expect(pile.getAllByRole("listitem")).toHaveLength(1);
+      expect(pile.getByRole("button", { name: /^Lightning Bolt, 4 copies/ })).toBeInTheDocument();
+    }
+  });
+
+  it("reads the search syntax, through the deck's own query", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    const field = await box();
+    const whole = main().getAllByRole("button", { name: /^Edit .* in / }).length;
+
+    await userEvent.type(field, "t:instant");
+
+    await waitFor(() => expect(status()).toHaveTextContent(/^Shown \d/), SETTLE);
+    expect(main().getByRole("button", { name: /^Lightning Bolt/ })).toBeInTheDocument();
+    expect(main().getAllByRole("button", { name: /^Edit .* in / }).length).toBeLessThan(whole);
+  });
+
+  it("says so when nothing matches", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${MODERN}` });
+    await userEvent.type(await box(), "zzzz");
+    expect(screen.getByText("No cards match.")).toBeInTheDocument();
+    expect(status()).toHaveTextContent("Shown 0");
+    expect(screen.queryByRole("list", { name: "Main deck" })).toBeNull();
+  });
+
+  it("keeps what was typed across Theory and Actual", async () => {
+    renderPhone(<PhoneFace />, { path: `/decks/${TESTBED}` });
+    await userEvent.type(await box(), "urza's saga");
+    expect(await screen.findByRole("button", { name: /^Urza's Saga/ }, SETTLE)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Actual" }));
+
+    // In the plan and not in the deck — which is the question the reader was asking.
+    expect(await screen.findByText("No cards match.", undefined, SETTLE)).toBeInTheDocument();
+    expect(await box()).toHaveValue("urza's saga");
+  });
+
+  it("draws no box over a list with no cards", async () => {
+    renderPhone(<PhoneFace />, { path: "/scanner" });
+    const made = await ipc.deckCreate({ name: "Empty shell", formatKey: "modern" });
+    act(() => navigate({ view: "decks", deckId: made.id, cardId: null }));
+    await screen.findByText("No cards in this deck yet.", undefined, SETTLE);
+    expect(screen.queryByRole("searchbox", { name: "Filter this deck" })).toBeNull();
+  });
+});
