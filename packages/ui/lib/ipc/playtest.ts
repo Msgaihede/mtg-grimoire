@@ -26,7 +26,6 @@
 import { core } from "@/lib/core";
 import type { DeckVariant } from "./decks";
 import type {
-  CardCounter,
   GameCard,
   GameManaKind,
   GamePlace,
@@ -473,8 +472,8 @@ export interface PlaytestPrompt {
    *  the options listed. */
   nameEntry: boolean;
   /**
-   * How many counters of each kind to remove from a card, or to move from it onto which
-   * permanents (`RemoveCountersChoice`, `MoveCountersDistribution` — Rhys the Evermore,
+   * How many counters of each kind to remove from a card (or from among several), or to move
+   * from one onto which permanents (`RemoveCountersChoice`, `MoveCountersDistribution` — Rhys the Evermore,
    * Tetravus), which `options` cannot list: `moveCounters` answers.
    */
   counters: PlaytestCounters | null;
@@ -491,20 +490,34 @@ export interface PlaytestPrompt {
   results: PlaytestResults | null;
 }
 
-/** Counters of each kind on a card to remove, or to move onto other permanents (CR 107.1c). */
+/** Counters of each kind to remove from a card or from among several, or to move from one onto
+ *  other permanents (CR 107.1c). */
 export interface PlaytestCounters {
-  /** The card the counters are on. */
-  source: PlaytestCardRef | null;
-  /** Each kind that may be taken, and how many the card has, by the kind's name. */
-  kinds: CardCounter[];
+  /** Each kind that may be taken, card by card. */
+  kinds: PlaytestCounterKind[];
   /** Where the counters may go, for a move; empty for a removal. */
   destinations: PlaytestCardRef[];
   /** The most that may be taken in all ("remove up to three"); `null` for any number. */
   maxTotal: number | null;
+  /** The fewest that may be taken in all (CR 608.2d): zero but for a printed count ("remove two
+   *  counters"). */
+  minTotal: number;
+  /** The `options` index that declines the removal, when the reader may — not the same as taking
+   *  none, which pays an optional cost with zero (CR 118.12): `choose` takes it. */
+  decline: number | null;
 }
 
-/** So many counters of one `kind` taken: removed (`to` null), or moved onto the permanent `to`. */
+/** One kind of counter on one card, by the kind's name, and how many of it may be taken. */
+export interface PlaytestCounterKind {
+  from: PlaytestCardRef;
+  kind: string;
+  count: number;
+}
+
+/** So many counters of one `kind` taken off the card `from`: removed (`to` null), or moved onto
+ *  the permanent `to`. */
 export interface PlaytestCounterShare {
+  from: number;
   kind: string;
   to: number | null;
   count: number;
@@ -726,7 +739,7 @@ export type PlaytestAction =
   /** Answer the prompt's `distribute`: so much to each target, adding up to its `total`. */
   | { type: "distribute"; shares: PlaytestShare[] }
   /** Answer the prompt's `counters`: so many of each kind removed, or moved onto each
-   *  destination. None at all is an answer. */
+   *  destination, none at all included when the least is none. */
   | { type: "moveCounters"; shares: PlaytestCounterShare[] }
   /** Answer the prompt's `triggers`: their indices in the order they go on the stack, the first
    *  put on first (so it resolves last). */

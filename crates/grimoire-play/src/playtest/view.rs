@@ -16,9 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::view::{
-    CardCounter, GameCard, ManaKind, ManaTable, MulliganView, Place, Seat, TokenOffer,
-};
+use crate::view::{GameCard, ManaKind, ManaTable, MulliganView, Place, Seat, TokenOffer};
 
 /// A player at the table, from the reader's seat: the reader, or one of up to three opponents in
 /// turn order after them. On the wire `"you"`, `"opponent"`, `"opponent2"` and `"opponent3"`, so a
@@ -519,8 +517,8 @@ pub struct PlaytestPrompt {
     /// The question is to name something — a card, a creature type — and any legal word may be
     /// answered, not only the options listed (`name`).
     pub name_entry: bool,
-    /// Present when the question is how many counters of each kind to remove from a card, or to
-    /// move from it onto which permanents (`RemoveCountersChoice`, `MoveCountersDistribution` —
+    /// Present when the question is how many counters of each kind to remove from a card (or from
+    /// among several), or to move from one onto which permanents (`RemoveCountersChoice`, `MoveCountersDistribution` —
     /// Rhys the Evermore, Tetravus; CR 107.1c, 122.5), which `options` cannot list (the engine
     /// offers only the extremes). `moveCounters` answers it.
     pub counters: Option<PlaytestCounters>,
@@ -535,28 +533,44 @@ pub struct PlaytestPrompt {
     pub results: Option<PlaytestResults>,
 }
 
-/// Counters of each kind on a card to remove, or to move onto other permanents, as the reader
-/// chooses (CR 107.1c: none is always an answer).
+/// Counters of each kind to remove from a card or from among several, or to move from one onto
+/// other permanents, as the reader chooses (CR 107.1c).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaytestCounters {
-    /// The card the counters are on.
-    pub source: Option<PlaytestCardRef>,
-    /// Each kind of counter that may be taken off it, and how many there are — by the kind's
-    /// name as `CardCounter` gives it.
-    pub kinds: Vec<CardCounter>,
+    /// Each kind of counter that may be taken, card by card.
+    pub kinds: Vec<PlaytestCounterKind>,
     /// Where the counters may go, for a move; empty for a removal.
     pub destinations: Vec<PlaytestCardRef>,
     /// The most counters that may be taken in all, across every kind ("remove up to three");
     /// `None` for any number.
     pub max_total: Option<u32>,
+    /// The fewest that may be taken in all (CR 608.2d): zero for "any number" and "up to", the
+    /// whole count for a printed one ("remove two counters").
+    pub min_total: u32,
+    /// The `options` index that declines the removal, when the reader may ("you may remove any
+    /// number of counters from among …"). Not the same as taking none, which pays an optional
+    /// cost with zero (CR 118.12). `choose` takes it.
+    pub decline: Option<u32>,
 }
 
-/// So many counters of one kind (`kind`, a `PlaytestCounters.kinds` name) taken off the card:
-/// removed, or moved onto the permanent `to`.
+/// One kind of counter on one card, and how many of it may be taken.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaytestCounterKind {
+    /// The card the counters are on.
+    pub from: PlaytestCardRef,
+    /// The kind's name as `CardCounter` gives it.
+    pub kind: String,
+    pub count: u32,
+}
+
+/// So many counters of one kind (`kind`, a `PlaytestCounters.kinds` name) taken off the card
+/// `from`: removed, or moved onto the permanent `to`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaytestCounterShare {
+    pub from: u64,
     pub kind: String,
     pub to: Option<u64>,
     pub count: u32,

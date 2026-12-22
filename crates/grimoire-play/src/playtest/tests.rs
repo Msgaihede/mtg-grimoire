@@ -8,7 +8,7 @@ use engine::game::create_object;
 use engine::types::ability::{Effect, KeywordAction, ResolvedAbility, TargetRef};
 use engine::types::events::{ClashResult, GameEvent, TriggeredAbilityOrigin};
 use engine::types::game_state::{StackEntry, StackEntryKind};
-use engine::types::identifiers::{CardId, ObjectId};
+use engine::types::identifiers::{CardId, ObjectId, ObjectIncarnationRef};
 use engine::types::zones::Zone;
 use engine::types::{CounterType, GameState, PlayerId};
 
@@ -542,8 +542,14 @@ fn a_stack_item_names_the_targets_the_table_shows() {
             controller: PlayerId(0),
             kind: StackEntryKind::KeywordAction {
                 action: KeywordAction::Equip {
-                    equipment_id: ObjectId(901),
-                    target_creature_id: goblin,
+                    equipment: ObjectIncarnationRef {
+                        object_id: ObjectId(901),
+                        incarnation: 0,
+                    },
+                    target_creature: ObjectIncarnationRef {
+                        object_id: goblin,
+                        incarnation: 0,
+                    },
                 },
             },
         };
@@ -1852,6 +1858,18 @@ fn one_abilitys_two_triggers_carry_what_set_each_off() {
             })
             .collect();
         let first = game.act(A::Attack { attacks }).unwrap();
+        // Two events set them off, so their order is the reader's first (CR 603.3b; phase 0.148.0
+        // asks it of one ability's triggers too).
+        let order = first.view.prompt.as_ref().expect("an order is asked for");
+        assert_eq!(order.kind, "OrderTriggers", "{order:?}");
+        let mut ordered: Vec<&str> = order.options[0]
+            .cards
+            .iter()
+            .filter_map(|c| c.cause.as_ref()?.name.as_deref())
+            .collect();
+        ordered.sort_unstable();
+        assert_eq!(ordered, ["Dawn Bear", "Dusk Bear"], "told apart by cause");
+        let first = game.act(A::Choose { index: 0 }).unwrap();
         // Each trigger asks for its target in turn; the opponent is one answer to either.
         let at_them = |step: &PlaytestStep| {
             let prompt = step.view.prompt.as_ref().expect("a target is asked for");
@@ -2007,6 +2025,9 @@ fn an_opponents_card_exiled_face_down_is_told_without_its_name() {
                 controller: PlayerId(1),
                 object_id: morph,
                 cast_mana_value: Some(3),
+                cast_mana_spent: None,
+                cast_incarnation: None,
+                linked_exile: Vec::new(),
             },
         ];
         let mut out = Vec::new();
@@ -2068,6 +2089,7 @@ fn the_rules_doings_are_told_as_facts() {
                 counter_type: CounterType::Plus1Plus1,
                 count: 2,
                 actor: PlayerId(0),
+                instruction_lead: None,
             },
             GameEvent::CounterRemoved {
                 object_id: morph,

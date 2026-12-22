@@ -6,6 +6,7 @@ use engine::game::combat::has_summoning_sickness;
 use engine::game::commander::commander_tax;
 use engine::game::game_object::GameObject;
 use engine::game::mana_sources::{activatable_mana_options, max_mana_yield};
+use engine::game::object_reads::Reader;
 use engine::types::ability::{ChosenAttribute, ContinuousModification};
 use engine::types::card_type::CoreType;
 use engine::types::identifiers::ObjectId;
@@ -47,7 +48,7 @@ pub(crate) fn game_card(
         Lane::Other
     };
     let mut counters: Vec<CardCounter> = o
-        .counters
+        .counters(Reader::Outside)
         .iter()
         .filter(|(_, n)| **n > 0)
         .map(|(kind, n)| CardCounter {
@@ -70,8 +71,16 @@ pub(crate) fn game_card(
         tapped: o.tapped,
         counters,
         effects: effects_on(state, id),
-        power: if is_creature { o.power } else { None },
-        toughness: if is_creature { o.toughness } else { None },
+        power: if is_creature {
+            o.power(Reader::Outside)
+        } else {
+            None
+        },
+        toughness: if is_creature {
+            o.toughness(Reader::Outside)
+        } else {
+            None
+        },
         base_power: if is_creature { base_pt(o).0 } else { None },
         base_toughness: if is_creature { base_pt(o).1 } else { None },
         tax: if is_commander {
@@ -87,7 +96,7 @@ pub(crate) fn game_card(
         foretold: o.zone == Zone::Exile && o.foretold,
         face_down: o.face_down,
         damage: if o.zone == Zone::Battlefield {
-            o.damage_marked
+            o.damage_marked(Reader::Outside)
         } else {
             0
         },
@@ -331,9 +340,15 @@ fn base_pt(o: &GameObject) -> (Option<i32>, Option<i32>) {
         s.characteristic_defining && s.modifications.iter().any(|m| m.layer() == Layer::CharDef)
     });
     if defined {
-        (o.layer_base_power, o.layer_base_toughness)
+        (
+            o.layer_base_power(Reader::Outside),
+            o.layer_base_toughness(Reader::Outside),
+        )
     } else {
-        (o.base_power, o.base_toughness)
+        (
+            o.copiable_base_power(Reader::Outside),
+            o.copiable_base_toughness(Reader::Outside),
+        )
     }
 }
 

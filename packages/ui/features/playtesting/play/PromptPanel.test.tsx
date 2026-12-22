@@ -262,10 +262,11 @@ describe("PromptPanel", () => {
       question("RemoveCountersChoice", {
         options: [named(0, "none"), named(1, "all")],
         counters: {
-          source: ref(1, "Tetravus"),
-          kinds: [{ kind: "+1/+1", count: 3 }],
+          kinds: [{ from: ref(1, "Tetravus"), kind: "+1/+1", count: 3 }],
           destinations: [],
           maxTotal: null,
+          minTotal: 0,
+          decline: null,
         },
       }),
     );
@@ -275,8 +276,58 @@ describe("PromptPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove 2" }));
     expect(onAct).toHaveBeenCalledWith({
       type: "moveCounters",
-      shares: [{ kind: "+1/+1", to: null, count: 2 }],
+      shares: [{ from: 1, kind: "+1/+1", to: null, count: 2 }],
     });
+    expect(screen.queryByRole("button", { name: "Decline" })).not.toBeInTheDocument();
+  });
+
+  it("takes counters from among several cards, or declines to (Galloping Lizrog)", () => {
+    const { onAct } = setup(
+      question("RemoveCountersChoice", {
+        options: [named(0, "none"), named(1, "Decline"), named(2, "all")],
+        counters: {
+          kinds: [
+            { from: ref(1, "Bear"), kind: "+1/+1", count: 2 },
+            { from: ref(2, "Elf"), kind: "+1/+1", count: 1 },
+          ],
+          destinations: [],
+          maxTotal: null,
+          minTotal: 0,
+          decline: 1,
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "More counters to +1/+1 counters from Elf" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove 1" }));
+    expect(onAct).toHaveBeenCalledWith({
+      type: "moveCounters",
+      shares: [{ from: 2, kind: "+1/+1", to: null, count: 1 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(onAct).toHaveBeenLastCalledWith({ type: "choose", index: 1 });
+  });
+
+  it("waits until a printed count of counters is taken in full", () => {
+    setup(
+      question("RemoveCountersChoice", {
+        counters: {
+          kinds: [
+            { from: ref(1, "Bear"), kind: "+1/+1", count: 1 },
+            { from: ref(1, "Bear"), kind: "charge", count: 1 },
+          ],
+          destinations: [],
+          maxTotal: 1,
+          minTotal: 1,
+          decline: null,
+        },
+      }),
+    );
+    expect(screen.getByText("0 taken of 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove none" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "More counters to charge counters" }));
+    expect(screen.getByRole("button", { name: "Remove 1" })).toBeEnabled();
   });
 
   it("puts five triggers in the order picked, the first listed resolving first", () => {
