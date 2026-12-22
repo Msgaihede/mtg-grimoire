@@ -18,7 +18,6 @@ import {
   ZOOM_SECTIONS,
   ZOOM_STEPS,
 } from "@/lib/cardZoom";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { consumeCaretNote } from "@/lib/caretWalk";
 import { DROP_MARK_ROOM } from "@/lib/dropMarks";
 import type { DeckCard, DeckCategory } from "@/lib/ipc";
@@ -2966,14 +2965,12 @@ describe("GridView tiles", () => {
       expect(face.querySelectorAll(".lucide-crown")).toHaveLength(1);
 
       // Neither view stamps the ribbon any more…
-      expect(within(face).queryByText("Game Changer")).not.toBeInTheDocument();
+      expect(within(face).queryByText(/game changer/i)).not.toBeInTheDocument();
       // …and neither reaches for `components/GameChangerMark`, whose crown **names itself** as a
       // `role="img"`. That mark is the search side's now: printed on a tag that already carries a
       // colour meaning the card's *label*, a second gold glyph naming itself would be the one mark
       // in the strip ignoring what it stands on.
-      expect(
-        within(face).queryByRole("img", { name: GAME_CHANGER_LABEL }),
-      ).not.toBeInTheDocument();
+      expect(within(face).queryByRole("img", { name: /game changer/i })).not.toBeInTheDocument();
       // The words are the button's on both — the drawing changed, the sentence did not.
       expect(within(face).getByRole("button", { name: /game changer/i })).toBeInTheDocument();
 
@@ -3278,6 +3275,53 @@ describe("the deck's two views and their two zoom sections", () => {
     // One wheel, one pulse — read as a delta rather than as `1`, because the counter is a
     // session's and this file is not the only thing that has run in it.
     expect(zoomPulse).toBe(before + 1);
+  });
+});
+
+/**
+ * Issue #1801: the crown on the two row views says which category its card is in. It is
+ * `aria-hidden` there, so the handle is `.lucide-crown` and the panel is found by its id.
+ */
+describe("the row views' crown, hovered", () => {
+  const TUTOR = "Game Changer: Tutors. Counts toward the Commander bracket.";
+  const rows = [card({ name: "Demonic Tutor", gameChanger: true })];
+  const broken: ValidationIssue = { ...BANNED, cardIds: ["c-Demonic Tutor"] };
+
+  const hovered = async (element: Element) => {
+    fireEvent.pointerEnter(element);
+    await waitFor(() => expect(document.getElementById(TOOLTIP_PANEL_ID)).not.toBeNull(), {
+      timeout: TOOLTIP_OPEN_MS + 1000,
+    });
+    return document.getElementById(TOOLTIP_PANEL_ID)?.textContent;
+  };
+
+  const draw = (View: typeof TextView | typeof TableView, violations: ViewProps["violations"]) =>
+    render(
+      <TooltipProvider>
+        <View
+          tracksCollection
+          groups={buildGroups(rows, [RAMP], "category", "alphabetical")}
+          marketplace={TCG}
+          violations={violations}
+        />
+      </TooltipProvider>,
+    ).container;
+
+  it.each([
+    ["TextView", TextView],
+    ["TableView", TableView],
+  ] as const)("names the category in %s", async (_, View) => {
+    const crown = draw(View, undefined).querySelector(".lucide-crown")!;
+    expect(await hovered(crown.parentElement!)).toBe(TUTOR);
+  });
+
+  /** One hint for the whole line, or a pointer leaving the crown for the name would open none. */
+  it("joins the rule break's sentence on a text line that has both", async () => {
+    const violations = new Map([
+      [deckCardSlot(rows[0].categoryId, rows[0].cardId, rows[0].finish), [broken]],
+    ]);
+    const crown = draw(TextView, violations).querySelector(".lucide-crown")!;
+    expect(await hovered(crown.closest("button")!)).toBe(`${broken.message} ${TUTOR}`);
   });
 });
 

@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, type CSSProperties } from "react";
 import { CardImage } from "@/components/CardImage";
 import { FinishMark } from "@/components/FinishMark";
 import { foilTextureVars } from "@/components/foilTextures";
-import { GAME_CHANGER_LABEL, GameChangerMark } from "@/components/GameChangerMark";
+import { GameChangerMark } from "@/components/GameChangerMark";
 import { useTooltip } from "@/components/tooltip/useTooltip";
 import { useFoilLight } from "@/components/useFoilLight";
 import { FINISH_LABEL, type Finish } from "@/lib/finish";
@@ -15,6 +15,7 @@ import {
   foilLight,
   type FoilEffect,
 } from "@/lib/foilEffect";
+import { gameChangerLabel } from "@/lib/gameChangers";
 import { CARD_ASPECT, cardImageUrl, WALL_CARD_VARIANT, type ImageVariant } from "@/lib/images";
 import { type Treatment, treatmentTitle } from "@/lib/treatment";
 import { useImageRetry } from "@/lib/useImageRetry";
@@ -280,6 +281,7 @@ export function CardArt({
         finish={finish}
         treatments={treatments}
         gameChanger={gameChanger}
+        name={name}
         seed={cardId ?? name}
       />
     </span>
@@ -315,6 +317,7 @@ export function FoilOverlay({
   finish,
   treatments,
   gameChanger = false,
+  name,
   mark = true,
   seed,
 }: {
@@ -343,6 +346,9 @@ export function FoilOverlay({
    * one mark for the count and the fact together, on both of the views that draw a card face.
    */
   gameChanger?: boolean;
+  /** The card's name, for the crown's words alone: it is what the Game Changer category is looked
+   *  up by (`lib/gameChangers.ts`). A frame that draws no crown has no use for it. */
+  name?: string;
   /**
    * Draw the chip as well as the sheen. `false` for a frame that says the finish **in words
    * somewhere else** — the deck's card face, whose chin under the art carries a
@@ -402,7 +408,7 @@ export function FoilOverlay({
   // "Surge Foil · Serialized" for a named copy, and this padding tooltip must not answer
   // "Foil" over the same chip.
   const chipTitle = [
-    gameChanger ? GAME_CHANGER_LABEL : null,
+    gameChanger ? gameChangerLabel(name) : null,
     named ? treatmentTitle(treatments) : drawn ? FINISH_LABEL[drawn] : null,
   ]
     .filter((word) => word !== null)
@@ -499,7 +505,7 @@ export function FoilOverlay({
             "px-[calc(0.25rem*var(--mark-scale,1))] py-[calc(0.125rem*var(--mark-scale,1))]",
           )}
         >
-          {gameChanger && <GameChangerMark />}
+          {gameChanger && <GameChangerMark name={name} />}
           {(drawn || named) && <FinishMark finish={drawn ?? "nonfoil"} treatments={treatments} />}
         </span>
       )}

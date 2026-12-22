@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { DND_SOURCE_ATTR } from "@/lib/dndTarget";
 import { expect, fireEvent, fn, userEvent, within } from "storybook/test";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { OwnedBadge } from "@/components/OwnedBadge";
 import type { DragPayload } from "@/features/decks/dnd";
 import { CARDS, type FakeCard } from "@grimoire/fake/cards";
@@ -329,16 +328,16 @@ export const GameChangers: Story = {
     // `aria-hidden` overlay above it allows, which is not at all. Asked for anyway, because
     // "the crown is drawn, over this card and inside this button" is the claim.
     await expect(
-      within(crowned).getByRole("img", { name: GAME_CHANGER_LABEL, hidden: true }),
+      within(crowned).getByRole("img", { name: "Game Changer: Resource Advantage", hidden: true }),
     ).toBeInTheDocument();
     // And the button is still called nothing but the card.
     await expect(crowned).toHaveAccessibleName("Rhystic Study");
     // The words, in the caption beside the set and the number.
-    await expect(canvas.getByText(`, ${GAME_CHANGER_LABEL}`)).toHaveClass("sr-only");
+    await expect(canvas.getByText(", Game Changer: Resource Advantage")).toHaveClass("sr-only");
 
     const plain = canvas.getByRole("button", { name: "Lightning Bolt" });
     await expect(
-      within(plain).queryByRole("img", { name: GAME_CHANGER_LABEL, hidden: true }),
+      within(plain).queryByRole("img", { name: /game changer/i, hidden: true }),
     ).toBeNull();
   },
 };

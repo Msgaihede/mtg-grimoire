@@ -510,6 +510,13 @@ Moved out of the root `CLAUDE.md` verbatim, so nothing measured was lost. Every 
   printing fact in one box**, since a card can be either, both or neither. Nothing derives it: the
   backend flattens `cards.game_changer`'s NULL into `false` (the column is nullable; only
   `card_row.rs`'s parser struct is a `bool`).
+  **The five categories are words, never a drawing** (issue #1801, 2026-12-22). Hovering any crown
+  says `Game Changer: Tutors`, and so do the accessible names that already said `Game Changer`;
+  the glyph, its colour and its size are the same for all five. The words and the list are
+  `lib/gameChangers.ts`'s, and [commander-brackets.md](commander-brackets.md) has where the list
+  comes from. The two row views' crowns had no hint of their own until then. On a **text line that
+  also breaks a rule** the line's one hint carries both sentences: `pointerenter` does not bubble,
+  so a crown bound separately would leave the rest of that line silent.
   **What this replaced was *one fact, three drawings — a difference of room, never of meaning*, and
   the fact and the meaning are what survive.** The deck's **stacked card** stamped
   `GameChangerBanner` — a gold seal, a 9px crown, `Game Changer` in Cinzel — where a card is 295px

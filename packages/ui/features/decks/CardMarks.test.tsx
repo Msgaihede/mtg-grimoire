@@ -428,6 +428,24 @@ describe("QuantityTag", () => {
     expect(await tooltipOf(tag)).toHaveTextContent(/^Fast mana · 2 in this category · Game Changer$/);
   });
 
+  /** Issue #1801: the clause names the card's category, looked up by the *card's* name — `name`
+   *  is the label's. */
+  it("names the category of the card it is drawn on", async () => {
+    const tag = drawTag(
+      <QuantityTag
+        quantity={1}
+        name="Fast mana"
+        color="#d3202a"
+        gameChanger
+        cardName="Ancient Tomb"
+      />,
+      "1",
+    );
+    expect(await tooltipOf(tag)).toHaveTextContent(
+      /^Fast mana · 1 in this category · Game Changer: Permanent Fast Mana$/,
+    );
+  });
+
   /**
    * The other arm, anchored on purpose: `toHaveTextContent` takes a **substring**, so an
    * unanchored assertion here passes just as happily against a clause on the end. What this

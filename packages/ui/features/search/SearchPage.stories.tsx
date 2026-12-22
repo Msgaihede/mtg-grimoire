@@ -3,7 +3,7 @@ import { DND_SOURCE_ATTR } from "@/lib/dndTarget";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { STACK_PRINTINGS } from "@/components/FilterChips";
-import { GAME_CHANGER_HINT, GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
+import { gameChangerHint, gameChangerLabel } from "@/lib/gameChangers";
 import { TOOLTIP_OPEN_MS, TOOLTIP_PANEL_ID } from "@/components/tooltip/TooltipProvider";
 import { useAppStore, type SearchView } from "@/lib/store";
 import { SearchPage } from "./SearchPage";
@@ -620,7 +620,7 @@ export const GameChangerRow: Story = {
       () => {
         const rows = canvas.getAllByRole("row").filter((r) => r.textContent?.includes("Rhystic"));
         expect(rows).toHaveLength(1);
-        return within(rows[0]).getByRole("img", { name: GAME_CHANGER_LABEL });
+        return within(rows[0]).getByRole("img", { name: gameChangerLabel("Rhystic Study") });
       },
       { timeout: 5000 },
     );
@@ -632,7 +632,9 @@ export const GameChangerRow: Story = {
     await waitFor(() => expect(document.getElementById(TOOLTIP_PANEL_ID)).not.toBeNull(), {
       timeout: TOOLTIP_OPEN_MS + 1000,
     });
-    await expect(document.getElementById(TOOLTIP_PANEL_ID)).toHaveTextContent(GAME_CHANGER_HINT);
+    await expect(document.getElementById(TOOLTIP_PANEL_ID)).toHaveTextContent(
+      gameChangerHint("Rhystic Study"),
+    );
   },
 };
 
@@ -662,10 +664,10 @@ export const GameChangerOnTheWall: Story = {
         const tile = canvas.getByRole("button", { name: "Rhystic Study" });
         // `hidden: true` — the mark is under an `aria-hidden` overlay, which is the point.
         await expect(
-          within(tile).getByRole("img", { name: GAME_CHANGER_LABEL, hidden: true }),
+          within(tile).getByRole("img", { name: gameChangerLabel("Rhystic Study"), hidden: true }),
         ).toBeInTheDocument();
         await expect(tile).toHaveAccessibleName("Rhystic Study");
-        await expect(canvas.getByText(`, ${GAME_CHANGER_LABEL}`)).toHaveClass("sr-only");
+        await expect(canvas.getByText(`, ${gameChangerLabel("Rhystic Study")}`)).toHaveClass("sr-only");
       },
       { timeout: 5000 },
     );
