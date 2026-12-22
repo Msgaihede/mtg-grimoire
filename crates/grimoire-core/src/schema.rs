@@ -24441,7 +24441,7 @@ pub(crate) mod tests {
         assert!(!rulings_are_owed(&conn, CORPUS).unwrap());
 
         migrate_corpus(&conn).unwrap();
-        assert_eq!(corpus_version(&conn), 10);
+        assert_eq!(corpus_version(&conn), CORPUS_SCHEMA_VERSION);
     }
 
     /// **The population a version gate would miss**: head's number over a corpus with neither
