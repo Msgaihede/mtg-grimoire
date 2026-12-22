@@ -69,6 +69,11 @@ pub struct GameCard {
     /// The printing's Scryfall id, to draw it by. A token's is its preset's printing when the
     /// engine knows one; `None` draws a token tile from the name and P/T.
     pub card_id: Option<String>,
+    /// Which side of `card_id`'s printing it shows (CR 712): 0 the front, 1 the back — a permanent
+    /// that transformed, a modal double-faced card cast or played by its back (issue #1804). Defaulted, so a lobby's
+    /// guest still reads the steps of a host whose app is older.
+    #[serde(default)]
+    pub face: u8,
     pub name: String,
     pub type_line: String,
     /// Which row of the battlefield it sits in. Meaningful on the battlefield; given everywhere.

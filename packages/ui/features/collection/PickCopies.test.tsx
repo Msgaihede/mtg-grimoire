@@ -91,6 +91,28 @@ describe("PickCopies", () => {
     expect(screen.getByText("Nonfoil · LP · JA · Trade binder · 1 copy")).toBeInTheDocument();
   });
 
+  /** `Move 1 to` (issue #1796): one answer, and one copy whatever the row holds. */
+  it("asks for one row when one copy is moving, and counts one", async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = draw({
+      one: true,
+      copies: [{ ...THREE[0], blocked: IN_A_DECK }, ...THREE.slice(1)],
+    });
+
+    expect(screen.getByRole("group")).toHaveAccessibleName(
+      "Move 1 copy of Lightning Bolt to Trade binder",
+    );
+    const rows = screen.getAllByRole("radio");
+    // The first row that can move is the one chosen, never the blocked one above it.
+    expect(rows.map((row) => (row as HTMLInputElement).checked)).toEqual([false, true, false]);
+    expect(confirm()).toHaveAccessibleName("Move 1 copy to Trade binder");
+
+    await user.click(rows[2]);
+    expect(rows[1]).not.toBeChecked();
+    await user.click(confirm());
+    expect(onConfirm).toHaveBeenCalledWith([3]);
+  });
+
   it("tells two copies apart that differ only by where they are filed", () => {
     draw({
       copies: [copy({ entryId: 4 }), copy({ entryId: 5, folderName: "Trade binder" })],

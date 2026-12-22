@@ -10,6 +10,10 @@
  * The rules are the owner's, from the design canvas (2026-11-19): a seat is dead at 0 life or
  * less, at 21 commander damage from any one commander, or at ten poison counters while poison is
  * tracked — and alive again the moment none of those holds.
+ *
+ * **A seat can have two commanders** (partners, issue #1778): its primary and its partner, each
+ * with a count of its own against every seat. The two are never added together — 20 from one and 20
+ * from the other is not lethal.
  */
 import type { LifeSetup } from "../types";
 import {
@@ -22,6 +26,15 @@ import {
 } from "./calculator";
 import { LIFE_MAX, LIFE_MIN, clampLife } from "./lifeNumber";
 
+/** Which of a seat's commanders: every seat has a primary, and some have a partner. */
+export type CommanderSlot = "primary" | "partner";
+
+/** The words the board calls the two by, wherever a seat has both. */
+export const SLOT_NAMES: Readonly<Record<CommanderSlot, string>> = {
+  primary: "Primary",
+  partner: "Partner",
+};
+
 /** One seat's own figures. */
 export interface SeatState {
   life: bigint;
@@ -32,6 +45,8 @@ export interface SeatState {
   poison: number;
   /** One player's commander tax, in mana: two for every cast from the command zone. */
   tax: number;
+  /** The same for their partner commander, which is taxed on its own casts alone. */
+  partnerTax: number;
   /** One player's energy and experience counters. */
   energy: number;
   xp: number;
@@ -46,9 +61,18 @@ export interface GameState {
   /**
    * `dmg[target][source]`: commander damage dealt to `target` by `source`'s commander. With one
    * player the sources past the first are the opponents who are not on the board: source `k` is
-   * the opponent in the `k`-th seat colour.
+   * the opponent in the `k`-th seat colour. This is the *primary* commander's damage.
    */
   dmg: number[][];
+  /** The same table for the sources' partner commanders. Read it through {@link damageFrom} or
+   *  {@link commandersOf}: a source without a partner may still have a count here. */
+  partnerDmg: number[][];
+  /**
+   * Which sources have a partner commander, indexed as `dmg`'s sources are. Taking a partner away
+   * only stops their damage being counted; it is kept, so a slip of the finger is undone by adding
+   * them back.
+   */
+  partners: boolean[];
   /** One player's opponents, 1 to 5, in a Commander game; 0 otherwise. */
   foes: number;
   /** One player's colour, an index into {@link SEAT_COLORS}. */
@@ -74,7 +98,7 @@ export interface GameState {
 /** An open chip stepper: one at a time across the whole board. */
 export type Stepper =
   | { kind: "poison"; seat: number }
-  | { kind: "tax"; seat: number }
+  | { kind: "tax"; seat: number; slot: CommanderSlot }
   | { kind: "energy" }
   | { kind: "xp" };
 
@@ -84,6 +108,8 @@ export interface EditState {
   seat: number;
   /** The commander dealing the damage being set, or `null` for a life total. */
   source: number | null;
+  /** Which of `source`'s commanders. Means nothing for a life total. */
+  slot: CommanderSlot;
   calc: CalcState;
   at: number;
 }
@@ -152,6 +178,41 @@ export function seatColors(game: GameState): string[] {
 
 export const playerName = (seat: number): string => `Player ${seat + 1}`;
 
+/** The commanders a source has, in the order the board draws them. */
+export function commandersOf(game: GameState, source: number): CommanderSlot[] {
+  return game.partners[source] ? ["primary", "partner"] : ["primary"];
+}
+
+/** The damage one of `source`'s commanders has dealt `target`. */
+export function damageFrom(
+  game: GameState,
+  target: number,
+  source: number,
+  slot: CommanderSlot,
+): number {
+  return (slot === "partner" ? game.partnerDmg : game.dmg)[target][source];
+}
+
+/** A source by name: a seat, or one of one player's opponents, who have no seat on the board. */
+export function sourceName(game: GameState, source: number): string {
+  const n = game.seats.length;
+  return source < n ? playerName(source) : `Opponent ${source - n + 1}`;
+}
+
+/**
+ * Whose damage a count is, in words: the source alone while it has the one commander, and which of
+ * the two once it has a partner.
+ */
+export function commanderName(game: GameState, source: number, slot: CommanderSlot): string {
+  const name = sourceName(game, source);
+  return game.partners[source]
+    ? `${name}’s ${slot === "partner" ? "partner" : "primary commander"}`
+    : name;
+}
+
+const noDamage = (seats: number, sources: number): number[][] =>
+  Array.from({ length: seats }, () => Array.from({ length: sources }, () => 0));
+
 const players = (setup: LifeSetup) => Math.min(6, Math.max(1, Math.round(setup.players)));
 
 /** A fresh game from a setup. */
@@ -167,6 +228,7 @@ export function newGame(setup: LifeSetup, now: number): GameState {
     movedAt: 0,
     poison: 0,
     tax: 0,
+    partnerTax: 0,
     energy: 0,
     xp: 0,
     blessed: false,
@@ -174,7 +236,9 @@ export function newGame(setup: LifeSetup, now: number): GameState {
   return {
     setup,
     seats,
-    dmg: seats.map(() => Array.from({ length: n + foes }, () => 0)),
+    dmg: noDamage(n, n + foes),
+    partnerDmg: noDamage(n, n + foes),
+    partners: Array.from({ length: n + foes }, () => false),
     foes,
     colour: 0,
     poisonOn: false,
@@ -208,10 +272,29 @@ export function boardFrom(game: GameState): BoardState {
   return { game, view: INITIAL_VIEW };
 }
 
-/** The commander whose damage has killed `seat`, or −1. */
-export function lethalFrom(game: GameState, seat: number): number {
-  if (!game.setup.commander) return -1;
-  return game.dmg[seat].findIndex((taken) => taken >= LETHAL_COMMANDER);
+/** A commander's count against a seat. */
+export interface Dealt {
+  source: number;
+  slot: CommanderSlot;
+  taken: number;
+}
+
+/** Every commander's count against `seat`, in table order, a partner after its primary. */
+export function dealtTo(game: GameState, seat: number): Dealt[] {
+  return game.dmg[seat].flatMap((_, source) =>
+    commandersOf(game, source).map((slot) => ({
+      source,
+      slot,
+      taken: damageFrom(game, seat, source, slot),
+    })),
+  );
+}
+
+/** The commander whose damage has killed `seat`, or `null`. One commander's: a primary and its
+ *  partner are two counts. */
+export function lethalFrom(game: GameState, seat: number): Dealt | null {
+  if (!game.setup.commander) return null;
+  return dealtTo(game, seat).find((d) => d.taken >= LETHAL_COMMANDER) ?? null;
 }
 
 /** Ten poison counters lose the game, counted only while poison is being tracked. */
@@ -220,7 +303,7 @@ export function poisoned(game: GameState, seat: number): boolean {
 }
 
 export function isDead(game: GameState, seat: number): boolean {
-  return game.seats[seat].life <= 0n || lethalFrom(game, seat) >= 0 || poisoned(game, seat);
+  return game.seats[seat].life <= 0n || lethalFrom(game, seat) !== null || poisoned(game, seat);
 }
 
 /** The seats still in the game, in table order. */
@@ -247,7 +330,11 @@ export function turnClock(game: GameState, now: number): { text: string; over: b
 export function calcTarget(game: GameState, edit: EditState): CalcTarget {
   return edit.source === null
     ? { base: game.seats[edit.seat].life, least: LIFE_MIN, most: LIFE_MAX }
-    : { base: BigInt(game.dmg[edit.seat][edit.source]), least: 0n, most: BigInt(MOST_DAMAGE) };
+    : {
+        base: BigInt(damageFrom(game, edit.seat, edit.source, edit.slot)),
+        least: 0n,
+        most: BigInt(MOST_DAMAGE),
+      };
 }
 
 function withSeat(game: GameState, i: number, change: Partial<SeatState>): GameState {
@@ -278,13 +365,15 @@ export function setDamage(
   source: number,
   value: number,
   now: number,
+  slot: CommanderSlot = "primary",
 ): GameState {
   const next = Math.min(MOST_DAMAGE, Math.max(0, value));
-  const diff = next - game.dmg[target][source];
-  const dmg = game.dmg.map((row, t) =>
+  const diff = next - damageFrom(game, target, source, slot);
+  const table = slot === "partner" ? "partnerDmg" : "dmg";
+  const dealt = game[table].map((row, t) =>
     t === target ? row.map((v, s) => (s === source ? next : v)) : row,
   );
-  const moved = { ...game, dmg };
+  const moved = { ...game, [table]: dealt };
   return game.setup.autoLife && diff !== 0
     ? setLife(moved, target, moved.seats[target].life - BigInt(diff), now)
     : moved;
@@ -294,14 +383,18 @@ export function setDamage(
 export type GameSwitch = "poisonOn" | "monarchOn" | "energyOn" | "xpOn" | "blessOn";
 
 export type BoardAction =
-  /** A tap on a half of a panel (or of one player's opponent tile, `seat` ≥ the seat count). */
-  | { type: "tap"; seat: number; by: 1 | -1; now: number }
-  | { type: "openCalc"; seat: number; now: number }
+  /** A tap on a half of a panel (or of one player's opponent tile, `seat` ≥ the seat count).
+   *  `slot` is which of that seat's commanders, while damage is being counted; the primary unless
+   *  said otherwise. */
+  | { type: "tap"; seat: number; by: 1 | -1; now: number; slot?: CommanderSlot }
+  | { type: "openCalc"; seat: number; now: number; slot?: CommanderSlot }
   | { type: "calcKey"; key: CalcKey }
   | { type: "closeCalc" }
   | { type: "applyCalc"; now: number }
   /** Open a seat's commander damage, or close it with `null`. */
   | { type: "commander"; seat: number | null }
+  /** Give a source a partner commander, or take it away again. */
+  | { type: "partner"; source: number }
   /** A stepper chip: `by` 0 opens or shuts it, anything else steps it. */
   | { type: "stepper"; stepper: Stepper; by: number }
   | { type: "closeStepper" }
@@ -329,6 +422,7 @@ const clampCount = (v: number, most: number) => Math.min(most, Math.max(0, v));
 
 function sameStepper(a: Stepper | null, b: Stepper): boolean {
   if (a === null || a.kind !== b.kind) return false;
+  if (a.kind === "tax" && b.kind === "tax" && a.slot !== b.slot) return false;
   return !("seat" in a) || !("seat" in b) || a.seat === b.seat;
 }
 
@@ -338,10 +432,12 @@ function stepGame(game: GameState, stepper: Stepper, by: number): GameState {
       return withSeat(game, stepper.seat, {
         poison: clampCount(game.seats[stepper.seat].poison + by, 99),
       });
-    case "tax":
+    case "tax": {
+      const count = stepper.slot === "partner" ? "partnerTax" : "tax";
       return withSeat(game, stepper.seat, {
-        tax: clampCount(game.seats[stepper.seat].tax + by, 98),
+        [count]: clampCount(game.seats[stepper.seat][count] + by, 98),
       });
+    }
     case "energy":
       return withSeat(game, 0, { energy: clampCount(game.seats[0].energy + by, 999) });
     case "xp":
@@ -351,7 +447,7 @@ function stepGame(game: GameState, stepper: Stepper, by: number): GameState {
 
 /**
  * The same setup again, with what the players chose from the menu kept: the switches, one
- * player's colour and their opponents.
+ * player's colour, their opponents, and who has a partner commander.
  */
 export function restartGame(game: GameState, now: number): GameState {
   const fresh = newGame(game.setup, now);
@@ -366,7 +462,9 @@ export function restartGame(game: GameState, now: number): GameState {
     blessOn: game.blessOn,
     colour: game.colour,
     foes,
-    dmg: fresh.seats.map(() => Array.from({ length: n + foes }, () => 0)),
+    dmg: noDamage(n, n + foes),
+    partnerDmg: noDamage(n, n + foes),
+    partners: game.partners,
   };
 }
 
@@ -374,6 +472,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
   const { game, view } = state;
   switch (action.type) {
     case "tap": {
+      const slot = action.slot ?? "primary";
       const unpicked = { ...game, picked: false };
       const next =
         view.cmdFor !== null && view.cmdFor !== action.seat
@@ -381,8 +480,9 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
               unpicked,
               view.cmdFor,
               action.seat,
-              game.dmg[view.cmdFor][action.seat] + action.by,
+              damageFrom(game, view.cmdFor, action.seat, slot) + action.by,
               action.now,
+              slot,
             )
           : setLife(
               unpicked,
@@ -404,6 +504,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
           edit: {
             seat: source ? view.cmdFor! : action.seat,
             source: source ? action.seat : null,
+            slot: action.slot ?? "primary",
             calc: EMPTY_CALC,
             at: action.now,
           },
@@ -427,7 +528,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       const next =
         edit.source === null
           ? setLife(unpicked, edit.seat, result, action.now)
-          : setDamage(unpicked, edit.seat, edit.source, Number(result), action.now);
+          : setDamage(unpicked, edit.seat, edit.source, Number(result), action.now, edit.slot);
       return { game: next, view: { ...view, edit: null } };
     }
     case "commander":
@@ -436,6 +537,16 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
         game: game.picked ? { ...game, picked: false } : game,
         view: { ...view, cmdFor: action.seat, stepper: null },
       };
+    case "partner": {
+      if (!game.setup.commander || action.source >= game.partners.length) return state;
+      const partners = game.partners.map((on, k) => (k === action.source ? !on : on));
+      // A tax stepper would be left open with no chip of its own to shut it.
+      const shut = view.stepper?.kind === "tax";
+      return {
+        game: { ...game, partners, picked: false },
+        view: shut ? { ...view, stepper: null } : view,
+      };
+    }
     case "stepper": {
       const open = sameStepper(view.stepper, action.stepper);
       const stepper = action.by === 0 ? (open ? null : action.stepper) : view.stepper;
@@ -494,9 +605,18 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       // Taking an opponent away takes their damage off the record; the life it cost stays lost.
       const next = Math.min(5, Math.max(1, action.count));
       const n = game.seats.length;
-      const row = game.dmg[0].slice(0, n + next);
-      while (row.length < n + next) row.push(0);
-      return { game: { ...game, foes: next, dmg: [row, ...game.dmg.slice(1)] }, view };
+      const fit = <T>(row: T[], empty: T): T[] =>
+        Array.from({ length: n + next }, (_, k) => (k < row.length ? row[k] : empty));
+      return {
+        game: {
+          ...game,
+          foes: next,
+          dmg: game.dmg.map((row) => fit(row, 0)),
+          partnerDmg: game.partnerDmg.map((row) => fit(row, 0)),
+          partners: fit(game.partners, false),
+        },
+        view,
+      };
     }
     case "colour":
       return { game: { ...game, colour: action.colour }, view };

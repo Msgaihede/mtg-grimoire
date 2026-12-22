@@ -1,7 +1,8 @@
 import { createElement } from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameCard } from "@/lib/ipc";
+import { cardImageUrl } from "@/lib/images";
 import { gameCard } from "./fixtures";
 import {
   INSPECT_DELAY,
@@ -115,6 +116,15 @@ describe("Inspect", () => {
   it("has no list for a card the rules have marked nothing on", () => {
     open(gameCard("Grizzly Bears"));
     expect(screen.queryByTestId("card-state")).toBeNull();
+  });
+
+  it("draws the side of the printing the card shows (issue #1804)", () => {
+    const at = (face: number) => cardImageUrl("print-liliana", face, "display");
+    const picture = (face: number) =>
+      open(gameCard("Liliana", { cardId: "print-liliana", face })).querySelector("img");
+    expect(picture(1)).toHaveAttribute("src", at(1));
+    cleanup();
+    expect(picture(0)).toHaveAttribute("src", at(0));
   });
 
   it("shows a face-down card the reader may not see as a card back, by what it is", () => {

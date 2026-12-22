@@ -123,6 +123,7 @@ const collectionFolderDelete = vi.hoisted(() => vi.fn());
 /** Setting a drawer aside, and bringing it back — issue #365's one new write. */
 const collectionFolderSetLocked = vi.hoisted(() => vi.fn());
 const collectionSetFolder = vi.hoisted(() => vi.fn());
+const collectionMoveCopies = vi.hoisted(() => vi.fn());
 /** `Clear…` inside `Recently removed` (issue #506): every entry in the holding area, one write. */
 const collectionRemovedClear = vi.hoisted(() => vi.fn());
 /**
@@ -219,6 +220,7 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
     collectionFolderDelete,
     collectionFolderSetLocked,
     collectionSetFolder,
+    collectionMoveCopies,
     collectionRemovedClear,
     collectionRemoveMany,
     collectionSetFolderMany,
@@ -1014,6 +1016,7 @@ beforeEach(() => {
   // that the promise resolves rather than what is in it.
   collectionFolderSetLocked.mockReset().mockResolvedValue({ ...BINDER, locked: true });
   collectionSetFolder.mockReset().mockResolvedValue({ id: 7, quantity: 2, removed: false });
+  collectionMoveCopies.mockReset().mockResolvedValue({ id: 70, quantity: 1, removed: false });
   collectionRemovedClear.mockReset().mockResolvedValue(0);
   // One entry removed and a ticket for it — the single press's answer. The bulk cases below say
   // their own counts.
@@ -4132,9 +4135,9 @@ describe("the collection's shelves", () => {
    * The same fix seen through the menu, which is `copiesByTile`'s **other** consumer
    * (`entryIdsOf` → `tileTarget`'s `entryIds`) and the one that writes without a dialog.
    *
-   * **`Move to`, singular, is half the assertion.** `moveItem` counts *entries*: keyed by the
-   * card this foil tile would have carried two of them, so the row would have read `Move 2 cards
-   * to` and the press would have opened the copy picker instead of filing anything — which is
+   * **No dialog is half the assertion.** `moveItem` counts *entries*: keyed by the
+   * card this foil tile would have carried two of them, and
+   * the press would have opened the copy picker instead of filing anything — which is
    * why the dialog is asserted absent as well as the write asserted present.
    */
   it("files only the pressed tile's own finish from the card menu", async () => {
@@ -4147,12 +4150,56 @@ describe("the collection's shelves", () => {
     rightClick(tiles[0]);
     await screen.findByRole("menu");
 
-    await user.click(screen.getByRole("menuitem", { name: /^Move to/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Move all to" }));
     await user.click(await screen.findByRole("menuitem", { name: "Trade binder" }));
 
     await waitFor(() => expect(collectionSetFolder).toHaveBeenCalledWith(7, 3));
     expect(collectionSetFolder).not.toHaveBeenCalledWith(8, 3);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  /** Issue #1796, from the table's row: one copy of the stack, and a receipt that says so. */
+  it("moves one copy of a stack from the card menu", async () => {
+    collectionFolderList.mockResolvedValue([BINDER]);
+    const user = userEvent.setup();
+    wrap(<CollectionPage />);
+    rightClick(await screen.findByText("Lightning Bolt"));
+    await screen.findByRole("menu");
+
+    await user.click(screen.getByRole("menuitem", { name: "Move 1 to" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Trade binder" }));
+
+    await waitFor(() => expect(collectionMoveCopies).toHaveBeenCalledWith(7, 1, 3));
+    expect(collectionSetFolder).not.toHaveBeenCalled();
+    await waitFor(() => expect(useNotifications.getState().notices).toHaveLength(1));
+    expect(useNotifications.getState().notices[0]).toMatchObject({
+      title: "Moved 1 copy of “Lightning Bolt” to “Trade binder”",
+      tone: "success",
+    });
+  });
+
+  /** A tile of an NM row and a played one asks which the copy comes out of, and moves only that. */
+  it("asks which row one copy leaves when the tile stands for several", async () => {
+    useAppStore.setState({ collectionView: "grid" });
+    collectionFolderList.mockResolvedValue([BINDER]);
+    collectionList.mockResolvedValue(page([BOLT, { ...BOLT, id: 8, condition: "LP" }]));
+    const user = userEvent.setup();
+    wrap(<CollectionPage />);
+    rightClick(await screen.findByRole("button", { name: "Lightning Bolt" }));
+    await screen.findByRole("menu");
+    await user.click(screen.getByRole("menuitem", { name: "Move 1 to" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Trade binder" }));
+
+    await screen.findByRole("dialog");
+    await user.click(screen.getByRole("radio", { name: /Lightly played/ }));
+    await user.click(screen.getByRole("button", { name: "Move 1 copy to Trade binder" }));
+
+    await waitFor(() => expect(collectionMoveCopies).toHaveBeenCalledTimes(1));
+    expect(collectionMoveCopies).toHaveBeenCalledWith(8, 1, 3);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(useNotifications.getState().notices[0]).toMatchObject({
+      title: "Moved 1 copy of “Lightning Bolt” to “Trade binder”",
+    });
   });
 
   it("files a tile that stands for one row without asking", async () => {
@@ -7153,7 +7200,7 @@ describe("locking a folder", () => {
       screen
         .getByText("Lightning Bolt")
         .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-      await user.click(await screen.findByRole("menuitem", { name: /^Move to/ }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move all to" }));
       await user.click(await screen.findByRole("menuitem", { name: "Trade binder" }));
 
       await waitFor(() => expect(collectionSetFolder).toHaveBeenCalledWith(7, 3));

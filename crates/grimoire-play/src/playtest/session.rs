@@ -105,7 +105,7 @@ use serde_json::Value;
 
 use crate::cards::{self, CardFacts, OutsidePile};
 use crate::history::{History, NOTHING_TO_REDO, NOTHING_TO_UNDO};
-use crate::table::{game_card, is_permanent, mana_table, mana_type, place_of};
+use crate::table::{game_card, is_permanent, mana_table, mana_type, place_of, Picture};
 use crate::tokens::{DeckTokens, TokenFacts};
 use crate::view::{GameCard, ManaKind, MulliganView, Place, Seat, TokenOffer};
 
@@ -276,10 +276,15 @@ pub struct Playtest {
     /// by the card's name (`engine_name`); an object's name is read through `card_names` first.
     by_name: HashMap<(PlayerId, String), String>,
     commanders: HashSet<(PlayerId, String)>,
-    /// Each face's name of a card of several faces → the card's name (`engine_name`), so an
-    /// object on its back face (a Pathway played as its other land, a transformed commander) is
-    /// still its card (issue #1144). Fixed for the game, so not in a `Moment`.
-    card_names: HashMap<String, String>,
+    /// Per seat, each further face's name of a card of several faces → the card's name
+    /// (`engine_name`), so an object on its back face (a Pathway played as its other land, a
+    /// transformed commander) is still its card (issue #1144). A face named as another card of the
+    /// seat's is left out: that name is the other card's (Demonic Tutor beside Emeritus of Woe,
+    /// issue #1798). Fixed for the game, so not in a `Moment`.
+    card_names: CardNames,
+    /// The names of the back faces of the cards printed on two sides: an object showing one is
+    /// drawn by its printing's other picture (issue #1804). Fixed for the game, as `card_names`.
+    backs: HashSet<String>,
     /// What the engine does not play of each face in the game, by the face's name — phase's own
     /// `card_face_gaps`, as `support.rs` asks it before a game (issue #1093). Only the faces with
     /// a gap; fixed for the game, so not in a `Moment`.
@@ -578,19 +583,23 @@ impl Playtest {
 
         let mut by_name = HashMap::new();
         let mut commanders = HashSet::new();
-        let mut card_names = HashMap::new();
+        let mut card_names = CardNames::new();
+        let mut backs = HashSet::new();
         let mut piles = |deck: &[CardFacts], seat: PlayerId| {
             let mut piles = Piles::default();
+            let known: HashSet<String> = deck.iter().map(cards::engine_name).collect();
+            let faces = card_names.entry(seat).or_default();
             for card in deck {
                 let name = cards::engine_name(card);
                 if db.get_face_by_name(&name).is_none() {
                     continue;
                 }
                 for face in cards::face_names(card) {
-                    if face != name {
-                        card_names.insert(face, name.clone());
+                    if !known.contains(&face) {
+                        faces.insert(face, name.clone());
                     }
                 }
+                backs.extend(cards::back_name(card).map(str::to_string));
                 by_name
                     .entry((seat, name.clone()))
                     .or_insert_with(|| card.card_id.clone());
@@ -760,6 +769,7 @@ impl Playtest {
             by_name,
             commanders,
             card_names,
+            backs,
             gaps,
             mulligans: 0,
             tokens,
@@ -968,7 +978,7 @@ impl Playtest {
             .collect();
         ids.sort();
         for id in ids {
-            let name = card_name(&self.card_names, &self.state.objects[&id].name).to_string();
+            let name = card_name(&self.card_names, seat, &self.state.objects[&id].name).to_string();
             if let Some(card_id) = queue.get_mut(&name).and_then(Vec::pop) {
                 self.printings.insert(
                     id,
@@ -992,7 +1002,7 @@ impl Playtest {
         self.printings.retain(|id, p| {
             let alive = objects
                 .get(id)
-                .is_some_and(|o| card_name(names, face_name(o)) == p.name);
+                .is_some_and(|o| card_name(names, p.owner, face_name(o)) == p.name);
             if !alive {
                 orphans
                     .entry((p.owner, p.name.clone()))
@@ -1012,7 +1022,7 @@ impl Playtest {
         bare.sort();
         for id in bare.into_iter().rev() {
             let o = &objects[&id];
-            let name = card_name(names, face_name(o)).to_string();
+            let name = card_name(names, o.owner, face_name(o)).to_string();
             if let Some(card_id) = orphans.get_mut(&(o.owner, name.clone())).and_then(Vec::pop) {
                 self.printings.insert(
                     id,
@@ -1221,6 +1231,7 @@ impl Playtest {
                         .collect();
                     let (targets, target_players) = stack_targets(s, entry, self.eyes());
                     let detail = derived.stack_entry_details.get(&entry.id);
+                    let picture = self.picture_of(shown);
                     Some(PlaytestStackItem {
                         id: entry.id.0,
                         // A face-down spell of an opponent's has no name to them (CR 708.4).
@@ -1229,7 +1240,8 @@ impl Playtest {
                         } else {
                             face_name(source).to_string()
                         },
-                        card_id: self.printing_of(shown),
+                        card_id: picture.card_id,
+                        face: picture.face,
                         seat: self.seat_of(entry.controller),
                         ability: !matches!(entry.kind, StackEntryKind::Spell { .. }),
                         text: text.filter(|t| !t.is_empty()),
@@ -1393,7 +1405,7 @@ impl Playtest {
             if sight.seen.contains(id) {
                 return cards(&mut std::iter::once(id)).pop();
             }
-            game_card(s, *id, None, false, Vec::new()).map(hidden)
+            game_card(s, *id, Picture::default(), false, Vec::new()).map(hidden)
         };
         let library = s.library_of(seat);
         let top = library.front().filter(|id| sight.seen.contains(id));
@@ -1447,6 +1459,7 @@ impl Playtest {
                 .filter(|e| e.player == seat)
                 .filter_map(|e| {
                     let o = s.objects.get(&e.commander)?;
+                    let picture = self.picture_of(e.commander);
                     Some(PlaytestCommanderDamage {
                         id: e.commander.0,
                         name: if self.concealed(o) {
@@ -1454,7 +1467,8 @@ impl Playtest {
                         } else {
                             o.name.clone()
                         },
-                        card_id: self.printing_of(e.commander),
+                        card_id: picture.card_id,
+                        face: picture.face,
                         player: self.seat_of(o.owner),
                         damage: e.damage,
                     })
@@ -1546,7 +1560,7 @@ impl Playtest {
     /// The deck's printing of a card of `owner`'s by its name: a card outside the game, which
     /// has no object to read one off.
     fn printing_by_name(&self, owner: PlayerId, name: &str) -> Option<String> {
-        let name = card_name(&self.card_names, name);
+        let name = card_name(&self.card_names, owner, name);
         self.by_name.get(&(owner, name.to_string())).cloned()
     }
 
@@ -1590,7 +1604,7 @@ impl Playtest {
                 PlaytestEmblem {
                     id: id.0,
                     source: o.emblem_source.as_ref().map(|e| e.name.clone()),
-                    card_id: self.printing_of(id),
+                    card_id: self.picture_of(id).card_id,
                     text,
                 }
             })
@@ -1602,9 +1616,11 @@ impl Playtest {
         if self.concealed(o) {
             // An opponent's face-down permanent (a morph, a manifest): only what the effect that
             // turned it face down gives it (CR 708.2a), never the card's name, picture or gaps.
-            return game_card(&self.state, id, None, false, Vec::new()).map(|c| GameCard {
-                name: String::new(),
-                ..c
+            return game_card(&self.state, id, Picture::default(), false, Vec::new()).map(|c| {
+                GameCard {
+                    name: String::new(),
+                    ..c
+                }
             });
         }
         // The reader's own face-down card is the card underneath to them (CR 708.5).
@@ -1616,55 +1632,78 @@ impl Playtest {
         } else {
             self.gaps.get(name).cloned().unwrap_or_default()
         };
-        game_card(&self.state, id, self.printing_of(id), is_commander, gaps).map(|c| GameCard {
+        game_card(&self.state, id, self.picture_of(id), is_commander, gaps).map(|c| GameCard {
             name: name.to_string(),
             ..c
         })
     }
 
-    /// The printing to draw a card by; none for a card the reader may not see the face of.
-    fn printing_of(&self, id: ObjectId) -> Option<String> {
-        let o = self.state.objects.get(&id).filter(|o| !self.concealed(o))?;
+    /// What to draw a card by; nothing for a card the reader may not see the face of.
+    ///
+    /// The side is read off the name of the face it shows, as the printing is, and never off
+    /// phase's `transformed`: that flag says nothing of a modal card played by its back, and is
+    /// the object's own, whatever card it may now be a copy of. A token's printing — the deck's,
+    /// or phase's preset's — is a card of its own, always drawn by its front.
+    fn picture_of(&self, id: ObjectId) -> Picture {
+        let Some(o) = self.state.objects.get(&id).filter(|o| !self.concealed(o)) else {
+            return Picture::default();
+        };
+        let front = |card_id| Picture { card_id, face: 0 };
         if o.is_emblem {
-            // The deck's own emblem for its source: its owner's deck first, as a token's — the
-            // owner is whoever got it, who may have controlled another player's card.
-            let source = &o.emblem_source.as_ref()?.name;
-            return self
-                .deck_tokens
-                .get(&o.owner)
-                .and_then(|t| t.emblem_of(source))
-                .or_else(|| {
-                    let mut seats: Vec<&PlayerId> = self.deck_tokens.keys().collect();
-                    seats.sort();
-                    seats
-                        .into_iter()
-                        .find_map(|seat| self.deck_tokens[seat].emblem_of(source))
-                });
+            return front(self.emblem_printing(o));
         }
-        self.printings
-            .get(&id)
-            .map(|p| p.card_id.clone())
+        let name = face_name(o);
+        let own = self.printings.get(&id).map(|p| p.card_id.clone());
+        if own.is_none() {
+            let token = self.token_printing(o);
+            if token.is_some() {
+                return front(token);
+            }
+        }
+        match own.or_else(|| self.printing_by_name(o.owner, name)) {
+            Some(card_id) => Picture {
+                card_id: Some(card_id),
+                face: u8::from(self.backs.contains(name)),
+            },
+            None => Picture::default(),
+        }
+    }
+
+    /// The deck's own emblem for its source: its owner's deck first, as a token's — the owner is
+    /// whoever got it, who may have controlled another player's card.
+    fn emblem_printing(&self, o: &engine::game::GameObject) -> Option<String> {
+        let source = &o.emblem_source.as_ref()?.name;
+        self.deck_tokens
+            .get(&o.owner)
+            .and_then(|t| t.emblem_of(source))
             .or_else(|| {
-                o.is_token
-                    .then(|| self.deck_tokens.get(&o.owner))
-                    .flatten()
-                    .and_then(|t| t.printing_of(o.token_image_ref.as_ref(), &o.name))
+                let mut seats: Vec<&PlayerId> = self.deck_tokens.keys().collect();
+                seats.sort();
+                seats
+                    .into_iter()
+                    .find_map(|seat| self.deck_tokens[seat].emblem_of(source))
             })
+    }
+
+    /// A token's printing: the one its owner's deck keeps, else its preset's. `None` for a token
+    /// copy of a card, which is drawn as that card.
+    fn token_printing(&self, o: &engine::game::GameObject) -> Option<String> {
+        o.is_token
+            .then(|| self.deck_tokens.get(&o.owner))
+            .flatten()
+            .and_then(|t| t.printing_of(o.token_image_ref.as_ref(), &o.name))
             .or_else(|| o.token_image_ref.as_ref().map(|r| r.scryfall_id.clone()))
-            .or_else(|| {
-                let name = card_name(&self.card_names, face_name(o));
-                self.by_name.get(&(o.owner, name.to_string())).cloned()
-            })
     }
 
     /// Whether `name`, on any of its faces, is one of `owner`'s commanders.
     fn is_commander(&self, owner: PlayerId, name: &str) -> bool {
-        let name = card_name(&self.card_names, name);
+        let name = card_name(&self.card_names, owner, name);
         self.commanders.contains(&(owner, name.to_string()))
     }
 
     fn card_ref(&self, id: ObjectId) -> Option<PlaytestCardRef> {
         let o = self.state.objects.get(&id)?;
+        let picture = self.picture_of(id);
         Some(PlaytestCardRef {
             id: id.0,
             name: if self.concealed(o) {
@@ -1672,7 +1711,8 @@ impl Playtest {
             } else {
                 face_name(o).to_string()
             },
-            card_id: self.printing_of(id),
+            card_id: picture.card_id,
+            face: picture.face,
             text: None,
             cause: None,
         })
@@ -1816,6 +1856,7 @@ impl Playtest {
                 id: id.0,
                 name,
                 card_id: None,
+                face: 0,
                 text: None,
                 cause: None,
             });
@@ -3056,6 +3097,7 @@ impl Playtest {
                     id,
                     name: name.to_string(),
                     card_id,
+                    face: 0,
                     text: None,
                     cause: None,
                 },
@@ -5493,6 +5535,7 @@ fn hidden(c: GameCard) -> GameCard {
     GameCard {
         name: String::new(),
         card_id: None,
+        face: 0,
         type_line: String::new(),
         face_down: true,
         counters: Vec::new(),
@@ -5548,10 +5591,16 @@ fn paid(fact: &StackPaidFactView) -> PlaytestPaid {
     }
 }
 
-/// The card an object of this name is a face of (`Playtest::card_names`): the card's own name
-/// for a back face, `name` itself otherwise.
-fn card_name<'a>(card_names: &'a HashMap<String, String>, name: &'a str) -> &'a str {
-    card_names.get(name).map_or(name, String::as_str)
+/// Each seat's further faces' names → their cards' (`Playtest::card_names`).
+type CardNames = HashMap<PlayerId, HashMap<String, String>>;
+
+/// The card an object of this name in `owner`'s deck is a face of (`Playtest::card_names`): the
+/// card's own name for a back face, `name` itself otherwise.
+fn card_name<'a>(card_names: &'a CardNames, owner: PlayerId, name: &'a str) -> &'a str {
+    card_names
+        .get(&owner)
+        .and_then(|faces| faces.get(name))
+        .map_or(name, String::as_str)
 }
 
 /// What a stack entry targets, for the board's arrows: the cards the table shows and the players,

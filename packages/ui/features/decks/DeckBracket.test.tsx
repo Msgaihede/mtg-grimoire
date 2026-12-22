@@ -23,8 +23,8 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
  * arithmetic; what *this* file is about is which of three faces the button wears for a given
  * reading and what the panel says about it. Re-deriving the reading from a fixture deck would
  * test those rules twice and — worse — would put the fixture between the test and its subject:
- * the states this control exists to draw are "a bracket set below the floor" and "a Ruthless
- * combo in the list", and building either out of real cards makes the *corpus* the thing that
+ * the states this control exists to draw are "a bracket set below the floor" and "a combo
+ * in the list", and building either out of real cards makes the *corpus* the thing that
  * decides whether the test can exist at all.
  *
  * **What keeps the double honest is the type and not this comment.** {@link estimate} is
@@ -34,7 +34,9 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
  * tests, and `DeckBracket.stories.tsx`, whose decks are real printings read by the real
  * estimator through the workbench's fake.
  */
-vi.mock("./validation/bracket", () => ({
+vi.mock("./validation/bracket", async (importOriginal) => ({
+  // `comboBrackets` is real: which brackets one combo is allowed in is what the panel draws.
+  ...(await importOriginal<typeof import("./validation/bracket")>()),
   estimateBracket: vi.fn(),
   bracketWarning: vi.fn(),
 }));
@@ -43,7 +45,7 @@ vi.mock("./validation/bracket", () => ({
  *  the cards can honestly say is the bottom of a range, which is what a bracket restriction has
  *  always been ("not allowed below bracket N").
  *
- *  **The default is `BASE_FLOOR`, 2, and was `1` until 2026-09-01** — a fixture must not encode a
+ *  **The default is `BASE_FLOOR`, 2** — a fixture must not encode a
  *  reading the estimator cannot produce, or a state this control will never be handed becomes the
  *  one most of these tests are written against. */
 function estimate(over: Partial<BracketEstimate> = {}): BracketEstimate {
@@ -51,6 +53,7 @@ function estimate(over: Partial<BracketEstimate> = {}): BracketEstimate {
     floor: 2,
     gameChangers: 0,
     gameChangerNames: [],
+    fastManaNames: [],
     massLandDenial: [],
     extraTurns: [],
     combos: [],
@@ -61,7 +64,7 @@ function estimate(over: Partial<BracketEstimate> = {}): BracketEstimate {
 }
 
 /** Thassa's Oracle + Demonic Consultation, which is the combo everyone means when they say
- *  "two-card combo" — Ruthless in Spellbook's own classification, and `templateCount: 0`, so it
+ *  "two-card combo" — and `templateCount: 0`, so it
  *  is one the deck definitely has. */
 function combo(over: Partial<DeckCombo> = {}): DeckCombo {
   return {
@@ -236,7 +239,7 @@ describe("DeckBracket", () => {
    */
   it("fills the readout only where the two numbers disagree", () => {
     vi.mocked(estimateBracket).mockReturnValue(estimate({ floor: 4 }));
-    vi.mocked(bracketWarning).mockReturnValue("Set to 2, but a Ruthless combo reads as 4.");
+    vi.mocked(bracketWarning).mockReturnValue("Set to 2, but a two-card combo reads as 4.");
     const view = wrap(<Harness cards={DECK} bracket={2} />);
     expect(trigger().classList.contains("bg-accent/15")).toBe(true);
     // The gold edge is the control's own and survives the state: this is one readout wearing a
@@ -273,8 +276,8 @@ describe("DeckBracket", () => {
   });
 
   /** The one card fact that decides the number is a column a sync fills, so a deck with none of
-   *  them reads as the bottom of the scale rather than as nothing at all — and since 2026-09-01
-   *  that bottom is **2 Core**, not 1: bracket 1 is an intent no card list shows. */
+   *  them reads as the bottom of the scale rather than as nothing at all — and that bottom is **2**,
+   *  not 1: bracket 1 has bracket 2's card limits and adds an intent no card list shows. */
   it("estimates the lowest bracket for a deck with nothing in it to see", async () => {
     wrap(<Harness cards={DECK} />);
     await userEvent.click(trigger());
@@ -301,21 +304,26 @@ describe("DeckBracket", () => {
     vi.mocked(estimateBracket).mockReturnValue(
       estimate({
         floor: 3,
-        gameChangers: 2,
-        gameChangerNames: ["Rhystic Study", "Cyclonic Rift"],
+        gameChangers: 3,
+        gameChangerNames: ["Rhystic Study", "Cyclonic Rift", "Mox Diamond"],
+        fastManaNames: ["Mox Diamond"],
       }),
     );
     wrap(<Harness cards={DECK} />);
     await userEvent.click(trigger());
     const dialog = await panel();
 
-    expect(within(dialog).getByText("Bracket ~3 · 2 Game Changers")).toBeInTheDocument();
+    expect(within(dialog).getByText("Bracket ~3 · 3 Game Changers")).toBeInTheDocument();
     expect(within(dialog).getByText(/The lowest bracket these cards allow/)).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole("button", { name: /how this was estimated/i }));
 
     expect(within(dialog).getByText(/Rhystic Study/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Cyclonic Rift/)).toBeInTheDocument();
+    // The fast mana on a line of its own: it has a limit the count above it does not show.
+    expect(within(dialog).getByText("Fast mana").nextElementSibling).toHaveTextContent(
+      /^Mox Diamond$/,
+    );
   });
 
   /** Nothing to disclose for a deck the estimate read nothing off — an empty "How this was estimated"
@@ -333,13 +341,13 @@ describe("DeckBracket", () => {
    *  disagree. It leads the panel, above the reading it is about. */
   it("leads the panel with the mismatch sentence", async () => {
     vi.mocked(estimateBracket).mockReturnValue(estimate({ floor: 4 }));
-    vi.mocked(bracketWarning).mockReturnValue("Set to 2, but a Ruthless combo reads as 4.");
+    vi.mocked(bracketWarning).mockReturnValue("Set to 2, but a two-card combo reads as 4.");
     wrap(<Harness cards={DECK} bracket={2} />);
     await userEvent.click(trigger());
 
     // The panel's **first** child, which is what "leads" means: above the reading it is about.
     expect((await panel()).firstElementChild).toHaveTextContent(
-      "Set to 2, but a Ruthless combo reads as 4.",
+      "Set to 2, but a two-card combo reads as 4.",
     );
   });
 
@@ -354,9 +362,8 @@ describe("DeckBracket", () => {
   });
 
   /**
-   * **The picker is what the whole feature is for.** Brackets 4 and 5 have identical deck
-   * restrictions and what separates them is an intent no card list shows, so 5 is a number only
-   * a reader can write down — and the estimate never returns it.
+   * **The picker is what the whole feature is for.** A deck built to win at any cost whose cards
+   * happen to fit bracket 4 is still a 5, and only its reader can say so.
    */
   it("writes the bracket the reader picked", async () => {
     const onBracket = vi.fn();
@@ -364,7 +371,7 @@ describe("DeckBracket", () => {
     await userEvent.click(trigger());
     const dialog = await panel();
 
-    await userEvent.click(within(dialog).getByRole("radio", { name: "5 cEDH" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Bracket 5" }));
 
     expect(onBracket).toHaveBeenCalledWith(5);
     expect(trigger()).toHaveTextContent("Bracket 5");
@@ -389,8 +396,8 @@ describe("DeckBracket", () => {
   });
 
   /** One of six is chosen and exactly one is true at a time, so `aria-checked` is the only thing
-   *  that says which to a reader who cannot see which one is gold. The names matter to a reader
-   *  who does not know the scale by number, and a digit is not a name. */
+   *  that says which to a reader who cannot see which one is gold. Each is called
+   *  by its number and never by the panel's name for it (issue #1800). */
   it("offers Auto and 1–5 as a named radio group", async () => {
     wrap(<Harness cards={DECK} bracket={2} />);
     await userEvent.click(trigger());
@@ -398,13 +405,13 @@ describe("DeckBracket", () => {
 
     expect(within(group).getAllByRole("radio").map((el) => el.getAttribute("aria-label"))).toEqual([
       "Auto",
-      "1 Exhibition",
-      "2 Core",
-      "3 Upgraded",
-      "4 Optimized",
-      "5 cEDH",
+      "Bracket 1",
+      "Bracket 2",
+      "Bracket 3",
+      "Bracket 4",
+      "Bracket 5",
     ]);
-    expect(within(group).getByRole("radio", { name: "2 Core" })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: "Bracket 2" })).toBeChecked();
     expect(within(group).getByRole("radio", { name: "Auto" })).not.toBeChecked();
   });
 
@@ -424,11 +431,11 @@ describe("DeckBracket", () => {
 
   /**
    * **A combo cannot be read out of a card's own text at all** — it is a fact about an
-   * interaction — so the list is what says the deck has one, and the letter is a judgement
-   * Spellbook's editors made per combo rather than one this app derived. Its own words are what
-   * is drawn.
+   * interaction — so the list is what says the deck has one, and beside each is which brackets
+   * allow it, by number: Spellbook's own words for its letters are named after brackets the panel
+   * has since renamed, and are drawn nowhere.
    */
-  it("names each combo found and what its letter means", async () => {
+  it("names each combo found and the brackets that allow it", async () => {
     combosForCards.mockResolvedValue([combo()]);
     vi.mocked(estimateBracket).mockReturnValue(estimate({ floor: 4, combos: [combo()] }));
     wrap(<Harness cards={DECK} />);
@@ -438,9 +445,8 @@ describe("DeckBracket", () => {
     expect(
       within(dialog).getByText("Thassa's Oracle + Demonic Consultation"),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Ruthless — for competitive decks in bracket 4+"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Legal in brackets 4 and 5")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Ruthless/)).toBeNull();
     expect(within(dialog).getByText("Win the game")).toBeInTheDocument();
   });
 
@@ -471,9 +477,8 @@ describe("DeckBracket", () => {
     expect(
       within(dialog).getByText("Kenrith, the Returned King + Sol Ring"),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Powerful — for strong decks in bracket 3+"),
-    ).toBeInTheDocument();
+    // Two cards and a template are three pieces, which no bracket bars.
+    expect(within(dialog).getByText("Legal in brackets 1, 2, 3, 4 and 5")).toBeInTheDocument();
   });
 
   /**
@@ -646,7 +651,7 @@ describe("DeckBracket", () => {
     await userEvent.click(trigger());
     const dialog = await panel();
 
-    await userEvent.click(within(dialog).getByRole("radio", { name: "3 Upgraded" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Bracket 3" }));
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
@@ -756,7 +761,7 @@ describe("BracketAdvisory, drawn without a picker", () => {
         comboState="never"
       />,
     );
-    expect(screen.getByText(/^Set to 2 Core —/)).toBeInTheDocument();
+    expect(screen.getByText(/^Set to bracket 2 —/)).toBeInTheDocument();
     expect(screen.getByText("The cards read as bracket 3 or higher.")).toBeInTheDocument();
     // The four combo states are the advisory's own, whichever surface draws it.
     expect(screen.getByText(/Combo data hasn.t downloaded yet/)).toBeInTheDocument();
@@ -773,7 +778,7 @@ describe("BracketAdvisory, drawn without a picker", () => {
         comboState="read"
       />,
     );
-    fireEvent.click(within(screen.getByRole("radiogroup")).getByRole("radio", { name: "3 Upgraded" }));
+    fireEvent.click(within(screen.getByRole("radiogroup")).getByRole("radio", { name: "Bracket 3" }));
     expect(onBracket).toHaveBeenCalledWith(3);
   });
 });

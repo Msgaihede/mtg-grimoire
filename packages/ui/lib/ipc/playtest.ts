@@ -375,6 +375,8 @@ export interface PlaytestCommanderDamage {
   id: number;
   name: string;
   cardId: string | null;
+  /** The side of that printing it shows, as {@link GameCard.face}. */
+  face: number;
   /** Whose commander it is. */
   player: PlaytestPlayer;
   damage: number;
@@ -647,6 +649,8 @@ export interface PlaytestCardRef {
   id: number;
   name: string;
   cardId: string | null;
+  /** The side of that printing it shows, as {@link GameCard.face}. */
+  face: number;
   /** The ref stands for one of the card's abilities — a trigger to order, a replacement effect
    *  to choose: the ability's words, as the engine gives them. */
   text: string | null;
@@ -668,6 +672,8 @@ export interface PlaytestStackItem {
   id: number;
   name: string;
   cardId: string | null;
+  /** The side of that printing it shows, as {@link GameCard.face}. */
+  face: number;
   seat: PlaytestPlayer;
   ability: boolean;
   /** An ability's words, as the engine gives them. */

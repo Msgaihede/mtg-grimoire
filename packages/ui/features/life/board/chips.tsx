@@ -12,7 +12,7 @@
  * pressed to its border colour. The four strings are written out whole for Tailwind's scan.
  */
 import type { PointerEvent, ReactNode } from "react";
-import { Crown, Minus, Plus, Shield, SkipForward } from "lucide-react";
+import { Crown, Minus, Plus, Shield, SkipForward, UserPlus } from "lucide-react";
 import { FOCUS } from "@/lib/focus";
 import { PRESS_STILL } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,10 @@ const tintTone = (dark: boolean): string => (dark ? TINT_DARK : TINT_LIGHT);
 /** The bright gold of a crown, a monarch's ring and a blessing: the accent lifted to read on
  *  every seat colour and on the dark gap between panels. */
 export const CROWN_GOLD = "oklch(from var(--color-accent) 0.85 0.16 h)";
+
+/** The partner commander's shade, over its seat's colour: the same player's, plainly not their
+ *  primary. */
+export const PARTNER_SHADE = "color-mix(in srgb, black 18%, transparent)";
 
 const CHIP_PRESS =
   "pointer-events-auto inline-flex h-11 shrink-0 cursor-pointer items-center justify-center " +
@@ -148,7 +152,8 @@ export interface CommanderChipProps {
   text: string;
   /** The shield's fill: the top dealer's colour, or `none`. */
   fill: string;
-  badges: { text: string; color: string; lethal: boolean }[];
+  /** A partner's badge follows its primary's, joined to it and in its shade. */
+  badges: { text: string; color: string; lethal: boolean; joined?: "start" | "end" }[];
   zoom: number;
   onOpen: () => void;
 }
@@ -189,15 +194,65 @@ export function CommanderChip({
         {badges.map((badge, k) => (
           <span
             key={k}
-            className="box-border inline-flex h-[22px] min-w-6 items-center justify-center rounded-md px-[5px] leading-none text-accent-fg"
+            className={cn(
+              "box-border inline-flex h-[22px] min-w-6 items-center justify-center rounded-md px-[5px] leading-none text-accent-fg",
+              badge.joined === "start" && "rounded-r-none",
+              badge.joined === "end" && "-ml-1 rounded-l-none",
+              badge.lethal && "relative",
+            )}
             style={{
-              background: badge.color,
+              backgroundColor: badge.color,
+              backgroundImage:
+                badge.joined === "end"
+                  ? `linear-gradient(${PARTNER_SHADE}, ${PARTNER_SHADE})`
+                  : undefined,
               boxShadow: badge.lethal ? "0 0 0 2px var(--color-destructive)" : "none",
             }}
           >
             {badge.text}
           </span>
         ))}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Give a seat a partner commander, from the panel that counts its damage: a plus, and the word
+ * where the number leaves it the room.
+ */
+export function AddPartnerChip({
+  label,
+  word,
+  onPress,
+}: {
+  label: string;
+  word: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onPress}
+      className={cn("group", CHIP_PRESS, "min-w-11 px-0.5", FOCUS)}
+    >
+      <span
+        className={cn(
+          "inline-flex h-[30px] min-w-[30px] items-center justify-center gap-1 rounded-full text-xs font-semibold",
+          word && "px-2",
+          chipTone(false),
+          DIP,
+        )}
+      >
+        {word ? (
+          <>
+            <Plus aria-hidden size={14} strokeWidth={2.5} />
+            Partner
+          </>
+        ) : (
+          <UserPlus aria-hidden size={16} strokeWidth={2.25} />
+        )}
       </span>
     </button>
   );

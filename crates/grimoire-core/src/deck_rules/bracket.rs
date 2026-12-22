@@ -1,7 +1,9 @@
-//! `bracket.ts`: the Commander bracket, estimated — **a floor, an advisory, and never a verdict**.
-//! Game Changers (a column), mass land denial and extra turns (oracle-text greps read a sentence at
-//! a time), and Commander Spellbook's combos (each carrying its editors' `bracket_tag`). The floor
-//! spans 2 to 4: 1 and 5 are an intent only a reader can write down.
+//! `bracket.ts`: the Commander bracket, estimated — **a floor, an advisory, and never a verdict**,
+//! by the rules of 14 December 2026.
+//! Game Changers and the fast mana among them (two columns), mass land denial and extra turns
+//! (oracle-text greps read a sentence at a time), and Commander Spellbook's combos
+//! ([`combo_floor`]). The floor spans 2 to 5: 1 has bracket 2's card limits and differs in intent
+//! alone, which only a reader can write down.
 //!
 //! The TypeScript's three regular expressions are hand-written matchers here (`has_lands`,
 //! `is_table_facing`, `is_turn_denial`), each with a test; JavaScript's `\b` is an ASCII word
@@ -17,6 +19,7 @@ use serde::Serialize;
 #[serde(rename_all = "kebab-case")]
 pub enum ReasonCode {
     GameChangers,
+    FastMana,
     MassLandDenial,
     ExtraTurns,
     Combo,
@@ -24,8 +27,9 @@ pub enum ReasonCode {
 
 impl ReasonCode {
     /// Every code, in the order [`estimate_bracket`] reads its signals.
-    pub const ALL: [ReasonCode; 4] = [
+    pub const ALL: [ReasonCode; 5] = [
         ReasonCode::GameChangers,
+        ReasonCode::FastMana,
         ReasonCode::MassLandDenial,
         ReasonCode::ExtraTurns,
         ReasonCode::Combo,
@@ -39,22 +43,24 @@ impl ReasonCode {
 #[serde(rename_all = "camelCase")]
 pub struct BracketReason {
     pub code: ReasonCode,
-    /// The bracket this rule alone forces: 2, 3 or 4.
+    /// The bracket this rule alone forces: 3, 4 or 5.
     pub floor: i64,
-    /// The Game Changers, the denial, the extra-turn cards, or the combo's cards in Spellbook's
+    /// The Game Changers, the fast mana among them, the denial, the extra-turn cards, or the combo's cards in Spellbook's
     /// order.
     pub cards: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combo: Option<DeckCombo>,
 }
 
-/// `BracketEstimate`: the floor (2–4) and everything it was read from.
+/// `BracketEstimate`: the floor (2–5) and everything it was read from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BracketEstimate {
     pub floor: i64,
     pub game_changers: usize,
     pub game_changer_names: Vec<String>,
+    /// The ones among `game_changer_names` the panel files under permanent fast mana.
+    pub fast_mana_names: Vec<String>,
     pub mass_land_denial: Vec<String>,
     pub extra_turns: Vec<String>,
     /// Combos with `template_count == 0`: the deck definitely has them, and only these feed the
@@ -67,46 +73,57 @@ pub struct BracketEstimate {
     pub reasons: Vec<BracketReason>,
 }
 
-/// `BASE_FLOOR`: where the estimate starts — 2, Core, the bracket a deck that flags nothing reads
-/// as. It is where the maximum starts, not a rule, so it never appears among the reasons.
+/// `BASE_FLOOR`: where the estimate starts — the bracket a deck that flags nothing reads as. It is
+/// where the maximum starts, not a rule, so it never appears among the reasons.
 pub const BASE_FLOOR: i64 = 2;
 
-/// `COMBO_FLOOR`: Spellbook's `bracketTag` as a floor. `E` (for any deck) raises nothing; `B` is
-/// a legality finding rather than a power one, and raises nothing either. `S` and `O` take the
-/// lower of the two brackets Spellbook hedges between.
-pub const COMBO_FLOOR: [(&str, Option<i64>); 7] = [
-    ("R", Some(4)),
-    ("S", Some(3)),
-    ("P", Some(3)),
-    ("O", Some(2)),
-    ("C", Some(2)),
-    ("E", None),
-    ("B", None),
-];
+/// `FAST_MANA`: `cards.game_changer_category` for the panel's *Permanent Fast Mana*.
+const FAST_MANA: &str = "fastmana";
 
-/// `COMBO_FLOOR[tag] ?? null`: a letter's floor, and `None` for `E`, `B` and any letter this
-/// build does not know (a later Spellbook letter raises nothing).
+/// `MASS_LAND_DENIAL_FEATURE`: the feature Spellbook files a combo under when it takes the table's
+/// lands.
+const MASS_LAND_DENIAL_FEATURE: &str = "Mass Land Denial";
+
+/// `comboFloor`: the bracket a combo forces, or `None` where it forces none.
 ///
-/// One oddity is not ported: the TypeScript indexes a plain object, so a tag spelled like an
-/// `Object.prototype` member (`"constructor"`, `"toString"`) reads a function there and poisons
-/// its `Math.max` into `NaN`. Here such a tag is unknown like any other. The ingest admits only
-/// `combos::BRACKET_TAGS`, so neither side can meet one.
-pub fn combo_floor(tag: &str) -> Option<i64> {
-    COMBO_FLOOR
-        .iter()
-        .find(|(letter, _)| *letter == tag)
-        .and_then(|(_, floor)| *floor)
+/// ```text
+/// 5  it produces mass land denial
+/// 4  it is tagged R
+/// 4  it is two pieces, tagged S, P, O or C
+/// -  anything else: E (it wins nothing by itself), B (a legality finding), an unknown letter,
+///    and a combo of three pieces or more
+/// ```
+///
+/// `pieces` is the cards the combo names plus the templates it also needs.
+pub fn combo_floor(tag: &str, pieces: i64, produces: &str) -> Option<i64> {
+    if tag == "B" {
+        return None;
+    }
+    if produces
+        .split('\n')
+        .any(|line| line == MASS_LAND_DENIAL_FEATURE)
+    {
+        return Some(5);
+    }
+    if tag == "R" || (pieces <= 2 && ["S", "P", "O", "C"].contains(&tag)) {
+        return Some(4);
+    }
+    None
 }
 
-/// `comboBrackets`: the brackets a combo belongs in, as the card side draws them — its floor
-/// through 5. `B` is the empty list (banned is not a bracket); `E`, and any unknown letter, all
-/// five (the TypeScript's `?? 1`).
-pub fn combo_brackets(tag: &str) -> Vec<i64> {
+/// `comboBrackets`: the brackets a combo is allowed in, as the card side draws them — its floor
+/// through 5. `B` is the empty list (banned is not a bracket); every other `None` is all five.
+pub fn combo_brackets(tag: &str, pieces: i64, produces: &str) -> Vec<i64> {
     if tag == "B" {
         return Vec::new();
     }
-    let floor = combo_floor(tag).unwrap_or(1);
+    let floor = combo_floor(tag, pieces, produces).unwrap_or(1);
     (1..=5).filter(|n| *n >= floor).collect()
+}
+
+/// A deck combo's pieces: `combo.cards.length + combo.templateCount`.
+fn pieces_of(combo: &DeckCombo) -> i64 {
+    combo.cards.len() as i64 + combo.template_count
 }
 
 /// `estimateBracket`: this deck's bracket floor.
@@ -117,6 +134,7 @@ pub fn combo_brackets(tag: &str) -> Vec<i64> {
 /// given — the caller matched them against the same active rows.
 pub fn estimate_bracket(cards: &[DeckCardRow], combos: &[DeckCombo]) -> BracketEstimate {
     let mut game_changer_names = Vec::new();
+    let mut fast_mana_names = Vec::new();
     let mut mass_land_denial = Vec::new();
     let mut extra_turns = Vec::new();
 
@@ -127,6 +145,10 @@ pub fn estimate_bracket(cards: &[DeckCardRow], combos: &[DeckCombo]) -> BracketE
         }
         if card.game_changer == Some(true) {
             game_changer_names.push(card.name.clone());
+            // A category this database has not synced yet is not counted: low rather than wrong.
+            if card.game_changer_category.as_deref() == Some(FAST_MANA) {
+                fast_mana_names.push(card.name.clone());
+            }
         }
         let text = text_of(card);
         if is_mass_land_denial(&text) {
@@ -146,6 +168,7 @@ pub fn estimate_bracket(cards: &[DeckCardRow], combos: &[DeckCombo]) -> BracketE
 
     let fired = rules_that_fired(
         &game_changer_names,
+        &fast_mana_names,
         &mass_land_denial,
         &extra_turns,
         &definite,
@@ -158,6 +181,7 @@ pub fn estimate_bracket(cards: &[DeckCardRow], combos: &[DeckCombo]) -> BracketE
         floor,
         game_changers: game_changer_names.len(),
         game_changer_names,
+        fast_mana_names,
         mass_land_denial,
         extra_turns,
         combos: definite,
@@ -172,15 +196,17 @@ pub fn estimate_bracket(cards: &[DeckCardRow], combos: &[DeckCombo]) -> BracketE
 /// `rulesThatFired`: every rule that fired, each with the floor it alone forces.
 ///
 /// ```text
-/// 4  ≥ 4 Game Changers · any mass land denial · ≥ 3 extra-turn cards · a combo tagged R
-/// 3  1–3 Game Changers · a combo tagged P or S
-/// 2  any extra-turn card · a combo tagged C or O
+/// 5  ≥ 7 Game Changers · ≥ 4 of them fast mana · any mass land denial
+/// 4  4–6 Game Changers · 1–3 of them fast mana · ≥ 2 extra-turn cards
+/// 3  1–3 Game Changers
 /// ```
 ///
-/// The order is the TypeScript's — the three signals this app always has, then the combos — and
+/// plus [`combo_floor`] for each combo. The order is the TypeScript's — the signals this app always
+/// has, then the combos — and
 /// it matters: [`bracket_warning`] names the first reason.
 fn rules_that_fired(
     game_changer_names: &[String],
+    fast_mana_names: &[String],
     mass_land_denial: &[String],
     extra_turns: &[String],
     combos: &[DeckCombo],
@@ -196,21 +222,26 @@ fn rules_that_fired(
     match game_changer_names.len() {
         0 => {}
         1..=3 => fired.push(reason(ReasonCode::GameChangers, 3, game_changer_names)),
-        _ => fired.push(reason(ReasonCode::GameChangers, 4, game_changer_names)),
+        4..=6 => fired.push(reason(ReasonCode::GameChangers, 4, game_changer_names)),
+        _ => fired.push(reason(ReasonCode::GameChangers, 5, game_changer_names)),
+    }
+
+    match fast_mana_names.len() {
+        0 => {}
+        1..=3 => fired.push(reason(ReasonCode::FastMana, 4, fast_mana_names)),
+        _ => fired.push(reason(ReasonCode::FastMana, 5, fast_mana_names)),
     }
 
     if !mass_land_denial.is_empty() {
-        fired.push(reason(ReasonCode::MassLandDenial, 4, mass_land_denial));
+        fired.push(reason(ReasonCode::MassLandDenial, 5, mass_land_denial));
     }
 
-    match extra_turns.len() {
-        0 => {}
-        1..=2 => fired.push(reason(ReasonCode::ExtraTurns, 2, extra_turns)),
-        _ => fired.push(reason(ReasonCode::ExtraTurns, 4, extra_turns)),
+    if extra_turns.len() >= 2 {
+        fired.push(reason(ReasonCode::ExtraTurns, 4, extra_turns));
     }
 
     for combo in combos {
-        if let Some(floor) = combo_floor(&combo.bracket_tag) {
+        if let Some(floor) = combo_floor(&combo.bracket_tag, pieces_of(combo), &combo.produces) {
             fired.push(BracketReason {
                 combo: Some(combo.clone()),
                 ..reason(ReasonCode::Combo, floor, &combo.cards)
@@ -240,6 +271,12 @@ pub fn describe_reason(reason: &BracketReason) -> String {
     let s = if n == 1 { "" } else { "s" };
     match reason.code {
         ReasonCode::GameChangers => format!("{n} Game Changer{s}: {}", name_list(&reason.cards)),
+        ReasonCode::FastMana => {
+            format!(
+                "{n} fast-mana Game Changer{s}: {}",
+                name_list(&reason.cards)
+            )
+        }
         ReasonCode::MassLandDenial => format!("mass land denial: {}", name_list(&reason.cards)),
         ReasonCode::ExtraTurns => {
             format!("{n} extra-turn card{s}: {}", name_list(&reason.cards))
@@ -397,7 +434,7 @@ mod tests {
             assert_same(&json!(warnings), &case["warnings"], case_name);
             let brackets: Vec<Vec<i64>> = combos
                 .iter()
-                .map(|combo| combo_brackets(&combo.bracket_tag))
+                .map(|combo| combo_brackets(&combo.bracket_tag, pieces_of(combo), &combo.produces))
                 .collect();
             assert_same(&json!(brackets), &case["comboBrackets"], case_name);
         }
@@ -517,17 +554,24 @@ mod tests {
     }
 
     #[test]
-    fn combo_floor_is_total_over_the_seven_letters() {
-        let letters: Vec<&str> = COMBO_FLOOR.iter().map(|(letter, _)| *letter).collect();
-        assert_eq!(letters, crate::combos::BRACKET_TAGS);
-        assert_eq!(combo_floor("R"), Some(4));
-        assert_eq!(combo_floor("E"), None);
-        assert_eq!(combo_floor("Z"), None);
-        assert_eq!(combo_floor("r"), None);
-        assert_eq!(combo_brackets("B"), Vec::<i64>::new());
-        assert_eq!(combo_brackets("E"), [1, 2, 3, 4, 5]);
-        assert_eq!(combo_brackets("R"), [4, 5]);
-        assert_eq!(combo_brackets("constructor"), [1, 2, 3, 4, 5]);
+    fn a_combo_is_read_by_its_letter_its_size_and_what_it_does() {
+        for letter in ["S", "P", "O", "C"] {
+            assert_eq!(combo_floor(letter, 2, "Infinite mana"), Some(4), "{letter}");
+            assert_eq!(combo_floor(letter, 3, "Infinite mana"), None, "{letter}");
+        }
+        assert_eq!(combo_floor("R", 5, "Infinite turns"), Some(4));
+        assert_eq!(combo_floor("E", 2, "Infinite death triggers"), None);
+        assert_eq!(combo_floor("Z", 2, ""), None);
+        assert_eq!(combo_floor("r", 2, ""), None);
+        // The feature is a whole line, whatever the letter, except where the cards are banned.
+        assert_eq!(combo_floor("R", 2, "Lock\nMass Land Denial"), Some(5));
+        assert_eq!(combo_floor("E", 4, "Mass Land Denial"), Some(5));
+        assert_eq!(combo_floor("E", 4, "Near Mass Land Denial"), None);
+        assert_eq!(combo_floor("B", 2, "Mass Land Denial"), None);
+        assert_eq!(combo_brackets("B", 2, ""), Vec::<i64>::new());
+        assert_eq!(combo_brackets("E", 2, ""), [1, 2, 3, 4, 5]);
+        assert_eq!(combo_brackets("S", 2, ""), [4, 5]);
+        assert_eq!(combo_brackets("R", 2, "Mass Land Denial"), [5]);
     }
 
     #[test]
@@ -538,7 +582,13 @@ mod tests {
             .collect();
         assert_eq!(
             words,
-            ["game-changers", "mass-land-denial", "extra-turns", "combo"]
+            [
+                "game-changers",
+                "fast-mana",
+                "mass-land-denial",
+                "extra-turns",
+                "combo"
+            ]
         );
     }
 }

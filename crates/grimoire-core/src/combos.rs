@@ -126,7 +126,7 @@ pub const PHASES: [&str; 5] = ["checking", "downloading", "ingesting", "done", "
 const STATUS_OK: &str = "OK";
 
 /// Spellbook's `BracketTagEnum`, verbatim: Ruthless, Spicy, Powerful, Oddball, Core,
-/// Exhibition, Banned.
+/// Exhibition, Banned. The names are Spellbook's and no surface draws them.
 ///
 /// **A variant wearing anything else is skipped rather than stored**, because the TypeScript
 /// side spells this list as a closed union and a letter it has never heard of would reach a

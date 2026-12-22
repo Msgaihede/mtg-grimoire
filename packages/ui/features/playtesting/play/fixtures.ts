@@ -87,7 +87,14 @@ function dealtBy(
   player: PlaytestPlayer,
   damage: number,
 ): PlaytestCommanderDamage {
-  return { id: commander.id, name: commander.name, cardId: commander.cardId, player, damage };
+  return {
+    id: commander.id,
+    name: commander.name,
+    cardId: commander.cardId,
+    face: commander.face,
+    player,
+    damage,
+  };
 }
 
 function library(n: number): GameCard[] {
@@ -270,7 +277,14 @@ export function attackStep(): TurnFive {
           { id: t.delver.id, players: ["opponent"], targets: [] },
         ],
         targets: [
-          { id: t.jace.id, name: t.jace.name, cardId: t.jace.cardId, text: null, cause: null },
+          {
+            id: t.jace.id,
+            name: t.jace.name,
+            cardId: t.jace.cardId,
+            face: t.jace.face,
+            text: null,
+            cause: null,
+          },
         ],
       },
     },
@@ -337,6 +351,7 @@ export function targetPrompt(): TurnFive {
     id: c.id,
     name: c.name,
     cardId: c.cardId,
+    face: c.face,
     text: null,
     cause: null,
   });
@@ -386,7 +401,14 @@ export function orderTriggersPrompt(): TurnFive {
   const second = gameCard("Delver of Secrets // Insectile Aberration", { power: 1, toughness: 1 });
   const text =
     "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.";
-  const ref = (c: GameCard) => ({ id: c.id, name: c.name, cardId: c.cardId, text, cause: null });
+  const ref = (c: GameCard) => ({
+    id: c.id,
+    name: c.name,
+    cardId: c.cardId,
+    face: c.face,
+    text,
+    cause: null,
+  });
   const order = (index: number, cards: GameCard[]) => ({
     index,
     kind: "OrderTriggers",
@@ -431,7 +453,14 @@ export function orderTriggersPrompt(): TurnFive {
 export function castChoicePrompt(): TurnFive {
   const t = turnFive();
   const giant = gameCard("Bonecrusher Giant // Stomp");
-  const ref = { id: giant.id, name: giant.name, cardId: giant.cardId, text: null, cause: null };
+  const ref = {
+    id: giant.id,
+    name: giant.name,
+    cardId: giant.cardId,
+    face: giant.face,
+    text: null,
+    cause: null,
+  };
   return {
     ...t,
     view: {
@@ -537,6 +566,7 @@ export function withStack(): TurnFive {
           id: counter.id,
           name: counter.name,
           cardId: counter.cardId,
+          face: counter.face,
           seat: "you",
           ability: false,
           text: null,
@@ -553,6 +583,7 @@ export function withStack(): TurnFive {
           id: bolt.id,
           name: bolt.name,
           cardId: bolt.cardId,
+          face: bolt.face,
           seat: "opponent",
           ability: false,
           text: null,
@@ -754,6 +785,7 @@ export function damagePrompt(trample = false): TurnFive {
     id: c.id,
     name: c.name,
     cardId: c.cardId,
+    face: c.face,
     text: null,
     cause: null,
   });
@@ -810,9 +842,14 @@ export function damagePrompt(trample = false): TurnFive {
 /** Scry 3: the top three of the reader's library, any of them kept on top, in order. */
 export function scryPick(): TurnFive {
   const t = turnFive();
-  const cards = t.view.you.libraryCards
-    .slice(0, 3)
-    .map((c) => ({ id: c.id, name: c.name, cardId: c.cardId, text: null, cause: null }));
+  const cards = t.view.you.libraryCards.slice(0, 3).map((c) => ({
+    id: c.id,
+    name: c.name,
+    cardId: c.cardId,
+    face: c.face,
+    text: null,
+    cause: null,
+  }));
   return pickPrompt(t, "ScryChoice", "Opt", {
     purpose: "scry",
     cards,
@@ -835,6 +872,7 @@ export function discardPick(): TurnFive {
     id: c.id,
     name: c.name,
     cardId: c.cardId,
+    face: c.face,
     text: null,
     cause: null,
   }));
@@ -864,6 +902,7 @@ export function keepPick(): TurnFive {
     id: c.id,
     name: c.name,
     cardId: c.cardId,
+    face: c.face,
     text: null,
     cause: null,
   }));
@@ -890,7 +929,14 @@ export function sacrificePick(): TurnFive {
   const t = turnFive();
   const cards = t.view.you.battlefield
     .filter((c) => c.lane === "creature")
-    .map((c) => ({ id: c.id, name: c.name, cardId: c.cardId, text: null, cause: null }));
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      cardId: c.cardId,
+      face: c.face,
+      text: null,
+      cause: null,
+    }));
   return pickPrompt(t, "EffectZoneChoice", "Necrotic Hex", {
     purpose: "sacrifice",
     cards,
@@ -916,6 +962,7 @@ export function castPick(): TurnFive {
     id: c.id,
     name: c.name,
     cardId: c.cardId,
+    face: c.face,
     text: null,
     cause: null,
   }));
@@ -957,6 +1004,7 @@ export function replayStep(): { step: PlaytestStep; start: PlaytestView } {
     id: 9001,
     name: "Lightning Bolt",
     cardId: gameCard("Lightning Bolt").cardId,
+    face: gameCard("Lightning Bolt").face,
     text: null,
     cause: null,
   };
@@ -1136,7 +1184,14 @@ export function fourPlayerAttack(): FourPlayer {
           { id: f.elves.id, players: both, targets: [] },
         ],
         targets: [
-          { id: f.jace.id, name: f.jace.name, cardId: f.jace.cardId, text: null, cause: null },
+          {
+            id: f.jace.id,
+            name: f.jace.name,
+            cardId: f.jace.cardId,
+            face: f.jace.face,
+            text: null,
+            cause: null,
+          },
         ],
       },
     },

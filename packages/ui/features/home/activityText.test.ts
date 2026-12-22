@@ -456,6 +456,13 @@ describe("activityLine — bulk writes and their undo", () => {
     });
   });
 
+  /** `Move 1 to` (issue #1796): part of a stack says how much of it went. */
+  it("counts the copies a partial move carried", () => {
+    expect(
+      entryLine("collection", "move", { from: "Binder", to: "Trades", copies: 1 }, 0),
+    ).toEqual({ text: "Moved 1 × Lightning Bolt", detail: "Binder → Trades" });
+  });
+
   it("says a bulk move in entries, and names where it landed", () => {
     expect(entryLine("collection", "move", { entries: 5, to: "Binder" }, 0, bulk)).toEqual({
       text: "Moved 5 cards to Binder",

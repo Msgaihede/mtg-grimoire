@@ -2772,15 +2772,15 @@ const BRACKET_DECK_SET = 2;
  * first two and cannot reach the third: every deck in it is on Auto. This seed is the third.
  *
  * **What forces the floor to 4** is the `R` combo `4109-1983` — Thrasios plus Consecrated Sphinx
- * — and only that: the deck's two game changers (Rhystic Study, Ancient Tomb) would take it to
- * 3 on their own, so a story can point at the combo as *the* reason and be right. What is
+ * — and the two like it below, never the cards: the deck's two game changers (Rhystic Study, Consecrated Sphinx) would take it to
+ * 3 on their own, so a story can point at a combo as *the* reason and be right. What is
  * deliberately in the deck beside it:
  *
  * * **A possible combo of the same letter** — `4109-2030--17`, Thrasios plus Sol Ring with one
  *   template this app cannot resolve. It sits on its own line and raises **nothing**, which is
  *   the rule that is hardest to believe from a screenshot and easiest to get wrong in code.
- * * **A `P` and a `C`** (Consecrated Sphinx + Jace; Bruna + Gisela), so the list has rows at
- *   three different floors and the *highest* one visibly wins.
+ * * **A `P` and a `C`** (Consecrated Sphinx + Jace; Bruna + Gisela), two cards each and so 4 like
+ *   the `R`: below bracket 4 the rules bar a two-card combo whatever it is for.
  * * **An `E`** (Smuggler's Copter + Ragavan), which is drawn like the rest and counts for
  *   nothing at all.
  * * **Neither of the two `S` combos**, whose cards are simply not here — which is what proves
@@ -2865,10 +2865,11 @@ function bracketMismatchSeed(): FakeDb {
   add(printing("emn", "28"), main, 1); // Gisela, the Broken Blade
   add(printing("kld", "235"), main, 1); // Smuggler's Copter
   add(printing("mh2", "138"), main, 1); // Ragavan, Nimble Pilferer
-  // The two game changers, so the estimate has a *second* signal and the combo is visibly the
-  // one that outranks it — two of them is a floor of 3 on their own.
+  // The second game changer beside the Sphinx, so the estimate has a *second* signal and the combo
+  // is visibly the one that outranks it — two of them is a floor of 3 on their own. Never Ancient
+  // Tomb: it is fast mana, which is a 4 by itself.
   add(printing("pcy", "45"), main, 1); // Rhystic Study
-  add(printing("tmp", "315"), main, 1); // Ancient Tomb
+  add(printing("nph", "57"), main, 1); // Dismember
   // Filler, so the deck is a hundred cards and its own validation has nothing to say. Ordinary
   // Commander staples, none of them in any combo here.
   add(printing("mh2", "267"), main, 1); // Counterspell

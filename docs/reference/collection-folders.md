@@ -3131,9 +3131,20 @@ on a taken grain identically — and the menu exists because a drag-only afforda
 feature, and it is the half a keyboard cannot use. **One command and, since the review of this
 branch, one mutation**: `useSetCollectionFolder` in `packages/ui/features/collection/useCollectionFolders.ts`
 owns the write and the keys it settles, and the two callers pass in nothing but what they do about a
-refusal (the page's banner, the menu's `CardMenuRefusal`). They were two mutations for a day and had
+refusal (the page's banner, the menu's toast). They were two mutations for a day and had
 already drifted — the menu's settled `["decks"]` and the drag's did not, so one gesture left a built
 deck's claims stale or fresh depending on which hand made it.
+
+**`Move 1 to`** (issue #1796, 2026-12-22) moves one copy out of a stack, for a reader pulling a card
+for a trade binder. It stands under `Move to`, which reads **`Move all to`** there, and both words
+appear only where one card's target holds more than one copy (`CardMenuTarget.copies`: a table row's
+quantity, a tile's badge); a single copy keeps `Move to`, and a picked set keeps `Move N cards to` and
+gets no `Move 1 to`. The write is `collection_move_copies` → `move_entry_copies`: `set_entry_folder`'s
+two fences around `take_copies`' split, so the copies that stay keep their row and the one that goes
+adds to the destination's row at the same grain or becomes one. A tile standing for several rows (two
+grades of one printing) asks which row the copy leaves, through `PickCopies`' `one` mode — radios
+rather than ticks. Its feed line is a `move` carrying `copies` (`Moved 1 × Sol Ring`), and like every
+single move it offers no undo. The light app's copy sheet still moves whole rows.
 
 ## The importer's fold, and what it was
 

@@ -48,7 +48,7 @@ Validation is decided in TypeScript on the page (the core's port, below, is held
 
 ### Commander Bracket Estimation
 - `estimateBracket` calculates a **floor**, never an absolute bracket.
-- Commander bracket rules are formulated as negative prohibitions (e.g., Bracket 2 may not run mass land denial; Bracket 3 may run at most three Game Changers).
+- Commander bracket rules are formulated as negative prohibitions (e.g., Bracket 4 may not run mass land denial; Bracket 3 may run at most three Game Changers, none of them fast mana).
 - The estimation computes the lowest bracket that does not prohibit any card in the deck list. Full specifications are documented in [commander-brackets.md](commander-brackets.md).
 
 ---

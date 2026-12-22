@@ -847,7 +847,17 @@ the command zone, another spell on the stack), and `targetPlayers`. They are rea
 named by the face it shows, so every face of a card of several faces is read as the card
 (`card_names`, issue #1144): a Pathway or a Bala Ged Recovery played as its back face keeps its
 printing, and a commander on its back face is still the commander — its tax, its tile, its way back
-to the command zone.
+to the command zone. A face named as another card of that seat's deck is not read so: the name is the other
+card's (Demonic Tutor beside Emeritus of Woe, issue #1798).
+
+**A card is drawn by the side it shows** (`face`, issue #1804). Beside every `cardId` the table
+draws from — `GameCard`, `PlaytestCardRef`, `PlaytestStackItem`, `PlaytestCommanderDamage` — is the
+side of that printing, as `cardImageUrl` takes it: 1 for the back of a transforming or a modal
+double-faced card, 0 for everything else, a split card, an adventure and a token's printing
+included (`cards::back_name`, `picture_of`). It was not sent at first, and the board asked for the
+front of every card, so a transformed Liliana had her planeswalker's name and loyalty under the
+healer's picture. The side is read off the shown face's name, as the printing is: phase's
+`transformed` is not set on a modal card played by its back.
 
 **Emblems are on the wire, the game's and only the game's** (issue #1333, 2026-10-21). Each
 `PlaytestSeat` carries `emblems`, every emblem in the command zone that seat controls (CR 114.2),

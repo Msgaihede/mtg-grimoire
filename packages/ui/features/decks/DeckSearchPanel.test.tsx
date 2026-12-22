@@ -1182,7 +1182,7 @@ describe("DeckSearchPanel", () => {
     const { container } = await openPanel();
     const crowned = await screen.findByRole("button", { name: "Rhystic Study" });
 
-    const marks = screen.getAllByLabelText("Game Changer");
+    const marks = screen.getAllByLabelText("Game Changer: Resource Advantage");
     expect(marks).toHaveLength(1);
     const tiles = [...container.querySelectorAll(`[${DND_SOURCE_ATTR}]`)];
     expect(tiles).toHaveLength(2);

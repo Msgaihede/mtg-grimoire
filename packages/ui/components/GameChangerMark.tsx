@@ -1,13 +1,8 @@
 import type { SVGProps } from "react";
 import { Crown } from "lucide-react";
 import { useTooltip } from "@/components/tooltip/useTooltip";
+import { gameChangerHint, gameChangerLabel } from "@/lib/gameChangers";
 import { cn } from "@/lib/utils";
-
-/** The fact, in as few words as a screen reader can be asked to hear it. */
-export const GAME_CHANGER_LABEL = "Game Changer";
-
-/** The same fact with room to explain itself, for a pointer that has stopped over the glyph. */
-export const GAME_CHANGER_HINT = "Game Changer: counts toward the Commander bracket";
 
 /**
  * A game changer, as a crown standing on its own.
@@ -70,8 +65,11 @@ export const GAME_CHANGER_HINT = "Game Changer: counts toward the Commander brac
  * beside a card would be describing the icon rather than the card, and announcing the whole
  * sentence beside forty of them would be worse than either. The tooltip is what a pointer gets on
  * hover, where there is room to say *which* rules count it — bound `describes: false`, since
- * {@link GAME_CHANGER_LABEL} already names the glyph and a wired `aria-describedby` would repeat
- * it. The same split `FinishMark` makes, for the same reason.
+ * the label already names the glyph and a wired `aria-describedby` would repeat it. The same split
+ * `FinishMark` makes, for the same reason.
+ *
+ * Both carry the card's **category** (`Game Changer: Tutors`) when the caller passes `name` — in
+ * words only, so the glyph is the same crown for all five (issue #1801).
  *
  * ## The mark names itself; it does not hide itself
  *
@@ -91,19 +89,27 @@ export const GAME_CHANGER_HINT = "Game Changer: counts toward the Commander brac
  * crown was two pixels of gold on a 340px card. The `, 1` fallback keeps it exactly where it is
  * anywhere the variable is not set, which is what `SearchPage`'s rows get.
  */
-export function GameChangerMark({ className }: { className?: string }) {
+export function GameChangerMark({
+  name,
+  className,
+}: {
+  /** The card's name, which is what its category is looked up by. Absent for a crown that stands
+   *  for no card in particular (a generated widget's), which says the bare fact. */
+  name?: string;
+  className?: string;
+}) {
   const tip = useTooltip();
   return (
     <Crown
       role="img"
-      aria-label={GAME_CHANGER_LABEL}
+      aria-label={gameChangerLabel(name)}
       // `TooltipBinding`'s four handlers are typed against `HTMLElement`, because every other
       // anchor in the app is one; a lucide glyph is an `<svg>`, so the event objects the browser
       // actually delivers here carry an `SVGSVGElement` `currentTarget` — which has every DOM
       // method `TooltipProvider` calls on it (`getBoundingClientRect`, `isConnected`,
       // `setAttribute`, `contains`), just not under the `HTMLElement` type. The cast says only
       // that; it changes nothing about which events fire.
-      {...(tip(GAME_CHANGER_HINT, { describes: false }) as SVGProps<SVGSVGElement>)}
+      {...(tip(gameChangerHint(name), { describes: false }) as SVGProps<SVGSVGElement>)}
       className={cn(
         "inline-block size-[calc(0.75rem*var(--mark-scale,1))] shrink-0 text-accent",
         className,

@@ -182,16 +182,12 @@ pub const AUTO_CATEGORY: i64 = 0;
 /// extra turns, the combo tables); the rule that turns them into a bracket floor is a
 /// conclusion and lives in `packages/ui/features/decks/validation/bracket.ts`.
 ///
-/// **`0` is not "bracket 0" and the estimate never answers `5`.** The two are unrelated
-/// absences that read alike: this sentinel says the reader has not answered, while the
-/// estimator's refusal to reach 5 is a fact about the rules — brackets 4 and 5 have identical
-/// *deck* restrictions and what separates them is an intent no card list shows. A deck can
-/// still be *set* to 5 by hand, which is exactly why the column takes it and the estimate does
-/// not produce it.
+/// **`0` is not "bracket 0".** This sentinel says the reader has not answered; the estimate is
+/// another number and never this one.
 pub const AUTO_BRACKET: i64 = 0;
 
 /// The highest bracket the Commander Format Panel publishes, and the top of what
-/// [`valid_bracket`] accepts. `5` is cEDH.
+/// [`valid_bracket`] accepts.
 const MAX_BRACKET: i64 = 5;
 
 /// What [`update_deck`] says when it is handed a number that is not a bracket.
@@ -3755,7 +3751,7 @@ fn record_deck_edit(
     }
     // `bracket`, and the **number** rather than a word — `format`'s rule two dozen lines up, for
     // its reason: `auditText.ts` is the only thing that words a history row, and it is the only
-    // place that knows `4` from "Optimized". `0` on either side is Auto, which that file words
+    // place that puts a number into words. `0` on either side is Auto, which that file words
     // as the app's own estimate standing.
     //
     // Read off `patch` rather than off a [`DeckResolved`] field, unlike `name`, `format` and
@@ -4815,11 +4811,11 @@ pub fn commander_identities(conn: &Connection) -> Result<Vec<DeckCommanderIdenti
     Ok(out)
 }
 
-/// One card of a deck as the bracket estimator reads it — **five fields, and there is no sixth.**
+/// One card of a deck as the bracket estimator reads it — **six fields, and there is no seventh.**
 ///
 /// `packages/ui/features/decks/validation/bracket.ts` is the whole of the audience: `estimateBracket`
 /// filters on [`Self::category_active`], dedupes on [`Self::name`], counts
-/// [`Self::game_changer`], and its `textOf` reads [`Self::oracle_text`] and [`Self::faces`]. That
+/// [`Self::game_changer`] and the fast mana in [`Self::game_changer_category`], and its `textOf` reads [`Self::oracle_text`] and [`Self::faces`]. That
 /// is every field it touches, so this row is its input exactly and not a narrowed [`DeckCardRow`]
 /// — which carries thirty-odd columns and a price expression per card, none of which a bracket
 /// estimate has any use for.
@@ -4837,6 +4833,8 @@ pub struct BracketCardRow {
     /// [`crate::import::ImportMatch::game_changer`]'s rule, and the estimator's own comment says
     /// a card it knows nothing about must not be counted in either direction.
     pub game_changer: bool,
+    /// `cards.game_changer_category` ([`DeckCardRow::game_changer_category`]).
+    pub game_changer_category: Option<String>,
     pub oracle_text: Option<String>,
     /// `cards.faces`, a JSON array, **carried as its raw string**: the estimator's `textOf`
     /// parses it and treats a blob it cannot read as no faces at all, which is a rule about a
@@ -6695,6 +6693,10 @@ pub struct DeckCardRow {
     /// Tiny Leaders' per-face MV cap and DFC commander fronts both read them.
     pub faces: Option<String>,
     pub game_changer: Option<bool>,
+    /// `cards.game_changer_category` (corpus schema 11): which of the panel's groups a Game Changer
+    /// is in, and `None` on any other card, on an orphan, and on a Game Changer whose row
+    /// has not been synced since Scryfall published it.
+    pub game_changer_category: Option<String>,
     /// The finishes this printing **is sold in**, as the JSON array `cards.finishes` stores —
     /// a fact about the object, and the list a reader may pick [`DeckCardRow::finish`] from.
     ///
@@ -6897,7 +6899,9 @@ fn deck_card_select(marketplace: crate::sorting::Marketplace) -> String {
             -- — a Sol Ring reading as colourless-identity, a Bolt's R reading as a mana source
             -- — with every field still holding a string of legal colour letters and nothing
             -- anywhere going red.
-            c.produced_mana
+            c.produced_mana,
+            -- 37, last, for the reason written above `dc.finish`.
+            c.game_changer_category
        FROM deck_cards dc
        JOIN deck_categories cat ON cat.id = dc.category_id
        LEFT JOIN deck_labels t ON t.id = dc.label_id
@@ -7033,6 +7037,8 @@ fn read_deck_cards(
                 // wrong index is hardest to see, because `colors` at 21 and `color_identity`
                 // at 22 hold strings of the same letters. See the column's own comment.
                 produced_mana: r.get(36)?,
+                // 37, after it, for the same reason.
+                game_changer_category: r.get(37)?,
                 // Filled by `attribute_owned`, once the claims are known.
                 owned_quantity: 0,
             })
@@ -8089,7 +8095,7 @@ pub struct DeckBracketRead {
 /// **`SELECT DISTINCT`, because the estimator dedupes by name anyway.** A card in two piles, or
 /// as a foil row beside a regular one, is two `deck_cards` rows saying one thing about a bracket
 /// — and this read ships oracle text for every deck on the page at once (measured on the dev
-/// database: 397 distinct cards across 4 decks, 59 KB of text). The `ORDER BY` names all four
+/// database: 397 distinct cards across 4 decks, 59 KB of text). The `ORDER BY` names all five
 /// selected columns rather than the name alone, so two runs over one database cannot answer in
 /// two different orders even where a name is carried by rows that differ.
 ///
@@ -8097,12 +8103,12 @@ pub struct DeckBracketRead {
 /// denormalized name and contributes no text, which is the honest reading — nothing is known
 /// about a card that is not there.
 const BRACKET_CARDS_SQL: &str = "
-SELECT DISTINCT dc.name, c.game_changer, c.oracle_text, c.faces
+SELECT DISTINCT dc.name, c.game_changer, c.game_changer_category, c.oracle_text, c.faces
   FROM deck_cards dc
   JOIN deck_categories cat ON cat.id = dc.category_id
   LEFT JOIN cards c ON c.id = dc.card_id
  WHERE dc.deck_id = ?1 AND dc.variant = 'live' AND cat.is_active = 1
- ORDER BY dc.name, c.game_changer, c.oracle_text, c.faces";
+ ORDER BY dc.name, c.game_changer, c.game_changer_category, c.oracle_text, c.faces";
 
 /// The printings the combo matcher is asked about — **the same pile [`BRACKET_CARDS_SQL`]
 /// reads**, deduped, which is `DeckBracket.tsx:117-121` in SQL.
@@ -8153,8 +8159,9 @@ pub fn bracket_reads(conn: &Connection, deck_ids: &[i64]) -> Result<Vec<DeckBrac
                     // `Option<bool>` and then `false`, for the reason on the field itself: the
                     // column is nullable and the LEFT JOIN can leave it absent besides.
                     game_changer: r.get::<_, Option<bool>>(1)?.unwrap_or(false),
-                    oracle_text: r.get(2)?,
-                    faces: r.get(3)?,
+                    game_changer_category: r.get(2)?,
+                    oracle_text: r.get(3)?,
+                    faces: r.get(4)?,
                     // A literal rather than `cat.is_active`, which the `WHERE` has already
                     // pinned to 1. See the field's own doc for why it is carried at all.
                     category_active: true,
@@ -17858,6 +17865,7 @@ mod tests {
             rarity: Some("common".to_owned()),
             faces: None,
             game_changer: Some(false),
+            game_changer_category: None,
             finishes: Some(r#"["nonfoil","foil"]"#.to_owned()),
             ever_uncommon: false,
             unit_price: Some(400.0),
@@ -17888,7 +17896,8 @@ mod tests {
                 "colors": "R", "colorIdentity": "R",
                 "legalities": "{\"modern\":\"legal\"}", "power": null, "toughness": null,
                 "layout": "normal", "rarity": "common", "faces": null,
-                "gameChanger": false, "finishes": "[\"nonfoil\",\"foil\"]",
+                "gameChanger": false, "gameChangerCategory": null,
+                "finishes": "[\"nonfoil\",\"foil\"]",
                 "everUncommon": false, "unitPrice": 400.0, "finish": "foil",
                 "promoTypes": "[\"surgefoil\"]",
                 "producedMana": "",
@@ -19203,28 +19212,29 @@ mod tests {
         );
     }
 
-    /// **The five fields, each read off the column the estimator's own reader wants** — and the
+    /// **The six fields, each read off the column the estimator's own reader wants** — and the
     /// orphan is the reason `name` is `deck_cards.name`: its printing has left `cards`, so
     /// `c.name` would be NULL and this read would fail rather than answer a row the editor
     /// still draws. `game_changer` is `false` for the same row for the same reason: nothing is
     /// known about a card that is not there, and a NULL must not be counted in either direction.
     #[test]
-    fn the_bracket_read_carries_the_five_fields_the_estimator_reads() {
+    fn the_bracket_read_carries_the_six_fields_the_estimator_reads() {
         let conn = seeded();
         conn.execute_batch(
             r#"INSERT INTO cards (id,oracle_id,name,set_code,collector_number,lang,layout,
-                    rarity,mana_cost,cmc,type_line,oracle_text,faces,game_changer,raw)
+                    rarity,mana_cost,cmc,type_line,oracle_text,faces,game_changer,
+                    game_changer_category,raw)
                VALUES
                  ('rhystic','o3','Rhystic Study','pcy','45','en','normal','common','{2}{U}',3.0,
                   'Enchantment',
                   'Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.',
-                  NULL,1,'{}'),
+                  NULL,1,'advantage','{}'),
                  ('valki','o4','Valki, God of Lies','khm','113','en','modal_dfc','mythic',
                   '{1}{B}',2.0,'Legendary Creature — God',NULL,
                   '[{"oracle_text":"When Valki enters the battlefield, each opponent reveals their hand."}]',
-                  0,'{}'),
+                  0,NULL,'{}'),
                  ('ghost','o5','Ghost Printing','lea','999','en','normal','common','{G}',1.0,
-                  'Creature — Spirit','Boo.',NULL,1,'{}');"#,
+                  'Creature — Spirit','Boo.',NULL,1,'combo','{}');"#,
         )
         .unwrap();
         let deck = create_deck(&conn, &input("Stax", "commander")).unwrap();
@@ -19252,6 +19262,7 @@ mod tests {
             rhystic.game_changer,
             "the column says 1, so the field says true"
         );
+        assert_eq!(rhystic.game_changer_category.as_deref(), Some("advantage"));
         assert!(rhystic
             .oracle_text
             .as_deref()
@@ -19282,6 +19293,7 @@ mod tests {
             "an orphaned row knows nothing about itself"
         );
         assert_eq!(ghost.faces, None);
+        assert_eq!(ghost.game_changer_category, None);
         assert!(
             !ghost.game_changer,
             "a NULL `game_changer` is `false`, never `true` and never a failure"

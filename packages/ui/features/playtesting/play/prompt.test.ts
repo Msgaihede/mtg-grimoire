@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PlaytestCause, PlaytestOption, PlaytestPrompt } from "@/lib/ipc";
+import { gameCard } from "../table/fixtures";
 import {
+  cardOfRef,
   distinctOptions,
   optionCards,
   optionDetail,
@@ -58,19 +60,12 @@ describe("optionLabel", () => {
     expect(promptTitle("ManaPayment")).toBe("Pay the mana");
     expect(promptHelp("ManaPayment")).toBe("Tap sources on the table, or pay");
     const asked = { kind: "ManaSourceSelection" };
-    const petal = { id: 9, name: "Lotus Petal", cardId: null, text: null, cause: null };
+    const petal = { id: 9, name: "Lotus Petal", cardId: null, face: 0, text: null, cause: null };
     expect(
-      optionLabel(
-        option({ kind: "ActivateManaSource", label: "Green", cards: [petal] }),
-        asked,
-      ),
+      optionLabel(option({ kind: "ActivateManaSource", label: "Green", cards: [petal] }), asked),
     ).toEqual({ text: "Add green mana", hint: "Lotus Petal" });
-    expect(optionLabel(option({ kind: "BackToManaPayment" }), asked).text).toBe(
-      "Pay another way",
-    );
-    expect(optionLabel(option({ kind: "PassPriority" }), { kind: "ManaPayment" }).text).toBe(
-      "Pay",
-    );
+    expect(optionLabel(option({ kind: "BackToManaPayment" }), asked).text).toBe("Pay another way");
+    expect(optionLabel(option({ kind: "PassPriority" }), { kind: "ManaPayment" }).text).toBe("Pay");
     expect(
       pickableCards({
         kind: "ManaSourceSelection",
@@ -91,7 +86,7 @@ describe("optionLabel", () => {
   const target = { kind: "TargetSelection" };
 
   it("names a target by its card or its player", () => {
-    const card = { id: 1, name: "Ragavan", cardId: null, text: null, cause: null };
+    const card = { id: 1, name: "Ragavan", cardId: null, face: 0, text: null, cause: null };
     expect(optionLabel(option({ cards: [card] }), target).text).toBe("Ragavan");
     expect(optionLabel(option({ players: ["opponent"] }), target).text).toBe("Opponent");
     expect(optionLabel(option({ players: ["you"] }), target).text).toBe("You");
@@ -106,7 +101,7 @@ describe("optionLabel", () => {
   it("names a spell's new target, and keeping its targets (issue #1520)", () => {
     const retarget = { kind: "RetargetChoice" };
     const answer = (over: Partial<PlaytestOption>) => option({ kind: "RetargetSpell", ...over });
-    const card = { id: 7, name: "Grizzly Bears", cardId: null, text: null, cause: null };
+    const card = { id: 7, name: "Grizzly Bears", cardId: null, face: 0, text: null, cause: null };
     expect(promptTitle("RetargetChoice")).toBe("Choose a new target");
     expect(optionLabel(answer({ cards: [card] }), retarget).text).toBe("Grizzly Bears");
     expect(optionLabel(answer({ players: ["opponent3"] }), retarget, 3).text).toBe("Opponent 3");
@@ -157,7 +152,7 @@ describe("optionLabel", () => {
         kind: "CastAdventure",
         label: "Stomp",
         cost: null,
-        cards: [{ id: 1, name: "B", cardId: null, text: null, cause: null }],
+        cards: [{ id: 1, name: "B", cardId: null, face: 0, text: null, cause: null }],
       }),
       { kind: "CastChoice" },
     );
@@ -170,6 +165,7 @@ describe("answers told apart by their kind", () => {
     id: name.length,
     name,
     cardId: null,
+    face: 0,
     text,
     cause: null,
   });
@@ -285,6 +281,7 @@ describe("an order of triggers", () => {
     id,
     name,
     cardId: null,
+    face: 0,
     text,
     cause: null,
   });
@@ -335,6 +332,7 @@ describe("triggers of one ability", () => {
     id,
     name: "Soul Warden",
     cardId: null,
+    face: 0,
     text: soulWarden,
     cause,
   });
@@ -417,6 +415,7 @@ describe("a replacement effect", () => {
       id: 4,
       name: "Doubling Season",
       cardId: null,
+      face: 0,
       text: "Twice that many.",
       cause: null,
     };
@@ -430,8 +429,8 @@ describe("a replacement effect", () => {
 
 describe("pickableCards", () => {
   it("makes each one-card answer its card, the first answer keeping a card twice named", () => {
-    const a = { id: 1, name: "A", cardId: null, text: null, cause: null };
-    const b = { id: 2, name: "B", cardId: null, text: null, cause: null };
+    const a = { id: 1, name: "A", cardId: null, face: 0, text: null, cause: null };
+    const b = { id: 2, name: "B", cardId: null, face: 0, text: null, cause: null };
     const picks = pickableCards({
       kind: "TargetSelection",
       source: null,
@@ -461,7 +460,14 @@ describe("pickableCards", () => {
   });
 
   it("leaves a card standing for one of its abilities to the panel", () => {
-    const effect = { id: 1, name: "A", cardId: null, text: "Twice that many.", cause: null };
+    const effect = {
+      id: 1,
+      name: "A",
+      cardId: null,
+      face: 0,
+      text: "Twice that many.",
+      cause: null,
+    };
     const picks = pickableCards({
       kind: "ReplacementChoice",
       source: null,
@@ -480,6 +486,15 @@ describe("pickableCards", () => {
       options: [option({ index: 0, kind: "ChooseReplacement", cards: [effect] })],
     });
     expect(picks.size).toBe(0);
+  });
+});
+
+describe("cardOfRef", () => {
+  it("draws a card that is not on the table by the side its ref shows (issue #1804)", () => {
+    const ref = { id: 9001, name: "Sword of the Realms", cardId: "print-halvar", face: 1 };
+    expect(cardOfRef(ref, [])).toMatchObject({ cardId: "print-halvar", face: 1 });
+    const front = gameCard("Halvar, God of Battle", { id: ref.id, cardId: "print-halvar" });
+    expect(cardOfRef(ref, [front])).toBe(front);
   });
 });
 

@@ -486,6 +486,7 @@ export function DeckCardFace({
           // corpus says nothing either way — so the coercion is what keeps a `null` off a prop
           // whose two states are *crowned* and *not*.
           gameChanger={card.gameChanger === true}
+          cardName={card.name}
           // The fifth per-card fact, folded into this tag rather than drawn beside it — there was
           // no corner left, and `CardMarks.tsx`'s census and its 11px overflow measurement are
           // the argument. A card that is both a game changer and noted draws both glyphs and the

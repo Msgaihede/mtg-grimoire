@@ -77,7 +77,8 @@ describe("nextComboOffset", () => {
 
 describe("the brackets, as a range and as a sentence", () => {
   it("says a contiguous run by its ends, and a banned combo in words", () => {
-    expect(bracketRange([2, 3, 4, 5])).toBe("2–5");
+    expect(bracketRange([4, 5])).toBe("4–5");
+    expect(bracketRange([5])).toBe("5");
     expect(bracketRange([])).toBe("Not legal");
     expect(bracketSentence([4, 5])).toBe("Legal in brackets 4 and 5");
     expect(bracketSentence([5])).toBe("Legal in bracket 5");

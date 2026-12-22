@@ -6,6 +6,7 @@ import { ManaText } from "@grimoire/ui/components/ManaText";
 import {
   bracketRange,
   bracketSentence,
+  cardComboBrackets,
   COMBOS_AS_OF,
   COMBOS_NO_ORACLE_CARD,
   COMBOS_PAGE_SIZE,
@@ -18,8 +19,6 @@ import {
   ownedSummary,
   splitLines,
 } from "@grimoire/ui/features/card/combos";
-import { COMBO_TAG } from "@grimoire/ui/features/decks/DeckBracket";
-import { comboBrackets } from "@grimoire/ui/features/decks/validation/bracket";
 import { count, plural } from "@grimoire/ui/lib/counts";
 import { FOCUS_INSET } from "@grimoire/ui/lib/focus";
 import { ipc, ipcError, type CardCombo, type ComboStatus } from "@grimoire/ui/lib/ipc";
@@ -171,7 +170,7 @@ export function CombosSection({ oracleId }: { oracleId: string | null }) {
 function ComboItem({ combo, oracleId }: { combo: CardCombo; oracleId: string | null }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const brackets = comboBrackets(combo.bracketTag);
+  const brackets = cardComboBrackets(combo);
   const names = otherPieces(combo, oracleId)
     .map((piece) => piece.name)
     .join(" + ");
@@ -239,7 +238,6 @@ function ComboDetail({
   combo: CardCombo;
   brackets: readonly number[];
 }) {
-  const tag = COMBO_TAG[combo.bracketTag];
   return (
     <div id={id} className="flex flex-col gap-3 px-2 pb-3 pt-1">
       {/* Three to a row at 360px — a 96px frame is the size a thumb can still tell two cards
@@ -264,9 +262,8 @@ function ComboDetail({
           </li>
         ))}
       </ul>
-      {/* The brackets in words and Spellbook's own classification, each one text node. */}
+      {/* The brackets in words, one text node. */}
       <p className="text-sm">{bracketSentence(brackets)}</p>
-      <p className="text-xs text-dim">{`${tag.name} — ${tag.forces}`}</p>
       <Lines title="Prerequisites" lines={splitLines(combo.easyPrerequisites)} />
       <Lines title="Notable prerequisites" lines={splitLines(combo.notablePrerequisites)} />
       <Lines title="Steps" lines={splitLines(combo.description)} ordered />

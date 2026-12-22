@@ -439,13 +439,14 @@ export function pickableCards(prompt: PlaytestPrompt | null): Map<number, number
  * in a library being searched, a spell on the stack.
  */
 export function cardOfRef(
-  ref: Pick<PlaytestCardRef, "id" | "name" | "cardId">,
+  ref: Pick<PlaytestCardRef, "id" | "name" | "cardId" | "face">,
   table: readonly GameCard[],
 ): GameCard {
   return (
     table.find((c) => c.id === ref.id) ?? {
       id: ref.id,
       cardId: ref.cardId,
+      face: ref.face,
       name: ref.name,
       typeLine: "",
       lane: "other",

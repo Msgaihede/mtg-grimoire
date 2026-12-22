@@ -142,6 +142,13 @@ export interface CardMenuTarget {
    */
   entryIds?: readonly number[];
   /**
+   * How many copies the rows behind this target hold together — a table row's quantity, a wall
+   * tile's badge. Set beside {@link entryId} or {@link entryIds} and read by `moveItems` alone:
+   * above one, the menu offers `Move 1 to` under `Move all to` (issue #1796). Absent is a surface
+   * that does not count, and gets the whole move only.
+   */
+  copies?: number;
+  /**
    * The `wishlist_entries` row this target **is**, where the surface is the wishlist — one wish,
    * drawn as one tile or one table row. The wishlist's half of {@link entryId}, read by **Tags…**
    * alone (issue #1398): the wishlist's other writes are its own controls, not this menu's.
@@ -290,6 +297,19 @@ export interface CardMenuDeps {
    * card; absent, the receipt counts instead.
    */
   moveToFolder?: (entryId: number, folderId: number | null, name?: string) => void;
+  /**
+   * Move **one copy** out of a stack and leave the rest where it is — `Move 1 to` (issue #1796).
+   * {@link moveToFolder}'s fences and merge; the row is built only where the target says its stack
+   * holds more than one ({@link CardMenuTarget.copies}).
+   */
+  moveOneCopy?: (entryId: number, folderId: number | null, name: string) => void;
+  /**
+   * Ask which row the one copy comes out of, then move it — {@link pickCopies}' question for
+   * `Move 1 to`, where a tile stands for several entries (an NM copy and a played one). A surface
+   * that wires no such question gets no `Move 1 to` on such a tile: choosing for the reader is the
+   * answer {@link pickCopies} exists to avoid.
+   */
+  pickOneCopy?: (entryIds: readonly number[], folderId: number | null) => void;
   /**
    * Aim a card at a **deck's** group — the one destination in the collection's cabinet that is
    * not a folder write.
@@ -691,7 +711,7 @@ export function buildCardMenu(target: CardMenuTarget, deps: CardMenuDeps): MenuI
     // as one question — where does this card go — asked of a card the reader does not have yet
     // and of one they do. Absent entirely on every surface that cannot name a row; see
     // {@link CardMenuTarget.entryId} for why that is an absence rather than a greyed row.
-    ...toItems(moveItem(rows, deps)),
+    ...moveItems(rows, deps),
     // Ruled off from the two filing rows above it, because it is a different question about the
     // same cardboard: those two say where a copy *goes*, these say what it *is* and whether it is
     // still kept. Built as a group so the rule arrives with its rows — a separator with nothing
@@ -911,7 +931,54 @@ function collectionRow(onSelect: () => void): MenuAction {
 }
 
 /**
+ * The filing rows for cardboard the reader already has: the whole move, and beneath it `Move 1 to`
+ * where one card's stack holds more than one copy (issue #1796).
+ *
+ * **One card only.** A picked set is several stacks, and "one of each" and "one of them" are both
+ * readings of `Move 1 to` there; `Move N cards to` is the row a set gets.
+ */
+function moveItems(rows: readonly CardMenuTarget[], deps: CardMenuDeps): MenuItem[] {
+  const whole = moveItem(rows, deps);
+  if (whole === null) return [];
+  const one = isStack(rows) ? moveOneItem(rows[0], deps) : null;
+  return [whole, ...toItems(one)];
+}
+
+/** One card whose rows hold more than one copy between them — what splits `Move to` into
+ *  `Move all to` and `Move 1 to`. */
+function isStack(rows: readonly CardMenuTarget[]): boolean {
+  return rows.length === 1 && (rows[0].copies ?? 1) > 1;
+}
+
+/**
+ * `Move 1 to` — {@link moveItem}'s cabinet for a single copy of the stack.
+ *
+ * One entry is the write; several is {@link CardMenuDeps.pickOneCopy}'s question, because which
+ * grade or language leaves is the reader's to say.
+ */
+function moveOneItem(target: CardMenuTarget, deps: CardMenuDeps): MenuItem | null {
+  const { moveOneCopy, pickOneCopy } = deps;
+  const entryIds = movableEntryIds([target]);
+  const press =
+    entryIds.length === 1
+      ? moveOneCopy &&
+        ((folderId: number | null) => moveOneCopy(entryIds[0], folderId, target.name))
+      : pickOneCopy && ((folderId: number | null) => pickOneCopy(entryIds, folderId));
+  if (press === undefined) return null;
+  return {
+    kind: "submenu",
+    id: "move-one-to",
+    label: "Move 1 to",
+    Icon: FolderInput,
+    items: buildCollectionTargetItems(userFolders(deps.collectionFolders), press),
+  };
+}
+
+/**
  * "Move to" — the same cabinet as "Add to → Collection", asked of a copy the reader already has.
+ *
+ * **It reads `Move all to` over a stack** ({@link isStack}), because `Move 1 to` stands under it
+ * there and the pair has to say which is which. A single copy keeps the plain words.
  *
  * **Three things have to be true for it to exist at all**, and each absence means the same
  * thing: the surface has no row to move ({@link CardMenuTarget.entryId} or
@@ -942,7 +1009,11 @@ function moveItem(rows: readonly CardMenuTarget[], deps: CardMenuDeps): MenuItem
     // The count is of **entries**, which is what it has always been — one row of
     // `collection_entries` is one thing the write addresses, and it is the only unit either side
     // of this row agrees on (an entry may hold four copies, and a tile may hold three entries).
-    label: entryIds.length > 1 ? `Move ${manyCards(entryIds.length)} to` : "Move to",
+    label: isStack(rows)
+      ? "Move all to"
+      : entryIds.length > 1
+        ? `Move ${manyCards(entryIds.length)} to`
+        : "Move to",
     Icon: FolderInput,
     items: buildCollectionTargetItems(folders, (folderId) => {
       /**

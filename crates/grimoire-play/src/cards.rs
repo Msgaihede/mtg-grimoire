@@ -285,17 +285,52 @@ pub fn face_names(card: &CardFacts) -> Vec<String> {
     }
 }
 
-/// The deck's own card database: every face of every card in it, and the extra cards a game
+/// The name of `card`'s back face, for a card printed on two sides (CR 712.1): a transforming or a
+/// modal double-faced card. `None` for a card whose faces share one side — a split card, an
+/// adventure, a flip card (CR 710) — since its one picture shows them all.
+pub fn back_name(card: &CardFacts) -> Option<&str> {
+    let two_sided = matches!(
+        card.layout.as_deref().map(engine_layout),
+        Some("transform" | "modal_dfc")
+    );
+    (two_sided && is_multi(card)).then(|| card.faces[1].name.as_str())
+}
+
+/// The game's own card database: every face of every card in it, and the extra cards a game
 /// needs beside them (`extra`, already in the export's shape — the goldfish's library).
+///
+/// **A name is the card's that is known by it** (`engine_name`), whatever order the decks list
+/// them in. A further face of that name — the Demonic Tutor on Emeritus of Woe, beside the card
+/// Demonic Tutor (issue #1798) — is kept under `name [oracle id]`, as phase's own exporter keeps
+/// it: phase finds a card's other face by the oracle id, never by the key. Dropped, the creature
+/// would have no spell to prepare.
 pub fn database(cards: &[CardFacts], extra: &[(String, Value)]) -> Result<CardDatabase, String> {
     let mut entries: BTreeMap<String, Value> = BTreeMap::new();
+    let mut further = Vec::new();
     for card in cards {
-        for (name, entry) in faces_of(card)? {
+        let mut faces = faces_of(card)?.into_iter();
+        if let Some((name, entry)) = faces.next() {
             entries.entry(name).or_insert(entry);
         }
+        further.extend(faces.map(|(name, entry)| (card.oracle_id.as_deref(), name, entry)));
     }
     for (name, entry) in extra {
         entries.entry(name.clone()).or_insert_with(|| entry.clone());
+    }
+    for (oracle_id, name, entry) in further {
+        let holder = entries
+            .get(&name)
+            .map(|held| held["scryfall_oracle_id"].as_str());
+        match (holder, oracle_id) {
+            (None, _) => {
+                entries.insert(name, entry);
+            }
+            // Another printing of the same card: phase wants each of its faces once.
+            (Some(held), Some(id)) if held != Some(id) => {
+                entries.entry(format!("{name} [{id}]")).or_insert(entry);
+            }
+            _ => {}
+        }
     }
     let map: Map<String, Value> = entries.into_iter().collect();
     CardDatabase::from_json_str(&Value::Object(map).to_string())
@@ -367,5 +402,25 @@ mod tests {
             ..CardFacts::default()
         };
         assert_eq!(engine_name(&plain), "Forest");
+    }
+
+    #[test]
+    fn only_a_card_of_two_sides_has_a_back_to_picture() {
+        let of = |layout: &str| CardFacts {
+            layout: Some(layout.into()),
+            faces: ["One", "Two"]
+                .map(|name| FaceFacts {
+                    name: name.into(),
+                    ..FaceFacts::default()
+                })
+                .into(),
+            ..CardFacts::default()
+        };
+        for layout in ["transform", "modal_dfc"] {
+            assert_eq!(back_name(&of(layout)), Some("Two"), "{layout}");
+        }
+        for layout in ["split", "flip", "adventure", "omen", "prepare", "normal"] {
+            assert_eq!(back_name(&of(layout)), None, "{layout}");
+        }
     }
 }

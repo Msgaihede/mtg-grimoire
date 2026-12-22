@@ -240,7 +240,7 @@ export const GameChanger: Story = {
     await userEvent.hover(chip!);
     await new Promise((resolve) => setTimeout(resolve, TOOLTIP_OPEN_MS + 50));
     const panel = canvasElement.ownerDocument.getElementById(TOOLTIP_PANEL_ID);
-    await expect(panel).toHaveTextContent("Game Changer");
+    await expect(panel).toHaveTextContent("Game Changer: Resource Advantage");
     // No sheen: this printing is sold in both finishes, so there is nothing to photograph.
     await expect(canvasElement.querySelector("[data-foil-sheen]")).toBeNull();
   },

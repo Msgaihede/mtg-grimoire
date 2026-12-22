@@ -13,26 +13,23 @@ import { core } from "@/lib/core";
 import { invoke, type Unlisten } from "./invoke";
 
 /**
- * Which bracket a two-card infinite combo belongs to, as **Commander Spellbook's own editors
- * classified it** — `BracketTagEnum` in their schema, carried through the ingest unchanged and
- * stored in `combos.bracket_tag`.
+ * How **Commander Spellbook's own editors classified** a combo — `BracketTagEnum` in their schema,
+ * carried through the ingest unchanged and stored in `combos.bracket_tag`.
  *
- * Seven letters, with Spellbook's own wording for each and the bracket floor it implies here:
+ * Seven letters, and what Spellbook means by each:
  *
- * * `E` — **Exhibition**, "for any deck". Raises nothing.
- * * `C` — **Core**, "for unoptimized decks in bracket 2+". Floor 2.
- * * `O` — **Oddball**, "probably 2 or 3, but hard to classify". Floor 2.
- * * `P` — **Powerful**, "for strong decks in bracket 3+". Floor 3.
- * * `S` — **Spicy**, "probably 3 or 4, but hard to classify". Floor 3.
- * * `R` — **Ruthless**, "for competitive decks at brackets 4+". Floor 4.
- * * `B` — **Banned**, "not legal in Commander". Raises nothing, because it is a *legality*
- *   finding and the validation engine already reports it from the banned list.
+ * * `R` — infinite turns, a lock on the table, mass land denial, or a win from two cards early.
+ * * `S` — probably that, but it wants a third card, or it does not quite win.
+ * * `P` — a two-card combo that is slower, or a combo holding a Game Changer.
+ * * `O` — probably that, but hard to classify.
+ * * `C` — a slow two-card combo, or a combo around an extra-turn card.
+ * * `E` — anything else: a loop that wins nothing by itself.
+ * * `B` — not legal in Commander.
  *
- * **That letter is why this app never has to decide what "an intentional early-game two-card
- * infinite combo" is.** Wizards' bracket table restricts combos in exactly those words, which no
- * card list answers and no oracle-text grep can be written for — it is a fact about an
- * *interaction* rather than about a card. Spellbook's editors have already made the judgement
- * per combo; the ingest carries their letter through and the estimator turns it into a floor.
+ * **The letters were drawn up for the bracket rules before December 2026**, and they are named after
+ * brackets that have since been renamed, so no letter is a floor by itself: `comboFloor`
+ * (`features/decks/validation/bracket.ts`) reads the letter beside how many cards the combo takes
+ * and what it does, and it is the one place that answers.
  *
  * A closed union, like {@link ErrorSource}: an eighth letter arriving from Rust is a type error
  * here rather than a combo that silently raises nothing.
@@ -53,8 +50,7 @@ export interface DeckCombo {
   /** Commander Spellbook's variant id, e.g. `"1957-4050-7918--204"`. Stable, and the key the
    *  ingest stores rows under. */
   id: string;
-  /** Which bracket this combo is for — {@link ComboBracketTag}, and the whole of what it
-   *  contributes to the estimate. */
+  /** Spellbook's classification — {@link ComboBracketTag}. */
   bracketTag: ComboBracketTag;
   /**
    * The combo's card names, in the order the feed listed them — display only. The deck holds
@@ -167,7 +163,7 @@ export interface CardCombo {
    *  same string and the same rows. */
   id: string;
   /**
-   * Which bracket the combo is for — {@link ComboBracketTag}.
+   * Spellbook's classification — {@link ComboBracketTag}.
    *
    * **A closed union, and this is that argument's second reader.** An eighth letter arriving
    * from Spellbook is a Rust-side *skip* (the ingest drops the combo) rather than an

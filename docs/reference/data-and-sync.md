@@ -601,7 +601,10 @@ id ASC`, an indexed column; since 2026-08-26 it orders by the wish's own price e
   (2026-11-24), the feed's template names, which widens the combo-shape probe so schema 2's
   rebuild fires again — described in [commander-brackets.md](commander-brackets.md), and **corpus
   schema 10** is the rulings feed's `rulings` and `ruling_meta` (2026-11-25), the first corpus rung
-  that adds tables rather than columns — the bullet below.) This page names that rung rather than parking
+  that adds tables rather than columns — the bullet below, and **corpus schema 11** is
+  `cards.game_changer_category` (2026-12-22, issue #1800), which group of the Game Changers list a
+  card is in, backfilled from each row's stored JSON — described in
+  [commander-brackets.md](commander-brackets.md).) This page names that rung rather than parking
   the head number beside it, for the reason the next two sentences give about the other half of
   the pair — and note the two scales are **deliberately incomparable**, so nothing may subtract
   one from the other: a user version says what has been done to rows that exist nowhere else, a

@@ -11,7 +11,14 @@ import {
   stepCounters,
 } from "./counters";
 
-const ref = (id: number, name: string) => ({ id, name, cardId: null, text: null, cause: null });
+const ref = (id: number, name: string) => ({
+  id,
+  name,
+  cardId: null,
+  face: 0,
+  text: null,
+  cause: null,
+});
 
 /** Tetravus with three +1/+1 counters, removed; or moved onto two creatures. */
 function counters(over: Partial<PlaytestCounters> = {}): PlaytestCounters {

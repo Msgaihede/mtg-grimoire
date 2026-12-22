@@ -39,10 +39,11 @@ user makes every change in the app's deck editor.
 - **"Not checked" is not "legal".** A deck whose format is unspecified (an import nobody has chosen a
   format for yet) is not judged; `check_deck` answers `checked: false` and a `note`. Say so, and
   suggest the user picks the format in Deck settings.
-- **The bracket is a floor**, read from the cards: Game Changers, mass land denial, extra turns and
-  Commander Spellbook's combos. It means "not below this bracket", never "this deck is bracket
-  N", and it is a conversation opener for a playgroup, not a rule. Brackets 1 (Exhibition) and 5
-  (cEDH) are about what the deck is *for*, which no card list shows; only the user can set them.
+- **The bracket is a floor**, 2 to 5, read from the cards: Game Changers (and the fast mana among
+  them), mass land denial, extra turns and Commander Spellbook's combos. It means "not below this
+  bracket", never "this deck is bracket N", and it is a conversation opener for a playgroup, not a
+  rule. Brackets 1 and 2 have the same card limits: 1 puts a theme before power, which no card list
+  shows, so only the user can set it. Say a bracket by its number.
   `warning` is the app's own sentence when the user's set bracket is below the floor.
 - **Combos are Commander Spellbook's and Commander-legal only.** A combo whose
   `templatesNeeded` is above 0 also needs cards it does not name; check before you say the deck

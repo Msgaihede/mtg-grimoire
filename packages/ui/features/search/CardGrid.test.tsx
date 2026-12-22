@@ -56,7 +56,6 @@ import { CardGrid, columnsFor, sideGutterFor, tileWidthFor } from "./CardGrid";
 import { SEARCH_DOCK_ATTR } from "./selectAllSurface";
 import { tileUnreleased } from "./SearchPage";
 import { resetShownFaces } from "@/features/card/shownFace";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { OwnedBadge } from "@/components/OwnedBadge";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { AddToCollectionButton, REVEAL_ON_HOVER } from "@/features/collection/AddToCollection";
@@ -518,7 +517,7 @@ describe("CardGrid", () => {
       />,
     );
 
-    const crowns = screen.getAllByRole("img", { name: GAME_CHANGER_LABEL, hidden: true });
+    const crowns = screen.getAllByRole("img", { name: /game changer/i, hidden: true });
     expect(crowns).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Rhystic Study" })).toContainElement(crowns[0]);
     expect(screen.getByRole("button", { name: "Rhystic Study" })).toHaveAccessibleName(
@@ -676,7 +675,7 @@ describe("CardGrid", () => {
       />,
     );
 
-    const stated = screen.getByText(`, ${GAME_CHANGER_LABEL}`);
+    const stated = screen.getByText(", Game Changer: Resource Advantage");
     expect(stated).toHaveClass("sr-only");
     // In the chin beside the set and number, not inside the button that names the card.
     expect(screen.getByRole("button", { name: "Rhystic Study" })).not.toContainElement(stated);
@@ -695,9 +694,9 @@ describe("CardGrid", () => {
     );
 
     expect(
-      screen.queryByRole("img", { name: GAME_CHANGER_LABEL, hidden: true }),
+      screen.queryByRole("img", { name: /game changer/i, hidden: true }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(`, ${GAME_CHANGER_LABEL}`)).not.toBeInTheDocument();
+    expect(screen.queryByText(/game changer/i)).not.toBeInTheDocument();
   });
 
   /**

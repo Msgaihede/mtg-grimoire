@@ -92,7 +92,7 @@ function columnsFor(marketplace: Marketplace, tip: TooltipBinder): TableColumn<C
             both layouts have room for and a boxed "GC" badge would out-shout the name it
             annotates. Unlike the finish it needs no `soleFinish`-style derivation — the
             backend has already flattened the column's NULL into `false`. */}
-          {card.gameChanger && <GameChangerMark />}
+          {card.gameChanger && <GameChangerMark name={card.name} />}
           {/* The words the wall's chip stands for — the table has no art to mark. */}
           {tileUnreleased(card) && (
             <span

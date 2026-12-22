@@ -4,17 +4,18 @@
 import type { CSSProperties, PointerEvent } from "react";
 import { FOCUS_INSET } from "@/lib/focus";
 import { cn } from "@/lib/utils";
-import type { BoardAction } from "../game/gameState";
+import type { BoardAction, CommanderSlot } from "../game/gameState";
 import { deltaText } from "../game/lifeNumber";
 
 /** What a panel can ask the board to do. */
 export interface PanelActions {
   dispatch: (action: BoardAction) => void;
-  /** A press going down on a − or + (or an opponent tile's): the hold and the swipe start here. */
-  holdLife: (seat: number, e: PointerEvent) => void;
+  /** A press going down on a − or + (or an opponent tile's): the hold and the swipe start here.
+   *  `slot`, here and below, is which of `seat`'s commanders while damage is being counted. */
+  holdLife: (seat: number, e: PointerEvent, slot?: CommanderSlot) => void;
   /** The click after it: one life, unless the press was a hold or a swipe. */
-  tapLife: (seat: number, by: 1 | -1) => void;
-  openCalc: (seat: number) => void;
+  tapLife: (seat: number, by: 1 | -1, slot?: CommanderSlot) => void;
+  openCalc: (seat: number, slot?: CommanderSlot) => void;
   passTurn: () => void;
   /** A press on a stepper chip: its own, and not a press elsewhere on the board. */
   pressChip: (e: PointerEvent) => void;

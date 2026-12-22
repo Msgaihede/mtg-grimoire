@@ -71,6 +71,10 @@ pub struct CardRow {
     pub is_paper: bool,
     pub edhrec_rank: Option<i64>,
     pub game_changer: bool,
+    /// Which of the Commander Format Panel's five groups a Game Changer is in — Scryfall's
+    /// `game_changer_category`, verbatim (`fastmana`, `tutor`, `advantage`, `disruption`,
+    /// `combo`). `None` on every card that is not one: Scryfall leaves the key off.
+    pub game_changer_category: Option<String>,
     pub image_status: Option<String>,
     pub image_updated_at: Option<String>,
     /// The four WEBP variants from the top-level `image_uris`, as compact JSON.
@@ -529,6 +533,7 @@ impl CardRow {
                 .get("game_changer")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            game_changer_category: s(v, "game_changer_category"),
             image_status: s(v, "image_status"),
             image_updated_at: s(v, "image_updated_at"),
             image_uris: webp_uris(v).map(|u| u.to_string()),
