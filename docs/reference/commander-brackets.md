@@ -300,8 +300,8 @@ but `ingest_gz` goes through `read_stream`.
 
 ### What survives the reduction
 
-Per variant: the id, `bracketTag`, colour identity, popularity, how many `requires[]` templates
-it also needs, its `produces[]` feature names `\n`-joined, and — **since corpus schema 2** — four
+Per variant: the id, `bracketTag` (or what stands in for it, below), colour identity, popularity,
+how many `requires[]` templates it also needs, its `produces[]` feature names `\n`-joined, and — **since corpus schema 2** — four
 prose fields: `description`, `easyPrerequisites`, `notablePrerequisites` and `manaNeeded`. Per
 `uses[]` entry: an oracle id, a name, a quantity, and whether the card must be the commander.
 Everything else is stepped over.
@@ -328,8 +328,9 @@ has always carried, but an agent reading a combo can read the words.
 A variant is **kept** only when `status == "OK"` — the rest of that enum (`N` New, `D` Draft,
 `NR` Needs Review, `E` Example, `R` Restore, `NW` Not Working) is Spellbook's editorial pipeline
 showing through the file — and `legalities.commander == true`. It is **skipped**, and counted
-into `combo_meta.skipped`, when it fails either of those, has no id, wears a `bracketTag` this
-app has never heard of, or names not one card the app can identify.
+into `combo_meta.skipped`, when it fails either of those, has no id, says nothing about its
+bracket that this app can read (an unknown `bracketTag`, or none and none of the fields that replace
+it), or names not one card the app can identify.
 
 Two fields are wider than their names suggest, and both are documented at their definitions:
 
@@ -418,13 +419,6 @@ has (named cards plus templates) and what it produces: a combo whose `produces` 
 | `C` | Core | 4 | none | 261 |
 | `B` | Banned | legal nowhere | legal nowhere | **0** |
 
-⚠️ **Spellbook is about to drop `bracketTag` from the file.**
-[Its draft backend change](https://github.com/SpaceCowMedia/commander-spellbook-backend/pull/1341)
-(open on 2026-12-22) replaces it with `bracket`, `bracketVerdicts` and `bracketReasons`, computed
-from the December 2026 rules. The day that ships, `combos.rs` skips every variant for want of a
-letter and refuses the file: the stored combos stand and stop updating. The ingest has to learn the
-new fields before then.
-
 Two of those rows change how the whole feature reads:
 
 - **78 % of the combos in the file are `E`, and `E` raises no floor.** So the ordinary case of a
@@ -448,6 +442,55 @@ than poisoning the `Math.max`.
 2026-09-20, the deck side since 2026-12-22, when `COMBO_TAG` was deleted). `comboBrackets` lives
 beside `comboFloor` and is derived from it — N through 5 for a floor of N — so the deck advisory's
 line, the rail's range, the pane's pips and the phone's list cannot come to disagree about a combo.
+
+### A variant without `bracketTag`
+
+**Spellbook has a change in draft that drops the letter.**
+[Its backend pull request 1341](https://github.com/SpaceCowMedia/commander-spellbook-backend/pull/1341)
+(opened 2026-12-22, unreviewed, waiting on the team's approval) removes `bracketTag` and adds:
+
+| Field | Values |
+| --- | --- |
+| `bracket` | 1 to 5, the lowest bracket the variant is not barred from, or `null` where every one bars it |
+| `bracketVerdicts` | five `{ bracket, verdict }`, the verdict `allowed`, `judgement_call` or `not_allowed` |
+| `bracketReasons` | `{ rule, notAllowed, judgementCall, cards }` for each rule triggered, the middle two lists of brackets |
+
+**The live file had none of them on 2026-12-22**: all 136 294 variants of that morning's build carried
+`bracketTag`. The names above are a draft's and can still move.
+
+The ingest reads both shapes, a variant at a time, and `letter_of` in `combos.rs` is the only code
+that knows there are two. **It reduces the new one to a letter** instead of storing it, so there is no
+column to migrate and `comboFloor` stays the one place a combo becomes a bracket:
+
+| What the variant says | Stored as | Floor, two pieces | Floor, three or more |
+| --- | --- | --- | --- |
+| a `bracketTag` this app knows, whatever else is there | that letter | the table above | the table above |
+| a rule of the combo's own bars bracket 3 | `R` | 4 | 4 |
+| any other rule of the combo's own, judgement calls included | `C` | 4 | none |
+| no rule of the combo's own | `E` | none | none |
+| no usable reasons, `bracket` 4 or 5 | `R` | 4 | 4 |
+| no usable reasons, `bracket` 2 or 3 | `C` | 4 | none |
+| no usable reasons, `bracket` 1 | `E` | none | none |
+| none of it | skipped | | |
+
+A combo that produces `Mass Land Denial` is a 5 in this shape too, because that is read from
+`produces`.
+
+- **A rule that names cards is not the combo's own.** It is about Game Changers, fast mana, extra
+  turns or land denial printed on those cards, and the estimate counts them in the deck itself.
+- **A judgement call still makes two pieces a 4.** Spellbook leaves a two-card combo to the table in
+  brackets 1 to 3 when it needs a notable prerequisite or only sets something up. This app's rule is
+  the plainer one: two cards that do something are a 4.
+- **Empty reasons beside a `bracket` above 1 are not usable.** That is a variant Spellbook has migrated
+  and not generated again: the number is the old letter's (`R` 4, `S` and `P` 3, `O` and `C` 2, `E` 1),
+  so reading it gives the same floor as before.
+- **`bracket` alone is the fallback and not the source.** It answers 1 for a two-card combo left to a
+  judgement call, and 4 for a combo of any size with one fast-mana Game Changer in it.
+
+**Simulated on the live file of 2026-12-22**, by running the draft's combo rules over the 129 606
+published Commander-legal variants (its commander test approximated by the type line): 788 of them,
+0.6 %, get another floor than their letter gives. 512 go from none to 4, most of them wins from hand
+and slow two-card combos, and 276 go from 4 to none, most of them `R` for the cards they name.
 
 ### One ingest, measured
 

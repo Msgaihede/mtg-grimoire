@@ -61,7 +61,8 @@
 //!
 //! # What survives the reduction
 //!
-//! Per variant: its id, its `bracketTag`, its colour identity, its popularity, how many
+//! Per variant: its id, its `bracketTag` (or the letter [`letter_of`] reads out of the fields
+//! that are to replace it), its colour identity, its popularity, how many
 //! `requires[]` templates it also needs (the count, and since corpus schema 9 their names joined with `\n`), its `produces[]` feature names joined with `\n`, and
 //! **four prose fields** — `description`, `easyPrerequisites`, `notablePrerequisites` and
 //! `manaNeeded`. Per `uses[]` entry: an oracle id, a name, a quantity and whether the card must
@@ -133,7 +134,18 @@ const STATUS_OK: &str = "OK";
 /// total map as `undefined`. If Spellbook ever adds an eighth letter the honest symptom is a
 /// jump in `combo_meta.skipped`, and — if it renamed all seven at once — [`ComboError::Empty`],
 /// which keeps the rows already stored and says why in `error_log`.
+///
+/// **A variant with no letter at all is a different case**: Spellbook is replacing the letter with
+/// brackets and reasons, and [`letter_of`] says which of these a variant in that shape is stored as.
 pub const BRACKET_TAGS: [&str; 7] = ["R", "S", "P", "O", "C", "E", "B"];
+
+/// The letter stored for a combo that is barred below bracket 4 whatever its size.
+const TAG_BARRED: &str = "R";
+/// The letter stored for a combo that does something, so that its size decides: `comboFloor` reads
+/// it as a 4 with two pieces and as nothing with more. `S`, `P` and `O` mean the same to it.
+const TAG_RELEVANT: &str = "C";
+/// The letter stored for a combo that raises nothing at any size.
+const TAG_HARMLESS: &str = "E";
 
 /// The largest body this process will accept, declared or streamed.
 ///
@@ -213,7 +225,7 @@ pub const TOO_MANY_CARDS: &str =
 // The file, as it arrives
 // ---------------------------------------------------------------------------------------
 
-/// One `variants[]` entry, narrowed to the thirteen keys that matter.
+/// One `variants[]` entry, narrowed to the fifteen keys that matter.
 ///
 /// `#[serde(rename_all = "camelCase")]` because the file is camelCase throughout —
 /// `bracketTag`, `oracleId`, `mustBeCommander`. Every field is `Option` or defaulted and none
@@ -234,6 +246,12 @@ struct RawVariant {
     status: Option<String>,
     #[serde(default)]
     bracket_tag: Option<String>,
+    /// The lowest bracket the variant is not barred from, in the shape that has no `bracketTag`.
+    #[serde(default, deserialize_with = "readable")]
+    bracket: Option<i64>,
+    /// Why, in that same shape. See [`letter_of`].
+    #[serde(default, deserialize_with = "readable")]
+    bracket_reasons: Option<Vec<RawBracketReason>>,
     #[serde(default)]
     identity: Option<String>,
     #[serde(default)]
@@ -259,6 +277,32 @@ struct RawVariant {
     requires: Vec<RawRequire>,
     #[serde(default)]
     produces: Vec<RawProduces>,
+}
+
+/// One rule a variant triggers: the brackets it bars, and those it leaves to the table.
+///
+/// **The two lists are required and that is deliberate.** An entry without them is a shape this
+/// build cannot read, and it must fail the list — so [`letter_of`] falls back to `bracket` — rather
+/// than pass as a rule that bars nothing.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawBracketReason {
+    not_allowed: Vec<i64>,
+    judgement_call: Vec<i64>,
+    /// The cards that trigger the rule by themselves, empty when the combo does.
+    #[serde(default)]
+    cards: Vec<String>,
+}
+
+/// A field whose shape is not settled upstream: a value this build cannot read is `None`, and never
+/// the reason a variant — or, in [`read_file`], the whole document — is refused.
+fn readable<'de, D, T>(de: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let value = serde_json::Value::deserialize(de)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// Twenty-odd formats arrive here; exactly one is read. A shape this app does not expect must
@@ -391,11 +435,69 @@ pub struct ComboFile {
     pub stamp: Option<String>,
     pub combos: Vec<Combo>,
     /// Variants the file held that produced nothing: not `OK`, not Commander-legal, no id, no
-    /// bracket letter this app knows, or not one card it could identify. Counted rather than
+    /// bracket [`letter_of`] can read, or not one card it could identify. Counted rather than
     /// fatal — [`crate::ingest`]'s rule, for its reason.
     pub skipped: u64,
     /// Variants the file held, including the ones that produced nothing.
     pub seen: u64,
+}
+
+/// The letter a variant is stored under, or `None` for one that says nothing readable about brackets.
+///
+/// **Two shapes, told apart a variant at a time.** The file published today carries `bracketTag`.
+/// Commander Spellbook's draft backend change (its pull request 1341, open on 2026-12-22) drops it
+/// for `bracket`, `bracketVerdicts` and `bracketReasons`, and until every variant has been generated
+/// again one file may hold both. A letter this build knows always wins.
+///
+/// The new shape is reduced **to a letter rather than stored**, because its names are not settled:
+/// `comboFloor` stays the only place a combo becomes a bracket, and nothing past this function knows
+/// there are two shapes.
+///
+/// * **`bracketReasons` first, and only the rules the combo itself triggers.** A rule that names
+///   cards is about Game Changers, fast mana, extra turns or land denial printed on them, and the
+///   estimate counts those cards in the deck itself. Of the rest, one that bars bracket 3 is
+///   [`TAG_BARRED`]; any other, judgement calls included, says the combo does something and is
+///   [`TAG_RELEVANT`], so that two pieces are still a 4; and no rule at all is [`TAG_HARMLESS`].
+/// * **`bracket` where the reasons are missing, unreadable, or empty beside a number above 1.** That
+///   last one is a variant upstream has not generated again: its migration fills `bracket` from the
+///   letter (`R` 4, `S` and `P` 3, `O` and `C` 2, `E` 1) and leaves the reasons empty, so the number
+///   gives the old reading back exactly. For a variant of the new rules it is coarser: a two-card
+///   combo left to a judgement call is a 1 there, and reads as [`TAG_HARMLESS`].
+///
+/// `bracketVerdicts` is not read. It is the reasons summed up, cards included, and has nothing to
+/// add. Neither is a rule's own name: what it bars is what this needs, and the list of rules can grow.
+fn letter_of(raw: &RawVariant) -> Option<&'static str> {
+    let known = raw
+        .bracket_tag
+        .as_deref()
+        .and_then(|tag| BRACKET_TAGS.into_iter().find(|known| *known == tag));
+    if known.is_some() {
+        return known;
+    }
+    let reasons = raw
+        .bracket_reasons
+        .as_deref()
+        .filter(|reasons| !(reasons.is_empty() && raw.bracket.is_some_and(|n| n > 1)));
+    if let Some(reasons) = reasons {
+        let of_the_combo = || {
+            reasons.iter().filter(|r| {
+                r.cards.is_empty() && !(r.not_allowed.is_empty() && r.judgement_call.is_empty())
+            })
+        };
+        return Some(if of_the_combo().any(|r| r.not_allowed.contains(&3)) {
+            TAG_BARRED
+        } else if of_the_combo().next().is_some() {
+            TAG_RELEVANT
+        } else {
+            TAG_HARMLESS
+        });
+    }
+    match raw.bracket? {
+        1 => Some(TAG_HARMLESS),
+        2 | 3 => Some(TAG_RELEVANT),
+        4 | 5 => Some(TAG_BARRED),
+        _ => None,
+    }
 }
 
 /// Reduce one raw variant, or say why it is not one this app stores.
@@ -408,16 +510,14 @@ fn reduce(raw: RawVariant) -> Option<Combo> {
     }
     // The only format this feature is about. `Some(false)`, `None` and a shape that did not
     // deserialise all mean the same thing here: not something to show a Commander deck.
-    if raw.legalities.and_then(|l| l.commander) != Some(true) {
+    if raw.legalities.as_ref().and_then(|l| l.commander) != Some(true) {
         return None;
     }
+    let bracket_tag = letter_of(&raw)?.to_owned();
     let id = raw
         .id
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())?;
-    let bracket_tag = raw
-        .bracket_tag
-        .filter(|t| BRACKET_TAGS.contains(&t.as_str()))?;
 
     let mut cards: Vec<ComboCard> = Vec::with_capacity(raw.uses.len());
     let mut unidentified: usize = 0;
@@ -761,7 +861,7 @@ pub enum ComboError {
     #[error("could not store the combos: {0}")]
     Db(#[from] rusqlite::Error),
     /// The document parsed and held no combo this app could store. A gzipped error page, an
-    /// empty `variants: []`, a schema change that renamed `status` or `bracketTag` — all land
+    /// empty `variants: []`, a schema change that renamed `status` or `legalities` — all land
     /// here, and none of them may replace a working combo table with nothing.
     ///
     /// **Refusing is what self-heals.** A swap here would promote an empty table *and* stamp
@@ -3286,6 +3386,152 @@ pub(crate) mod tests {
         );
     }
 
+    /// [`ok_variant`] in the shape that has no letter: `fields` stands where `bracketTag` stood.
+    fn new_shape(id: &str, fields: &str) -> String {
+        ok_variant(id, "C", &[("A", "oa"), ("B", "ob")])
+            .replace(r#""bracketTag":"C","#, &format!("{fields},"))
+    }
+
+    /// `(id, letter)` for every combo kept.
+    fn letters(file: &ComboFile) -> Vec<(&str, &str)> {
+        file.combos
+            .iter()
+            .map(|c| (c.id.as_str(), c.bracket_tag.as_str()))
+            .collect()
+    }
+
+    /// **The shape Commander Spellbook's draft replaces the letter with**, spelled as its serializer
+    /// writes it. Each combo lands on the letter `comboFloor` reads the right bracket out of.
+    #[test]
+    fn a_variant_without_a_bracket_tag_is_read_from_its_reasons() {
+        let barred = new_shape(
+            "barred",
+            r#""bracket":4,
+               "bracketVerdicts":[{"bracket":1,"verdict":"not_allowed"},
+                                  {"bracket":2,"verdict":"not_allowed"},
+                                  {"bracket":3,"verdict":"not_allowed"},
+                                  {"bracket":4,"verdict":"allowed"},
+                                  {"bracket":5,"verdict":"allowed"}],
+               "bracketReasons":[{"rule":"two_card_combo","notAllowed":[1,2,3],
+                                  "judgementCall":[],"cards":[]}],
+               "possibleCommander":false"#,
+        );
+        // Upstream answers bracket 1 here, and two pieces are a 4 to this app all the same.
+        let judgement = new_shape(
+            "judgement",
+            r#""bracket":1,"bracketReasons":[{"rule":"weak_two_card_combo","notAllowed":[],
+                                              "judgementCall":[1,2,3],"cards":[]}]"#,
+        );
+        let lock = new_shape(
+            "lock",
+            r#""bracket":3,"bracketReasons":[{"rule":"lock","notAllowed":[1,2],
+                                              "judgementCall":[3],"cards":[]}]"#,
+        );
+        // The rule is about a card, which the deck's own fast-mana count reads.
+        let card_only = new_shape(
+            "card-only",
+            r#""bracket":4,"bracketReasons":[{"rule":"fast_mana_game_changer","notAllowed":[1,2,3],
+                                              "judgementCall":[],"cards":["A"]}]"#,
+        );
+        let none = new_shape("none", r#""bracket":1,"bracketReasons":[]"#);
+
+        let file = parse(&document(&[barred, judgement, lock, card_only, none]));
+
+        assert_eq!(file.skipped, 0);
+        assert_eq!(
+            letters(&file),
+            [
+                ("barred", "R"),
+                ("judgement", "C"),
+                ("lock", "C"),
+                ("card-only", "E"),
+                ("none", "E"),
+            ]
+        );
+    }
+
+    /// The names are a draft's. Reasons that are missing, renamed inside or another type altogether
+    /// leave the number to go on, and never cost the variant or the document.
+    #[test]
+    fn a_variant_whose_reasons_cannot_be_read_falls_back_to_its_bracket() {
+        let file = parse(&document(&[
+            new_shape("one", r#""bracket":1"#),
+            new_shape("two", r#""bracket":2"#),
+            new_shape("three", r#""bracket":3,"bracketReasons":null"#),
+            new_shape("four", r#""bracket":4,"bracketReasons":"two_card_combo""#),
+            new_shape(
+                "five",
+                r#""bracket":5,"bracketReasons":[{"rule":"mass_land_denial","barred":[1,2,3,4]}]"#,
+            ),
+            new_shape("nothing", r#""bracket":null"#),
+            new_shape("word", r#""bracket":"four""#),
+            new_shape("six", r#""bracket":6"#),
+        ]));
+
+        assert_eq!(
+            letters(&file),
+            [
+                ("one", "E"),
+                ("two", "C"),
+                ("three", "C"),
+                ("four", "R"),
+                ("five", "R"),
+            ]
+        );
+        assert_eq!(file.skipped, 3, "a variant that says nothing readable");
+    }
+
+    /// A variant upstream has migrated and not generated again: `bracket` is the old letter's number
+    /// and the reasons are empty. Reading the empty list would drop every combo to nothing.
+    #[test]
+    fn empty_reasons_beside_a_bracket_above_one_leave_the_bracket_to_decide() {
+        let migrated = |n: i64| {
+            new_shape(
+                &format!("b{n}"),
+                &format!(r#""bracket":{n},"bracketReasons":[]"#),
+            )
+        };
+        let file = parse(&document(&[
+            migrated(4),
+            migrated(3),
+            migrated(2),
+            migrated(1),
+        ]));
+
+        assert_eq!(
+            letters(&file),
+            [("b4", "R"), ("b3", "C"), ("b2", "C"), ("b1", "E")]
+        );
+    }
+
+    /// Upstream regenerates its variants over time, so one file can hold both shapes, and a variant
+    /// could carry both. The letter wins wherever this build knows it.
+    #[test]
+    fn both_shapes_are_read_out_of_one_file() {
+        const REASONS: &str = r#""bracket":4,"bracketReasons":[{"rule":"win_from_hand",
+            "notAllowed":[1,2,3],"judgementCall":[],"cards":[]}]"#;
+        let body = document(&[
+            ok_variant("old", "S", &[("A", "oa"), ("B", "ob")]),
+            new_shape("new", REASONS),
+            new_shape("both", &format!(r#""bracketTag":"P",{REASONS}"#)),
+            new_shape("unknown-letter", &format!(r#""bracketTag":"Z",{REASONS}"#)),
+        ]);
+        let want = [
+            ("old", "S"),
+            ("new", "R"),
+            ("both", "P"),
+            ("unknown-letter", "R"),
+        ];
+
+        let pulled = parse(&body);
+        assert_eq!(letters(&pulled), want);
+        assert_eq!(pulled.skipped, 0);
+
+        // The route the app takes: `ingest_gz` is push-shaped and `read_file` is not.
+        let pushed = read_stream(std::iter::once(Ok(body.into_bytes()))).unwrap();
+        assert_eq!(letters(&pushed), want);
+    }
+
     /// The feed grows keys without notice, and a new one must not cost the reader their combos.
     #[test]
     fn unknown_keys_anywhere_in_the_document_are_ignored() {
@@ -5802,11 +6048,12 @@ pub(crate) mod tests {
 
         // **Nothing here pins a figure.** The file rotates through the day, so a test asserting
         // today's count would go red on a morning when nothing was wrong. What it asserts is
-        // that the *shape* survived contact: a real corpus, more than one bracket letter, and
+        // that the *shape* survived contact: a real corpus, more than one bracket letter (three is
+        // all `letter_of` writes for a file in the shape without `bracketTag`), and
         // both of the kinds of combo the estimator sorts on.
         assert!(ingested.combos > 10_000, "only {} combos", ingested.combos);
         assert!(
-            rows.len() >= 5,
+            rows.len() >= 3,
             "only {} distinct bracket tags: {rows:?}",
             rows.len()
         );
