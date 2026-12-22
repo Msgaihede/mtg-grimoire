@@ -10,7 +10,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ManaText } from "@grimoire/ui/components/ManaText";
-import { deckCardName, deckCardShort, deckCardNoted } from "@grimoire/ui/features/decks/cardControl";
+import {
+  deckCardName,
+  deckCardShort,
+  deckCardNoted,
+} from "@grimoire/ui/features/decks/cardControl";
 import { deckStats } from "@grimoire/ui/features/decks/DeckStats";
 import { tracksCollection } from "@grimoire/ui/features/decks/deckKind";
 import { notedOracleIds } from "@grimoire/ui/features/decks/deckNotes";
@@ -19,6 +23,8 @@ import { LabelDot } from "@grimoire/ui/features/decks/CardMarks";
 import { asSortBy } from "@grimoire/ui/features/decks/sorting";
 import { DeckSettingsDialog } from "@grimoire/ui/features/decks/DeckSettingsDialog";
 import { exportSubject } from "@grimoire/ui/features/decks/deckExport";
+import { filterTally } from "@grimoire/ui/features/decks/filterTally";
+import { needleMatches, useDeckCardQuery } from "@grimoire/ui/features/decks/useDeckCardQuery";
 import { useDeckCore, type DeckCore } from "@grimoire/ui/features/decks/useDeckCore";
 import { useDeckNotes } from "@grimoire/ui/features/decks/useDeckNotes";
 import { useDecks } from "@grimoire/ui/features/decks/useDecks";
@@ -76,6 +82,10 @@ import { DimNote, ReadError } from "./parts";
  * The grouping is always `category` here whatever the deck remembers — a phone page of piles is
  * what the owner asked for, and the regroupings are the editor's controls, not facts about the
  * deck. The order *inside* a pile is the deck's remembered sort, which is a fact the reader chose.
+ *
+ * **Filtered as the editor's desk is** (issue #1780): one box above the piles, read by the
+ * editor's own `useDeckCardQuery`, so a word finds a card by its name or type line and the search
+ * syntax (`t:elf`, `cmc>=3`, `otag:ramp`) works here as it does there ({@link DeckFilterBar}).
  */
 export function DeckPage({
   deckId,
@@ -116,6 +126,10 @@ export function DeckPage({
   // must not leave the page reading a list no control here can get back to.
   const variant: DeckVariant = shownList(row, asked) ?? "live";
   const name = row?.name;
+  /** What the filter box holds. Here rather than in {@link DeckColumn}, which is a fresh one for
+   *  each list: a reader looking a card up in Theory and then in Actual types it once. Kept
+   *  nowhere past the page — a deck that opened already narrowed would look like it lost cards. */
+  const [filter, setFilter] = useState("");
   const back = {
     view: "decks",
     deckId: null,
@@ -170,6 +184,8 @@ export function DeckPage({
           labels={detail.data.labels}
           variant={variant}
           marketplace={marketplace}
+          filter={filter}
+          onFilter={setFilter}
           onOpenCard={onOpenCard}
         />
       )}
@@ -283,6 +299,8 @@ function DeckColumn({
   labels,
   variant,
   marketplace,
+  filter,
+  onFilter,
   onOpenCard,
 }: {
   deckId: number;
@@ -293,6 +311,9 @@ function DeckColumn({
   labels: readonly DeckLabel[];
   variant: DeckVariant;
   marketplace: Marketplace;
+  /** The filter box's text — the page's state, so it survives a switch of list. */
+  filter: string;
+  onFilter: (next: string) => void;
   onOpenCard: (cardId: string) => void;
 }) {
   const { formatSpecFor } = useFormatSpecs();
@@ -306,11 +327,13 @@ function DeckColumn({
   const scroller = useRef<HTMLDivElement>(null);
   // A switch of view starts at the top of the deck. The other view is a different height — a wall
   // of tiles is several times a list of rows — so the offset the reader left would land them
-  // somewhere unrelated, or past the piles in the rail. Before paint, so no frame shows that.
+  // somewhere unrelated, or past the piles in the rail. A keystroke in the filter does the same,
+  // for the same reason: the piles shrink to the cards it found, and those are at the top. Before
+  // paint, so no frame shows that.
   // `scrollTop` rather than `scrollTo`, which jsdom has no element of.
   useLayoutEffect(() => {
     if (scroller.current !== null) scroller.current.scrollTop = 0;
-  }, [view]);
+  }, [view, filter]);
   /** The row a sheet is open on, followed to wherever a write moves it. */
   const [acting, setActing] = useState<Acting | null>(null);
   const [adding, setAdding] = useState(false);
@@ -337,16 +360,40 @@ function DeckColumn({
     [exporting, categories, cards, row.name],
   );
 
+  const { needle, matching } = useDeckCardQuery(deckId, filter);
+  /** The rows the filter leaves, or the deck's own array while nothing narrows — the editor's
+   *  test (`DeckDesk`'s `shown`), less the chips this page does not draw. Only the piles read it:
+   *  the figures, the rule marks, the rail, the sheets and an export are the whole deck's. */
+  const shown = useMemo(
+    () =>
+      needle === "" && matching === null
+        ? cards
+        : cards.filter(
+            (card) =>
+              needleMatches(card, needle) && (matching === null || matching.has(card.cardId)),
+          ),
+    [cards, needle, matching],
+  );
+  const filtering = shown !== cards;
+
   // `buildGroups`' third and last facts, read the way the editor reads them: an empty command
   // zone draws only where the format has one, and `requiresCommander` is `false` while the specs
   // are loading and for a format that has left the seed.
-  const groups = useMemo(
-    () =>
-      buildGroups(cards, categories, "category", asSortBy(row.lastSortBy), row.separateXGroup, {
-        requiresCommander: spec?.requiresCommander ?? false,
-      }),
-    [cards, categories, row.lastSortBy, row.separateXGroup, spec],
-  );
+  //
+  // Filtered, a pile with no match is left out, where the editor keeps the reader's own empty
+  // piles as drop targets: nothing is dropped on a pile here, and a screenful of `No cards` would
+  // stand between the reader and the one card they typed.
+  const groups = useMemo(() => {
+    const all = buildGroups(
+      shown,
+      categories,
+      "category",
+      asSortBy(row.lastSortBy),
+      row.separateXGroup,
+      { requiresCommander: spec?.requiresCommander ?? false },
+    );
+    return filtering ? all.filter((group) => group.cards.length > 0) : all;
+  }, [shown, filtering, categories, row.lastSortBy, row.separateXGroup, spec]);
   const { command, flow, rail } = useMemo(() => splitRail(groups), [groups]);
 
   // The marks a card wears — `validateForMarks`, the editor's pass for every card *drawn*, parked
@@ -423,6 +470,11 @@ function DeckColumn({
 
   return (
     <>
+      {/* Above the scroller, so the box stays under the thumb while the deck scrolls. Nothing for a
+          list with no cards: there is nothing in it to find. */}
+      {cards.length > 0 && (
+        <DeckFilterBar value={filter} onChange={onFilter} shown={filtering ? shown : null} />
+      )}
       <div
         ref={scroller}
         className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8"
@@ -441,6 +493,8 @@ function DeckColumn({
               ? "No cards in the theory list yet."
               : "No cards in this deck yet."}
           </DimNote>
+        ) : shown.length === 0 ? (
+          <DimNote>No cards match.</DimNote>
         ) : view === "wall" ? (
           <DeckWall
             scroller={scroller}
@@ -532,6 +586,58 @@ function DeckColumn({
         onClose={() => setExporting(false)}
       />
     </>
+  );
+}
+
+/**
+ * The deck's filter (issue #1780) — the editor's `Filter this deck` box in the cabinets' shape
+ * (`CabinetFilters`), and what it left, in the figures' own grammar: `Shown 19+6` is 19 copies the
+ * size rule counts and 6 beside them (`filterTally`, the editor's readout).
+ *
+ * **The status is mounted always and empty while nothing narrows**, so a screen reader hears the
+ * count change as the reader types — a region that mounted with its first answer would swallow it.
+ */
+function DeckFilterBar({
+  value,
+  onChange,
+  shown,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  /** The rows the filter left, or `null` while nothing narrows. */
+  shown: readonly DeckCard[] | null;
+}) {
+  const tally = useMemo(() => (shown === null ? null : filterTally(shown)), [shown]);
+  return (
+    <div className="flex shrink-0 items-center border-b border-border bg-surface px-3 py-2">
+      <input
+        type="search"
+        aria-label="Filter this deck"
+        placeholder="Filter this deck…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        // 16px: below it, iOS and some Android browsers zoom the page on focus.
+        className="h-11 min-w-0 flex-1 rounded-md border border-border bg-bg px-3 text-base text-text select-text"
+      />
+      <span
+        role="status"
+        aria-label="Cards shown"
+        className={cn(
+          "flex shrink-0 items-baseline gap-1.5 whitespace-nowrap",
+          tally !== null && "ml-3",
+        )}
+      >
+        {tally !== null && (
+          <>
+            <span className="text-[0.6875rem] text-dim">Shown</span>{" "}
+            <span className="font-mono text-[0.8125rem] tabular-nums">
+              {count(tally.sized)}
+              {tally.restCopies > 0 && <span className="text-dim">+{count(tally.restCopies)}</span>}
+            </span>
+          </>
+        )}
+      </span>
+    </div>
   );
 }
 
