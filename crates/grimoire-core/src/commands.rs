@@ -462,6 +462,9 @@ commands! {
     owned collection_set_folder_many in collection_folders(ids: Vec<i64>, folder_id: Option<i64>) = |conn| {
         set_entries_folder(conn, &ids, folder_id)
     };
+    owned collection_move_copies in collection_folders(id: i64, quantity: i64, folder_id: Option<i64>) = |conn| {
+        move_entry_copies(conn, id, quantity, folder_id)
+    };
 
     // combos
     read combos_for_card in combos(oracle_id: String, search: Option<String>, produces: Option<String>, card_count: Option<i64>, owned_only: bool, limit: i64, offset: i64) = |conn| {

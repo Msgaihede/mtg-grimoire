@@ -216,6 +216,25 @@ pub async fn collection_set_folder_many(
     .map_err(|e| format!("the collection could not be written: {e}"))?
 }
 
+/// `Move 1 to` — part of a stack, see [`move_entry_copies`]. `with_write_owned` for
+/// [`collection_set_folder`]'s reason: a split or a merge changes which rows exist.
+#[tauri::command]
+pub async fn collection_move_copies(
+    state: tauri::State<'_, Arc<AppState>>,
+    id: i64,
+    quantity: i64,
+    folder_id: Option<i64>,
+) -> Result<EntryChange, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::collection_source::with_write_owned(&state, |c| {
+            move_entry_copies(c, id, quantity, folder_id)
+        })
+    })
+    .await
+    .map_err(|e| format!("the collection could not be written: {e}"))?
+}
+
 /// **Read-only**, and priced at the marketplace the caller names — anything the app does not
 /// know is TCGplayer, [`crate::sorting::Marketplace::from_opt`]'s rule for every list query.
 /// `minimum_value` asks what each folder holds below that price, and an absent one asks nothing.

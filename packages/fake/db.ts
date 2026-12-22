@@ -17485,28 +17485,17 @@ function foldEntry(db: FakeDb, target: FakeEntry, source: FakeEntry): EntryChang
 }
 
 /**
- * `collection_alloc::move_copies` — move exactly `quantity` copies of one entry into `dest`,
+ * `collection_folders::take_copies` — move exactly `quantity` copies of one entry into `dest`,
  * answering the id of the row they landed in.
  *
- * **The split is forward and the source row is the half that travels**, which is what lets the
- * merge stay {@link refileEntry}'s:
+ * **Where the whole row goes it is {@link refileEntry}'s**: the row travels with its id. **Where
+ * only part goes, the source stays and the travelling half is the new row** (issue #1116): the
+ * source is stepped down in place, so its id and everything the reader typed on it stay put, and
+ * the copies that move are added to whatever holds the grain at `dest` — {@link foldEntry}'s rule,
+ * the survivor's own answers first — or become a row copied off the source.
  *
- * 1. the source is stepped down to exactly the copies that are moving;
- * 2. {@link refileEntry} files that row into `dest`, folding it into whatever already holds the
- *    grain there;
- * 3. the remainder is re-inserted into the folder the source has just left.
- *
- * Step 3 is what forces this order. `folderId` is the eleventh term of {@link collectionGrain},
- * so a remainder row written *before* the move would collide with the source itself — the one
- * row in that folder holding the grain. Once the source has gone the slot is free, and it is
- * free whether the file was a move or a fold that deleted it.
- *
- * **The remainder is copied off the row the copies landed in**, and where that was a fold it is
- * the survivor's story rather than the source's. The eleven grain terms are identical by
- * construction — a fold happens only on an exact grain match — and {@link foldEntry} has already
- * coalesced the source's money columns into the survivor wherever the survivor had none. What
- * can differ is `tags`, `notes` and `conditionOriginal`, which that fold leaves the survivor's
- * for its own stated reason.
+ * The step-down runs first, so a `dest` that is the source's own folder finds the source itself
+ * and adds back exactly what was taken.
  *
  * `tradelistQuantity` is split rather than duplicated: the copies that move take
  * `min(tradelist, quantity)` with them and the remainder keeps the rest, so the two halves sum
@@ -17516,29 +17505,25 @@ function moveCopies(db: FakeDb, entryId: number, quantity: number, dest: number 
   const source = db.collectionEntries.find((e) => e.id === entryId);
   if (!source) throw refuse(ENTRY_GONE);
   if (quantity > source.quantity) throw refuse(NOT_THAT_MANY);
-  const from = source.folderId;
-  const remainder = source.quantity - quantity;
-  const movedTrade = Math.min(source.tradelistQuantity, quantity);
-  const keptTrade = source.tradelistQuantity - movedTrade;
+  if (quantity === source.quantity) return refileEntry(db, entryId, dest).id;
 
-  if (remainder > 0) {
-    source.quantity = quantity;
-    source.tradelistQuantity = movedTrade;
-    source.updatedAt = stamp(db);
-  }
-  const landed = refileEntry(db, entryId, dest).id;
-  if (remainder > 0) {
-    const survivor = db.collectionEntries.find((e) => e.id === landed)!;
-    db.collectionEntries.push({
-      ...survivor,
-      id: nextId(db.collectionEntries),
-      quantity: remainder,
-      tradelistQuantity: keptTrade,
-      folderId: from,
-      updatedAt: stamp(db),
-    });
-  }
-  return landed;
+  const movedTrade = Math.min(source.tradelistQuantity, quantity);
+  source.quantity -= quantity;
+  source.tradelistQuantity -= movedTrade;
+  source.updatedAt = stamp(db);
+
+  const moving: FakeEntry = {
+    ...source,
+    id: nextId(db.collectionEntries),
+    quantity,
+    tradelistQuantity: movedTrade,
+    folderId: dest,
+  };
+  const key = collectionGrain(moving);
+  const target = db.collectionEntries.find((e) => collectionGrain(e) === key);
+  if (target) return foldEntry(db, target, moving).id;
+  db.collectionEntries.push(moving);
+  return moving.id;
 }
 
 /**
@@ -19050,6 +19035,13 @@ function removeEntry(db: FakeDb, id: number): FakeEntry | null {
  * commands cannot come to disagree about one.
  */
 function setEntryFolder(db: FakeDb, id: number, folderId: number | null): EntryChange {
+  refuseHandFiling(db, id, folderId);
+  return refileEntry(db, id, folderId);
+}
+
+/** Both fences on a filing by hand, shared by {@link setEntryFolder} and `collection_move_copies`:
+ *  the destination is the reader's own folder, and the source is not a deck's group. */
+function refuseHandFiling(db: FakeDb, id: number, folderId: number | null): void {
   if (folderId !== null) userCollectionFolder(db, folderId);
   // And the **source**, for `deck` alone ({@link ENTRY_IN_A_DECK}). Filing a copy out of a
   // group by hand leaves the deck listing a card whose copies have walked off — the same
@@ -19060,7 +19052,6 @@ function setEntryFolder(db: FakeDb, id: number, folderId: number | null): EntryC
     const kind = collectionFolderById(db, from.folderId)?.kind;
     if (kind === COLLECTION_DECK_KIND) throw refuse(ENTRY_IN_A_DECK);
   }
-  return refileEntry(db, id, folderId);
 }
 
 /**
@@ -19949,6 +19940,24 @@ export function writeHandlers(db: FakeDb) {
         return change ? [{ ...change }] : [];
       });
       return { changes, undoId: collectionUndo(db, before) };
+    },
+
+    /**
+     * `collection_folders::move_entry_copies` — `Move 1 to` (issue #1796): part of a stack filed
+     * by hand. {@link collection_set_folder}'s two fences around {@link moveCopies}' split, and the
+     * answer is the row the copies landed in with what it holds now.
+     */
+    collection_move_copies: (args: {
+      id: number;
+      quantity: number;
+      folderId: number | null;
+    }): EntryChange => {
+      refuseIfBusy(db);
+      if (args.quantity <= 0) throw refuse(ZERO_MOVE);
+      refuseHandFiling(db, args.id, args.folderId);
+      const landed = moveCopies(db, args.id, args.quantity, args.folderId);
+      const now = db.collectionEntries.find((e) => e.id === landed)!;
+      return { id: landed, quantity: now.quantity, removed: false };
     },
 
     /**

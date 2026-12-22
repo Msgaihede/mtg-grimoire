@@ -494,7 +494,8 @@ and a grep that cannot see a conflict clause is a census that silently under-rep
 | `collection_folders.rs` · `move_folder` | 1 | a consequence | re-parenting a drawer changes no card and no folder's existence |
 | `collection_folders.rs` · `reorder_folders` | 1 | a consequence | a line per folder moved would be the whole day's page |
 | `collection_folders.rs` · `refile_entry` | 1 | a consequence | the shared move; `set_entry_folder` is the recording door and writes `collection/move` |
-| `collection_folders.rs` · `take_copies` | 2 | already logged | both callers are deck-boundary writes that record a `deck_audit` row for the same press |
+| `collection_folders.rs` · `take_copies` | 2 | already logged | the deck-boundary callers record a `deck_audit` row for the same press, and `move_entry_copies` its own `move` |
+| `collection_folders.rs` · `move_entry_copies` | — | records | `collection_move_copies`, through `take_copies`: one `move` — `{ from, to, copies }`, because part of a stack went. Added 2026-12-22 (issue #1796) |
 | `deck.rs` · `create_deck_group` | 1 | a consequence | a deck's group folder follows the deck existing |
 | `deck.rs` · `update_deck` | 2 | a consequence | the group wears the deck's name, and going Virtual takes it away |
 | `deck_missing.rs` · `take_lone_wish` | 2 | already logged | filling a deck's hole from the wishlist is a deck press |

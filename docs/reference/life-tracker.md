@@ -113,6 +113,34 @@ in the middle of its half, and `placeNumber`'s `under` gives the number the pane
 `HUB_SIDE_KEEP` at either side — on such a panel the menu button can sit on a side edge, which
 `hubRoom` does not answer for. Facing one way changes nothing: every panel is upright already.
 
+### Partner commanders (issue #1778, 2026-12-22)
+
+A seat can have two commanders: its **primary** and its **partner** (`CommanderSlot`, and
+`SLOT_NAMES` for the two words). A partner belongs to the seat, not to whoever is counting, so it is
+said once and shows on every player's count.
+
+- **Two ways to say so**, both only in a Commander game: **+ Partner** at the top of any panel while
+  commander damage is open (the word gives way to an icon where the number needs the room), and the
+  game menu's **Partners** row — a dot for every seat, and every opponent of one player — which can
+  be set before any damage is dealt, and is where a player marks their own.
+- **The panel splits in two** (`CommanderTiles`, sized by `fit.ts`' `splitView`): primary first, then
+  partner, along the panel's longer side. Each half has its own − and +, its own held press for the
+  calculator and its own *Lethal*. Four things tell them apart: the word, the place, the partner
+  half's shade (`PARTNER_SHADE`) and its dark pill. The pill is also the way to take the partner
+  away.
+- **Two counts, never added**: `dmg` is the primary's table and `partnerDmg` the partner's, and
+  21 has to come from one of them (`lethalFrom` answers which). 20 and 20 is not lethal. The shield
+  shows the most any *one* commander has dealt; a seat killed by one of two says which
+  (*21 damage from ● Partner*).
+- **Taking a partner away keeps their count**, uncounted: adding them back brings it back, so a
+  slip of the finger loses nothing. The life it cost stays lost. A restart keeps who has a partner
+  and clears the damage.
+- **One player** has a tax for each of their commanders (`tax`, `partnerTax`), and a joined pair of
+  badges on the shield for an opponent with two. `partnerBand` shrinks that band only once somebody
+  has a partner.
+- **The save is still version 1**: a game saved before this has none of the three fields, and
+  `parseSavedGame` reads that as nobody having a partner.
+
 ### Motion and touch (2026-11-25)
 
 The light app's "feel like an iPhone app" pass ([light-app.md](light-app.md) §7.10), carried onto
@@ -214,3 +242,5 @@ platform probe (`phone/fence.test.ts`):
 - Commander damage facing the counted seat (§4) was seen in headless Chromium over the fake
   (`mobile:dev`) at 390×844, 844×390 and 800×1280, three to six players, A and B; not on a
   phone.
+- Partner commanders (§4) were seen the same way at 390×844, 360×640, 844×390 and 1280×800, one to
+  six players, and pressed under touch emulation; not on a phone.

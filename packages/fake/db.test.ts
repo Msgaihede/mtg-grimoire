@@ -5366,6 +5366,35 @@ describe("the collection's folders", () => {
     expect(db.collectionEntries[0].notes).toBe("binder");
   });
 
+  /** Issue #1796: `move_entry_copies`' split, its merge and its refusals. */
+  it("moves one copy of a stack, and leaves the rest in the row they were in", () => {
+    const db = filed({
+      collectionEntries: [entry({ id: 1, cardId: BOLT.id, quantity: 3, notes: "mine" })],
+    });
+    const w = writeHandlers(db);
+    const first = w.collection_move_copies({ id: 1, quantity: 1, folderId: 1 });
+    expect(first).toEqual({ id: expect.any(Number) as number, quantity: 1, removed: false });
+    expect(first.id).not.toBe(1);
+    expect(w.collection_move_copies({ id: 1, quantity: 1, folderId: 1 })).toEqual({
+      ...first,
+      quantity: 2,
+    });
+    expect(db.collectionEntries).toEqual([
+      expect.objectContaining({ id: 1, folderId: null, quantity: 1, notes: "mine" }),
+      expect.objectContaining({ id: first.id, folderId: 1, quantity: 2 }),
+    ]);
+
+    expect(() => w.collection_move_copies({ id: 1, quantity: 2, folderId: 1 })).toThrow(
+      /not that many copies/,
+    );
+    expect(() => w.collection_move_copies({ id: 1, quantity: 0, folderId: 1 })).toThrow(
+      /at least one/,
+    );
+    expect(() => w.collection_move_copies({ id: 1, quantity: 1, folderId: 404 })).toThrow(
+      /not there any more/,
+    );
+  });
+
   it("is the same printing twice when the only difference is the folder", () => {
     const db = filed({ collectionEntries: [entry({ id: 1, cardId: BOLT.id, quantity: 1 })] });
     const w = writeHandlers(db);
@@ -14080,7 +14109,9 @@ describe("the busy fault", () => {
     // and the batch adds and the wishlist's bulk move — `collection_add_many`,
     // `wishlist_add_many` and `wishlist_set_folder_many` — each reaching `refuseIfBusy` before
     // anything else runs. Count again after a merge, never add to it.
-    expect(names).toHaveLength(158);
+    // 158 → 159 on 2026-12-22 with `collection_move_copies` (issue #1796), which reaches
+    // `refuseIfBusy` first. Count again after a merge.
+    expect(names).toHaveLength(159);
     for (const name of names) {
       expect(() => (w as unknown as Record<string, (a: unknown) => unknown>)[name](args)).toThrow(
         /busy/i,

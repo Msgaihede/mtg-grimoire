@@ -1037,6 +1037,15 @@ fn file_by_hand(
     folder_id: Option<i64>,
 ) -> Result<(EntryChange, Option<crate::collection::EntryFacts>), String> {
     let facts = crate::collection::entry_facts(tx, id)?;
+    refuse_deck_source(tx, id)?;
+    let change = refile_entry(tx, id, folder_id)?;
+    Ok((change, facts))
+}
+
+/// The **source** half of a filing by hand's fence: a copy in a deck's group is refused
+/// ([`ENTRY_IN_A_DECK`]) — [`set_entry_folder`] argues why. One function, so moving a whole row
+/// ([`file_by_hand`]) and moving part of one ([`move_entry_copies`]) cannot disagree about it.
+fn refuse_deck_source(tx: &Connection, id: i64) -> Result<(), String> {
     // `optional()`, and a `None` falls through on purpose: it is the root, an entry that is not
     // there, or a folder that has gone between two reads. The first is the ordinary case and the
     // other two are [`refile_entry`]'s [`GONE`] to answer — a second sentence for a missing row
@@ -1054,8 +1063,64 @@ fn file_by_hand(
     if source_kind.as_deref() == Some(DECK_KIND) {
         return Err(ENTRY_IN_A_DECK.to_owned());
     }
-    let change = refile_entry(tx, id, folder_id)?;
-    Ok((change, facts))
+    Ok(())
+}
+
+/// Move `quantity` copies of one entry into a folder — or, with `None`, the root — and leave the
+/// rest of the stack where it is (issue #1796, the card menu's `Move 1 to`).
+///
+/// **[`set_entry_folder`] for part of a row**: the same two fences and the same one feed line, with
+/// [`take_copies`] doing the split where that command refiles the whole row. So the copies that
+/// stay keep their row, id and receipt columns, and the ones that go add to whatever already holds
+/// the grain in the destination or become a row of their own there. Asking for every copy the row
+/// holds is exactly a whole move.
+///
+/// Refused in words: a `quantity` below one ([`crate::collection_alloc::ZERO_MOVE`]), more than the
+/// row holds ([`crate::collection_alloc::NOT_THAT_MANY`]), and an entry that is gone ([`GONE`]).
+///
+/// The answer is the **destination** row — the id the copies landed in and what it holds now.
+/// The feed line carries `copies` beside `{from, to}`, because "Moved Sol Ring" over one copy of
+/// four would read as the whole stack. `delta` is 0: a move changes no count.
+pub fn move_entry_copies(
+    conn: &Connection,
+    id: i64,
+    quantity: i64,
+    folder_id: Option<i64>,
+) -> Result<EntryChange, String> {
+    if quantity <= 0 {
+        return Err(crate::collection_alloc::ZERO_MOVE.to_owned());
+    }
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let destination = destination_name(&tx, folder_id)?;
+    // Before the move, for `file_by_hand`'s reason: a whole take may fold the row away.
+    let facts = crate::collection::entry_facts(&tx, id)?;
+    refuse_deck_source(&tx, id)?;
+    let landed = take_copies(&tx, id, quantity, folder_id)?;
+    let held = tx
+        .query_row(
+            "SELECT quantity FROM collection_entries WHERE id = ?1",
+            params![landed],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if let Some(facts) = facts {
+        crate::activity::record(
+            &tx,
+            crate::activity::COLLECTION,
+            crate::activity::MOVE,
+            facts.card_id.as_deref(),
+            facts.card_name.as_deref(),
+            &serde_json::json!({ "from": facts.folder, "to": destination, "copies": quantity }),
+            0,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(EntryChange {
+        id: landed,
+        quantity: held,
+        removed: false,
+    })
 }
 
 /// What `Move to` over several entries did (issue #555).
@@ -1381,8 +1446,9 @@ pub(crate) fn refile_entry(
 /// both of those commands call this. It belongs here, beside the merge it is built on and the
 /// fence-free refile it extends.
 ///
-/// **Records no [`crate::activity`] row**: both callers are deck-boundary writes that record a
-/// `deck_audit` row for the same press, and one event is one line.
+/// **Records no [`crate::activity`] row**: its callers record the press themselves — the
+/// deck-boundary writes as a `deck_audit` row, [`move_entry_copies`] as a `move` — and one event is
+/// one line.
 pub(crate) fn take_copies(
     tx: &Connection,
     id: i64,
@@ -3517,6 +3583,73 @@ mod tests {
             payload(&feed(&conn)[0]),
             serde_json::json!({ "entries": 2, "to": null })
         );
+    }
+
+    /// Issue #1796: one copy of a stack goes to the folder, the rest stay in the row they were in,
+    /// and a second press adds to the row the first one made.
+    #[test]
+    fn moving_one_copy_splits_the_stack_and_then_adds_to_the_destination() {
+        let conn = open();
+        priced_card(&conn, "bolt", "1.00");
+        let shelf = create_folder(&conn, None, "Shelf").unwrap();
+        let entry = insert_entry(&conn, "bolt", None, 3);
+
+        let first = move_entry_copies(&conn, entry, 1, Some(shelf.id)).unwrap();
+        assert_ne!(first.id, entry, "the copy that left is a row of its own");
+        assert_eq!((first.quantity, first.removed), (1, false));
+        assert_eq!(folder_of(&conn, first.id), Some(shelf.id));
+        assert_eq!(folder_of(&conn, entry), None);
+        assert_eq!(story(&conn, entry).0, 2);
+
+        let rows = feed(&conn);
+        assert_eq!(rows[0].kind, crate::activity::MOVE);
+        assert_eq!(rows[0].card_name.as_deref(), Some("Lightning Bolt"));
+        assert_eq!(rows[0].delta, 0, "a move changes no count");
+        assert_eq!(
+            payload(&rows[0]),
+            serde_json::json!({ "from": null, "to": "Shelf", "copies": 1 })
+        );
+
+        let second = move_entry_copies(&conn, entry, 1, Some(shelf.id)).unwrap();
+        assert_eq!((second.id, second.quantity), (first.id, 2));
+        assert_eq!(story(&conn, entry).0, 1);
+
+        // The last one is the whole row, which folds into the destination and is gone.
+        let last = move_entry_copies(&conn, entry, 1, Some(shelf.id)).unwrap();
+        assert_eq!((last.id, last.quantity), (first.id, 3));
+        assert!(!exists(&conn, entry));
+    }
+
+    /// The whole move's fences, and the two about the count — each refusal in words, and none of
+    /// them moving a copy or writing a line.
+    #[test]
+    fn moving_copies_refuses_what_a_whole_move_refuses_and_a_count_it_cannot_meet() {
+        let conn = open();
+        priced_card(&conn, "bolt", "1.00");
+        let shelf = create_folder(&conn, None, "Shelf").unwrap();
+        let group = insert_system_folder(&conn, "deck", "Mono red");
+        let loose = insert_entry(&conn, "bolt", None, 2);
+        let held = insert_entry(&conn, "bolt", Some(group), 2);
+        let history = feed(&conn).len();
+
+        for (id, quantity, to, why) in [
+            (held, 1, Some(shelf.id), ENTRY_IN_A_DECK),
+            (loose, 1, Some(group), FOLDER_NOT_YOURS),
+            (loose, 1, Some(999), FOLDER_GONE),
+            (999, 1, Some(shelf.id), GONE),
+            (loose, 0, Some(shelf.id), crate::collection_alloc::ZERO_MOVE),
+            (
+                loose,
+                3,
+                Some(shelf.id),
+                crate::collection_alloc::NOT_THAT_MANY,
+            ),
+        ] {
+            assert_eq!(move_entry_copies(&conn, id, quantity, to).unwrap_err(), why);
+        }
+        assert_eq!(story(&conn, loose).0, 2);
+        assert_eq!(story(&conn, held).0, 2);
+        assert_eq!(feed(&conn).len(), history);
     }
 
     /// A one-row selection is the same event as a drag, and reads as one.

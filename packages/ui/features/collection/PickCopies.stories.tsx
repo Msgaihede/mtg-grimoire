@@ -126,6 +126,21 @@ export const SeveralCopies: Story = {
 };
 
 /**
+ * `Move 1 to` over a tile of several rows (issue #1796): the rows are radios, because one copy
+ * leaves one of them, and the button says `Move 1 copy` whatever the chosen row holds.
+ */
+export const OneOfSeveral: Story = {
+  args: {
+    one: true,
+    copies: [
+      copy({ entryId: 1, quantity: 3 }),
+      copy({ entryId: 2, condition: "LP", quantity: 2 }),
+      copy({ entryId: 3, lang: "ja" }),
+    ],
+  },
+};
+
+/**
  * A picked set moved together — four cards over four rows, so the heading counts the cards and
  * **every row says which card it is** (issue #1575). Without the name, the Counterspell and
  * Brainstorm rows are one sentence written twice. A second printing of one name is a second

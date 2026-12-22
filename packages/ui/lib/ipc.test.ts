@@ -5608,6 +5608,17 @@ describe("the collection folder wrappers name the commands `collection_folders.r
     expect(invoke).toHaveBeenCalledWith("collection_set_folder", { id: 7, folderId: null });
   });
 
+  it("moves part of a stack with `collection_move_copies`", async () => {
+    invoke.mockResolvedValue({ id: 12, quantity: 1, removed: false });
+    await ipc.collectionMoveCopies(7, 1, 4);
+    expect(invoke).toHaveBeenCalledWith("collection_move_copies", {
+      id: 7,
+      quantity: 1,
+      folderId: 4,
+    });
+    expect(desktopRs).toContain("collection_folders::collection_move_copies,");
+  });
+
   /**
    * The two writes that move a row across the deck boundary. **The command names have no
    * prefix** — `collection_alloc::commands` exists so the wire name and the function name can be

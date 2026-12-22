@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
 import { Shield } from "lucide-react";
 import { soloView, tileNumberSize } from "../game/fit";
-import { LETHAL_COMMANDER, type GameState } from "../game/gameState";
+import { LETHAL_COMMANDER, commanderName, type GameState } from "../game/gameState";
 import type { HubRoom, SeatBox } from "../game/seating";
+import { AddPartnerChip } from "./chips";
+import { CommanderTiles } from "./CommanderTiles";
 import { LifeHalves } from "./LifeHalves";
 import { BackButton, OwnLife, type PanelActions } from "./panelParts";
 
@@ -17,6 +19,7 @@ export interface SoloCommanderViewProps {
   delta: bigint;
   deltaLook: CSSProperties;
   movedHigh: number;
+  reduced: boolean;
   act: PanelActions;
 }
 
@@ -27,7 +30,8 @@ const SUNK = "color-mix(in srgb, black 24%, transparent)";
  * One player's commander damage. There is no opponent's panel to count each commander on, so the
  * player's own panel is split: **a tile for each opponent's commander, in that opponent's colour**,
  * and their own life with the way back. A tile works like a panel — its left half −, its right
- * half +, a held press opens the calculator, and 21 says *Lethal*.
+ * half +, a held press opens the calculator, and 21 says *Lethal*. An opponent with a partner
+ * commander has their tile split in two (`CommanderTiles`).
  *
  * On its side the opponents are a row across the top, and the bottom of the panel is three
  * columns: the life box with its − and +, the menu button's room, and the way back. Upright, the
@@ -46,6 +50,7 @@ export function SoloCommanderView({
   delta,
   deltaLook,
   movedHigh,
+  reduced,
   act,
 }: SoloCommanderViewProps) {
   const { lw, lh } = box;
@@ -119,6 +124,25 @@ export function SoloCommanderView({
         {game.dmg[0].slice(n).map((taken, k) => {
           const from = n + k;
           const lethal = taken >= LETHAL_COMMANDER;
+          if (game.partners[from]) {
+            return (
+              <div
+                key={from}
+                className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-[var(--radius)] text-accent-fg"
+                style={{ background: colors[from] }}
+              >
+                <CommanderTiles
+                  game={game}
+                  target={0}
+                  source={from}
+                  lw={v.tileW}
+                  lh={v.tileH}
+                  reduced={reduced}
+                  act={act}
+                />
+              </div>
+            );
+          }
           return (
             <div
               key={from}
@@ -153,6 +177,13 @@ export function SoloCommanderView({
                 >
                   Lethal
                 </span>
+              </div>
+              <div className="absolute top-0 left-1">
+                <AddPartnerChip
+                  label={`Add a partner commander for ${commanderName(game, from, "primary")}`}
+                  word={v.tileW >= 330}
+                  onPress={() => act.dispatch({ type: "partner", source: from })}
+                />
               </div>
             </div>
           );

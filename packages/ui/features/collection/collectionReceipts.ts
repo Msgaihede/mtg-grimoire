@@ -34,6 +34,12 @@ export function movedReceipt(entries: number, name: string | null, destination: 
   return `Moved ${cardsOf(entries, name)} to “${destination}”`;
 }
 
+/** `Moved 1 copy of “Sol Ring” to “Trade binder”` — one copy of a stack, the rest left where they
+ *  were (issue #1796). It counts because {@link movedReceipt}'s sentence would claim the stack. */
+export function movedOneReceipt(name: string, destination: string): string {
+  return `Moved 1 copy of “${name}” to “${destination}”`;
+}
+
 /** `Added “Sol Ring” to “Trade binder”` — a card off the search column, dropped on a shelf — or
  *  `Added 4 cards to “Trade binder”` for a picked set of them (issue #1501). */
 export function addedReceipt(name: string, destination: string, entries = 1): string {

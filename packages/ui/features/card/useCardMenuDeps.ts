@@ -18,6 +18,7 @@
 import { useCallback, useMemo } from "react";
 import {
   useCollectionFolderList,
+  useMoveCollectionCopies,
   useSetCollectionFolder,
   useSetCollectionFolderMany,
 } from "@/features/collection/useCollectionFolders";
@@ -52,6 +53,11 @@ const COLLECTION_ROOT = "Collection";
 /** The receipt words for an add and for a move, given where the cards went. */
 const ADDED = (where: string): FilingWords => ({ done: "Added", verb: "add", where });
 const MOVED = (where: string): FilingWords => ({ done: "Moved", verb: "move", where });
+const MOVED_ONE = (where: string): FilingWords => ({
+  done: "Moved 1 copy of",
+  verb: "move 1 copy of",
+  where,
+});
 /** A folder by its name in curly quotes — or the generic word, unquoted, for a folder the cached
  *  cabinet does not carry (another window just made it). */
 const quoted = (name: string | undefined): string =>
@@ -247,6 +253,9 @@ export function useCardMenuDeps(): CardMenuWiring {
    */
   const setFolderMany = useSetCollectionFolderMany();
 
+  /** `Move 1 to` — one copy out of a stack (issue #1796), the receipt made at {@link moveOneCopy}. */
+  const moveCount = useMoveCollectionCopies();
+
   // `mutateAsync` is stable for the life of the observer, which is what lets the callbacks below —
   // and therefore `deps` — hold still across a render of a wall of forty tiles.
   const addCopy = collectionAdd.mutateAsync;
@@ -255,6 +264,7 @@ export function useCardMenuDeps(): CardMenuWiring {
   const addWishes = wishlistAddMany.mutateAsync;
   const moveCopy = setFolder.mutateAsync;
   const moveMany = setFolderMany.mutateAsync;
+  const movePart = moveCount.mutateAsync;
 
   /**
    * **Each press is one write and one toast** (`./menuReceipts`) — `Added “Sol Ring” to “Binder”`
@@ -333,6 +343,16 @@ export function useCardMenuDeps(): CardMenuWiring {
       reportFiling(name, moveCopy({ entryId, folderId }), MOVED(collectionWhere(folderId))),
     [moveCopy, collectionWhere],
   );
+  /** {@link moveToFolder} for one copy of the stack — the rest of the row stays where it is. */
+  const moveOneCopy = useCallback(
+    (entryId: number, folderId: number | null, name: string) =>
+      reportFiling(
+        name,
+        movePart({ entryId, quantity: 1, folderId }),
+        MOVED_ONE(collectionWhere(folderId)),
+      ),
+    [movePart, collectionWhere],
+  );
   /**
    * The several — one write, and the destination's name for the undo notice's sentence, read out
    * of the cabinet this object already holds. `null` is the root, named by the breadcrumb's own
@@ -403,6 +423,8 @@ export function useCardMenuDeps(): CardMenuWiring {
       // The write behind "Move to". Given on every surface, and the *item* is what is fenced —
       // a target with no `entryId` cannot name a row, so the row is never built.
       moveToFolder,
+      // One copy of it, for a stack holding more — "Move 1 to".
+      moveOneCopy,
       // Its plural, as one write — what "Move N cards to" makes on a surface that wires no
       // `pickCopies` of its own (issue #555). The collection page spreads its dialog over this.
       moveCopies,
@@ -428,6 +450,7 @@ export function useCardMenuDeps(): CardMenuWiring {
       addManyToCollection,
       addManyToWishlist,
       moveToFolder,
+      moveOneCopy,
       moveCopies,
       wishlistFolders,
       collectionFolders,
