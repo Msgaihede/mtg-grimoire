@@ -50,6 +50,7 @@ export function gameCard(name: string, over: Partial<GameCard> = {}): GameCard {
   return {
     id: nextId++,
     cardId: row?.id ?? null,
+    face: 0,
     name,
     typeLine,
     lane,

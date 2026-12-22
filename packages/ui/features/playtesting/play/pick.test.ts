@@ -20,6 +20,7 @@ function pick(over: Partial<PlaytestPick>): PlaytestPick {
     id,
     name: `Card ${id}`,
     cardId: null,
+    face: 0,
     text: null,
     cause: null,
   }));

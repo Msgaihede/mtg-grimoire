@@ -17,6 +17,7 @@ function damage(over: Partial<PlaytestDamage> = {}): PlaytestDamage {
     id,
     name: `Blocker ${id}`,
     cardId: null,
+    face: 0,
     text: null,
     cause: null,
   });

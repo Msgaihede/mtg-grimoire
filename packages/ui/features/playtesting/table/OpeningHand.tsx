@@ -307,7 +307,7 @@ function HandCard({
         <CardImage
           // `display`, not `grid`: a card drawn this large from 488px goes soft on a scaled
           // display, and `display` is the key the inspect preview already caches.
-          src={cardImageUrl(card.cardId, 0, "display")}
+          src={cardImageUrl(card.cardId, card.face, "display")}
           alt={card.name}
           className="block h-full w-full rounded-md"
         />

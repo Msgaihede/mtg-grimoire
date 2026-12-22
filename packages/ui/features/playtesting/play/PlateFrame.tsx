@@ -350,7 +350,7 @@ function CommanderDamageMark({
           className="size-5 flex-none overflow-hidden rounded-full border border-border"
         >
           <CardImage
-            src={cardImageUrl(damage.cardId, 0, "art")}
+            src={cardImageUrl(damage.cardId, damage.face, "art")}
             alt=""
             className="block h-full w-full object-cover"
           />

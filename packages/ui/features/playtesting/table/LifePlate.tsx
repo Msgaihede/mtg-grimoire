@@ -40,6 +40,7 @@ export function LifePlate({
   life,
   onChange,
   cardId,
+  face = 0,
   highlight = false,
   disabled = false,
   readOnly = false,
@@ -54,6 +55,8 @@ export function LifePlate({
   /** The reader's commander, drawn as their portrait. Absent or `null`: the silhouette every
    *  opponent wears. */
   cardId?: string | null;
+  /** The side of that printing the commander shows. */
+  face?: number;
   /** The plate's edge goes gold: the winner, or the goldfish dead on a turn of the reader's. */
   highlight?: boolean;
   /** A stepper that cannot be pressed now: a game being dealt, the engine busy, a question
@@ -167,7 +170,7 @@ export function LifePlate({
           )}
         >
           <CardImage
-            src={cardImageUrl(portrait, 0, "art")}
+            src={cardImageUrl(portrait, face, "art")}
             alt=""
             className="block h-full w-full object-cover"
           />
