@@ -228,6 +228,24 @@ const PRODUCED_MANA: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Which of the panel's groups each Game Changer in the corpus is in, as `cards.game_changer_category`
+ * stores it. Hand-written here and keyed by name for {@link PRODUCED_MANA}'s two reasons.
+ *
+ * A Game Changer not named here reads `null`, which is what the app reads for one the panel has
+ * since taken off its list: Consecrated Sphinx left it in December 2026.
+ */
+const GAME_CHANGER_CATEGORY: Readonly<Record<string, string>> = {
+  "Ancient Tomb": "fastmana",
+  "Rhystic Study": "advantage",
+};
+
+/** `cards.game_changer_category` for one fixture printing, and `null` on any card that is not a
+ *  Game Changer. */
+export function gameChangerCategoryOf(card: FakeCard): string | null {
+  return card.gameChanger ? (GAME_CHANGER_CATEGORY[card.name] ?? null) : null;
+}
+
+/**
  * `cards.produced_mana` for one fixture printing — {@link PRODUCED_MANA}'s lookup, and `""` for
  * every card that makes no mana.
  *
@@ -320,6 +338,7 @@ export function deckCard(card: FakeCard, over: Partial<DeckCard> = {}): DeckCard
     rarity: card.rarity,
     faces: card.faces,
     gameChanger: card.gameChanger,
+    gameChangerCategory: gameChangerCategoryOf(card),
     finishes: card.finishes,
     // The printing's, like `finishes` above it: what its foil is *called*. A deck row draws
     // this against its own `finish`, so a story that wants a named copy sets both.
@@ -423,6 +442,7 @@ export function orphanDeckCard(over: Partial<DeckCard> = {}): DeckCard {
     rarity: null,
     faces: null,
     gameChanger: null,
+    gameChangerCategory: null,
     finishes: null,
     promoTypes: null,
     // `false` for an orphan, because nothing is known about a card that is not there.

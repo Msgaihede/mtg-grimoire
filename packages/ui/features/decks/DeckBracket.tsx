@@ -4,14 +4,20 @@ import { ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useTooltip } from "@/components/tooltip/useTooltip";
 import { FOCUS } from "@/lib/focus";
-import { AUTO_BRACKET, ipc, type ComboBracketTag, type DeckCard, type DeckCombo } from "@/lib/ipc";
+import { bracketSentence } from "@/features/card/combos";
+import { AUTO_BRACKET, ipc, type DeckCard, type DeckCombo } from "@/lib/ipc";
 import { LAYER } from "@/lib/layers";
 import { popup } from "@/lib/motion";
 import { COMBOS_STATUS_KEY, combosForCardsKey } from "@/lib/query";
 import { useDismissOnEscape } from "@/lib/useDismissOnEscape";
 import { cn } from "@/lib/utils";
 import { radioKeys } from "@/lib/radioGroup";
-import { bracketWarning, estimateBracket, type BracketEstimate } from "./validation/bracket";
+import {
+  bracketWarning,
+  comboBrackets,
+  estimateBracket,
+  type BracketEstimate,
+} from "./validation/bracket";
 
 /**
  * The Commander bracket, as a readout on the header's ledger and an advisory behind it.
@@ -52,15 +58,14 @@ import { bracketWarning, estimateBracket, type BracketEstimate } from "./validat
  * document says "not allowed below bracket N" — never "this deck is an N" — so what the cards
  * can honestly say is the bottom of a range. That is also the only thing that makes a *mismatch*
  * statable: a bracket set below the floor is a deck whose cards say it cannot sit that low.
- * It is **never 5, and since 2026-09-01 never 1**: both ends of the scale are an intent rather
- * than a card list — 4 and 5 have identical deck restrictions and differ only on whether the deck
- * is built for the cEDH metagame, and 1 Exhibition asks that its builder "prioritize a goal,
- * theme, or idea over power". So the reading spans 2 to 4 and the two ends are numbers only the
- * picker in the panel can produce. A deck that flags nothing reads `Bracket ~2`.
+ * It is **never 1**: brackets 1 and 2 have the same card limits and differ on whether the deck puts
+ * a theme before power, so 1 is a number only the picker in the panel can produce. A deck that
+ * flags nothing reads `Bracket ~2`. Since the December 2026 rules it can be **5** — bracket 4 has
+ * card limits of its own now, and a deck past them is allowed nowhere lower.
  *
  * **The fourth signal is two-card combos, which cannot be read out of a card's own text at
  * all** — a combo is a fact about an *interaction*. Commander Spellbook's bulk file supplies
- * them and their `bracketTag`, and it is a fourth optional feed like the price lists and the two
+ * them, and it is a fourth optional feed like the price lists and the two
  * tagger datasets: a database that has never fetched it reads three signals instead of four, and
  * {@link Advisory} says so in words rather than letting silence imply the deck has none.
  *
@@ -291,20 +296,17 @@ const NO_COMBOS: DeckCombo[] = [];
 export type ComboState = "never" | "reading" | "failed" | "read";
 
 /**
- * The five brackets, named — **and the names are the point of this row**.
+ * The five brackets and what each one allows — **by number, never by name**.
  *
- * A reader who knows the scale picks a digit; a reader who does not has no way to tell 2 from 3
- * from a number alone, and "2" is not a thing anybody has ever been asked at a table. The name
- * is what they were asked. It cannot go on the chip — five names side by side do not fit a 288px
- * panel and a row that wrapped to three lines would be a bigger control than the advisory it
- * sits in — so it goes in three places that cost no width: the chip's accessible name, its
- * tooltip, and the caption under the row, which spells out whichever one is currently chosen.
+ * The panel names its brackets and renamed them in December 2026; the owner's call on issue #1800
+ * is that the app says the number. A reader who does not know the scale still cannot tell 2 from 3
+ * from a digit, so what a chip carries beside it is the rule: in its tooltip, and in the caption
+ * under the row, which spells out whichever rung is currently chosen.
  *
- * The clauses are the October 2025 wording, paraphrased from the research doc's table. **1 and 5
- * are the two a card list can never produce**, and both clauses say so: 4 and 5 have identical
- * deck restrictions, so setting 5 is a statement about the metagame the deck is built for, and 1
- * asks that the deck prioritise a theme over power, which is a statement about why it was built.
- * Both are exactly the kind of thing this picker exists to let a reader say.
+ * The clauses paraphrase the 14 December 2026 announcement
+ * (`docs/reference/commander-brackets.md` has the table). **1 is the one rung a card list can never
+ * produce**, and its clause says so: its card limits are bracket 2's, and what it adds is a
+ * statement about why the deck was built.
  */
 const BRACKETS: readonly { value: number; label: string; name: string; clause: string }[] = [
   {
@@ -316,64 +318,32 @@ const BRACKETS: readonly { value: number; label: string; name: string; clause: s
   {
     value: 1,
     label: "1",
-    name: "Exhibition",
-    clause: "theme over power, no extra turns (can't be read from the cards)",
+    name: "Bracket 1",
+    clause: "theme over power, with bracket 2's card limits (can't be read from the cards)",
   },
-  { value: 2, label: "2", name: "Core", clause: "extra turns in low quantities, never chained" },
+  {
+    value: 2,
+    label: "2",
+    name: "Bracket 2",
+    clause: "no Game Changers or two-card combos, and at most one extra-turn card",
+  },
   {
     value: 3,
     label: "3",
-    name: "Upgraded",
-    clause: "up to three Game Changers, no early two-card combos",
+    name: "Bracket 3",
+    clause: "up to three Game Changers, none of them fast mana, and no two-card combos",
   },
   {
     value: 4,
     label: "4",
-    name: "Optimized",
-    clause: "no restrictions: mass land denial and combos allowed",
+    name: "Bracket 4",
+    clause: "up to six Game Changers, three of them fast mana, and no mass land denial",
   },
-  {
-    value: 5,
-    label: "5",
-    name: "cEDH",
-    clause: "bracket 4's rules, built for competitive play (can't be read from the cards)",
-  },
+  { value: 5, label: "5", name: "Bracket 5", clause: "no restrictions" },
 ];
 
 /** {@link BRACKETS}' values in their order, for `radioKeys`. */
 const BRACKET_VALUES = BRACKETS.map((rung) => rung.value);
-
-/**
- * What each `bracketTag` letter means, **in Commander Spellbook's own words**.
- *
- * This is a label table and deliberately not a second copy of the floor: the numbers a letter
- * implies are `validation/bracket.ts`'s arithmetic and belong to it alone, and a display table
- * that also carried them would be a thing that could quietly disagree with the rule it is
- * describing. What it carries instead is the *source's* description of its own classification
- * (`commanderspellbook.com/syntax-guide/`, read 2026-08-27), which cannot drift from this app's
- * rules because it is not one of them — and which is the honest thing to put in front of a
- * reader anyway, since the letter is a judgement Spellbook's editors made per combo rather than
- * one this app derived.
- *
- * `B` (banned) is in the table because a row can carry it; it raises no floor here, because a
- * banned card is a *legality* finding and the check chip beside this control already reports it
- * off the banned list.
- *
- * **Exported since the card modal's `CombosDialog` grew a second reader of it**, and exported
- * rather than copied for the reason the paragraph above gives about the floor: two tables
- * spelling Spellbook's seven letters would be two things that can come to disagree about what
- * `S` means, in two surfaces a reader moves between in one session. The letters are the *feed's*
- * classification, so there is one right answer and it is not per-panel.
- */
-export const COMBO_TAG: Record<ComboBracketTag, { name: string; forces: string }> = {
-  E: { name: "Exhibition", forces: "for any deck" },
-  C: { name: "Core", forces: "for unoptimized decks in bracket 2+" },
-  O: { name: "Oddball", forces: "probably 2 or 3, but hard to classify" },
-  P: { name: "Powerful", forces: "for strong decks in bracket 3+" },
-  S: { name: "Spicy", forces: "probably 3 or 4, but hard to classify" },
-  R: { name: "Ruthless", forces: "for competitive decks in bracket 4+" },
-  B: { name: "Banned", forces: "not legal in Commander" },
-};
 
 /** What the number was read from, what the reader can say back, and the sentence that keeps the
  *  reading a guess. */
@@ -429,7 +399,7 @@ function Advisory({
         !present && "pointer-events-none",
         LAYER.popup,
         // The panel scrolls rather than the editor, which is `ValidationPanel`'s rule for its
-        // findings list and arrived here with the combos: a cEDH deck can match dozens of them,
+        // findings list and arrived here with the combos: a strong deck can match dozens of them,
         // and a layer taller than the window has no way back to its own button.
         "max-h-[60vh] overflow-y-auto",
         // No focus outline: a landing pad, not a control — `tabIndex={-1}` only so the caret has
@@ -482,6 +452,7 @@ export function BracketAdvisory({
 
   const read: { label: string; names: string[] }[] = [
     { label: "Game Changers", names: estimate.gameChangerNames },
+    { label: "Fast mana", names: estimate.fastManaNames },
     { label: "Mass land denial", names: estimate.massLandDenial },
     { label: "Extra turns", names: estimate.extraTurns },
   ].filter((line) => line.names.length > 0);
@@ -527,7 +498,6 @@ export function BracketAdvisory({
             >
               {BRACKETS.map((rung, i) => {
                 const on = rung.value === bracket;
-                const name = rung.label === rung.name ? rung.name : `${rung.label} ${rung.name}`;
                 return (
                   <button
                     key={rung.value}
@@ -538,8 +508,8 @@ export function BracketAdvisory({
                     // on purpose: a name is what a control is *called*, and folding the explanation
                     // into it would have a screen reader read the whole scale out on every pass
                     // through the row.
-                    aria-label={name}
-                    {...tip(`${name} — ${rung.clause}`, { describes: false })}
+                    aria-label={rung.name}
+                    {...tip(`${rung.name} — ${rung.clause}`, { describes: false })}
                     onClick={() => onBracket(rung.value)}
                     {...radioKeys(BRACKET_VALUES, bracket, onBracket, i)}
                     className={cn(
@@ -569,8 +539,7 @@ export function BracketAdvisory({
           // No picker to read it off, so the answer is said in words — and not hidden, since
           // nothing else here carries it.
           <p className="mt-2 text-dim">
-            {bracket === AUTO_BRACKET ? "Auto" : `Set to ${chosen.label} ${chosen.name}`} —{" "}
-            {chosen.clause}
+            {bracket === AUTO_BRACKET ? "Auto" : `Set to bracket ${chosen.label}`} — {chosen.clause}
           </p>
         )}
 
@@ -677,19 +646,26 @@ export function BracketAdvisory({
 }
 
 /**
- * One combo: what it is, what its letter means, and what it does.
+ * One combo: what it is, which brackets allow it, and what it does.
  *
  * The names are one text run joined by `+` rather than a list of elements, for the headline's
  * reason — a fact split across elements is one nothing puts back together, and "Thassa's Oracle
  * + Demonic Consultation" is the shape a reader already knows from every combo list they have
  * read.
  *
+ * The brackets are the card dialog's own sentence over the same floor the estimate counts, so a
+ * combo reads the same in the two places a reader meets it.
+ *
  * `produces` arrives `'\n'`-joined from the feed (`Infinite lifegain`, `Win the game`) and is
  * drawn only where there is one: a combo whose feature list came through empty gets two lines
  * rather than a third that says nothing.
  */
 function ComboLine({ combo, confirmed }: { combo: DeckCombo; confirmed: boolean }) {
-  const tag = COMBO_TAG[combo.bracketTag];
+  const brackets = comboBrackets(
+    combo.bracketTag,
+    combo.cards.length + combo.templateCount,
+    combo.produces,
+  );
   const produces = combo.produces
     .split("\n")
     .map((line) => line.trim())
@@ -698,9 +674,7 @@ function ComboLine({ combo, confirmed }: { combo: DeckCombo; confirmed: boolean 
   return (
     <li className={cn("border-l-2 pl-2 leading-snug", confirmed ? "border-accent" : "border-border")}>
       <p className={confirmed ? undefined : "text-dim"}>{combo.cards.join(" + ")}</p>
-      <p className="text-dim">
-        {tag.name} — {tag.forces}
-      </p>
+      <p className="text-dim">{bracketSentence(brackets)}</p>
       {produces !== "" && <p className="text-dim">{produces}</p>}
     </li>
   );

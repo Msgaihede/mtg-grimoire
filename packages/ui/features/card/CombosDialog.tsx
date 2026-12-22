@@ -12,8 +12,6 @@ import { CardArt } from "@/components/CardArt";
 import { Dialog } from "@/components/Dialog";
 import { FILTER_FIELD, ToggleChip } from "@/components/FilterChips";
 import { ManaText } from "@/components/ManaText";
-import { COMBO_TAG } from "@/features/decks/DeckBracket";
-import { comboBrackets } from "@/features/decks/validation/bracket";
 import { DEBOUNCE_MS } from "@/features/search/useCardSearch";
 import { count, plural } from "@/lib/counts";
 import { openExternal } from "@/lib/externalLinks";
@@ -39,6 +37,7 @@ import {
   COMBOS_PAGE_SIZE as PAGE_SIZE,
   bracketRange,
   bracketSentence,
+  cardComboBrackets,
   combosReadFailed,
   comboRowLabel,
   emptyCombosSentence,
@@ -610,7 +609,7 @@ function Row({
   selected: boolean;
   onPick: (id: string) => void;
 }) {
-  const brackets = comboBrackets(combo.bracketTag);
+  const brackets = cardComboBrackets(combo);
   const names = otherPieces(combo, oracleId)
     .map((piece) => piece.name)
     .join(" + ");
@@ -669,8 +668,7 @@ function Row({
  * nothing under it.
  */
 function Pane({ combo }: { combo: CardCombo }) {
-  const tag = COMBO_TAG[combo.bracketTag];
-  const brackets = comboBrackets(combo.bracketTag);
+  const brackets = cardComboBrackets(combo);
   const produces = splitLines(combo.produces);
   // Split once and read twice: the prerequisite pair decides whether its column is drawn at all
   // as well as what goes in it, and two `splitLines` of one field would be two answers to that.
@@ -734,24 +732,6 @@ function Pane({ combo }: { combo: CardCombo }) {
             </span>
           </>
         )}
-        {/* Spellbook's own classification, in Spellbook's own words — `COMBO_TAG` imported from
-            the deck bracket rather than spelled a second time here. **The letter is drawn nowhere
-            in this app now**: this row said `S · Spicy — probably 3 or 4` until 2026-09-20 and was
-            the only place it was printed — `DeckBracket`'s own `ComboLine` has always drawn the
-            name and the sentence and never the initial. The pips above say what the letter
-            *means*, which is the thing a reader wanted it for, and an `R` beside them would be a
-            second vocabulary to learn.
-
-            **One text node, and the emphasis that would have broken it lasted one afternoon.**
-            The name was wrapped in a `font-medium text-text` span for a day, which reads correctly
-            on screen and is unfindable as a sentence: Testing Library reads an element's *own*
-            text children, so the outer span computed as `— probably 3 or 4, but hard to classify`
-            and `Spicy` was a different element. That is `Note`'s rule and `packages/ui/CLAUDE.md`'s
-            `Missing2` one surface over, and `DeckBracket`'s own `ComboLine` has always drawn these
-            two the same way. A reader reads this as one sentence; so does the query for it. */}
-        <span className="text-sm text-dim">
-          {tag.name} — {tag.forces}
-        </span>
       </div>
 
       {/* **The headline, because on this layout it is the headline of the thing.** A reader has

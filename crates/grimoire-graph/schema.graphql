@@ -948,6 +948,11 @@ type DeckCard {
 	On the Commander Game Changers list.
 	"""
 	gameChanger: Boolean
+	"""
+	Which group of the Commander Game Changers list the card is in: `fastmana`, `tutor`,
+	`advantage`, `disruption` or `combo`; absent on any other card.
+	"""
+	gameChangerCategory: String
 	id: Int!
 	labelColor: String
 	"""

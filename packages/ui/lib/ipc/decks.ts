@@ -2092,7 +2092,7 @@ export interface DeckCommanderIdentity {
 /**
  * One card of a deck, as the bracket estimator needs it and no wider.
  *
- * `estimateBracket` (`features/decks/validation/bracket.ts`) reads exactly five fields off a
+ * `estimateBracket` (`features/decks/validation/bracket.ts`) reads exactly six fields off a
  * card and takes the combos as a second argument, so this shape is the *whole* of its input —
  * which is what makes a gallery-wide bracket affordable at all. The alternative is `deck_get`
  * per deck, the heaviest read in the feature, for a number that fits in a caption.
@@ -2120,6 +2120,10 @@ export interface BracketCardRow {
    * of this field. The estimator tests `=== true` either way.
    */
   gameChanger: boolean;
+  /** {@link DeckCard.gameChangerCategory}, as the estimator reads it: `"fastmana"` is the one value
+   *  with a limit of its own. `null` for a card that is no Game Changer, for an orphan, and for a
+   *  Game Changer whose row predates the column. */
+  gameChangerCategory: string | null;
   /** The front face's rules text, which the mass-land-denial and extra-turn greps read. `null`
    *  for an orphaned row, exactly as {@link DeckCard.oracleText} is. */
   oracleText: string | null;
@@ -2324,6 +2328,17 @@ export interface DeckCard {
    *  Tiny Leaders' per-face MV cap and DFC commander fronts both read them. */
   faces: string | null;
   gameChanger: boolean | null;
+  /**
+   * Which of the Commander Format Panel's five groups a Game Changer is in — Scryfall's
+   * `game_changer_category`, verbatim: `"fastmana"`, `"tutor"`, `"advantage"`, `"disruption"` or
+   * `"combo"`.
+   *
+   * A `string` rather than a union because the list is Scryfall's to grow; the bracket estimate
+   * compares one word and ignores the rest. `null` on every card that is not a Game Changer, on an
+   * orphan, and on a row synced before the column (corpus schema 11) whose stored card did not
+   * carry it either.
+   */
+  gameChangerCategory: string | null;
   /**
    * JSON: the finishes this printing exists in (`["nonfoil","foil"]`), or `null` for an
    * orphan.

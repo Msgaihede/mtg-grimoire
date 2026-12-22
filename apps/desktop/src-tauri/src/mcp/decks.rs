@@ -51,11 +51,11 @@ pub(super) fn tools(read: &Value) -> Vec<Value> {
              app's sentence and the cards) over its active piles, and parked: the same for cards \
              in switched-off piles, judged on their own (could they ever come in). checked false \
              means the format is not judged (unspecified): say not checked, never legal. In a \
-             Commander format, bracket is the bracket floor read from the cards (Game Changers, \
-             mass land denial, extra turns, Commander Spellbook's combos) with its reasons: the \
-             lowest bracket the cards allow, never the deck's bracket, and brackets 1 and 5 are \
-             the user's to set. warning is the app's sentence when the set bracket is below the \
-             floor.",
+             Commander format, bracket is the bracket floor read from the cards (Game Changers and \
+             the fast mana among them, mass land denial, extra turns, Commander Spellbook's \
+             combos) with its reasons: the lowest bracket the cards allow, 2 to 5, never the \
+             deck's bracket; bracket 1 is the user's to set. warning is the app's sentence when \
+             the set bracket is below the floor.",
             json!({ "deckId": deck_id, "list": list }),
             &["deckId"],
             read,
@@ -529,6 +529,7 @@ pub(super) async fn check_deck(state: &Arc<AppState>, args: &Args) -> Result<Val
         "warning": bracket["warning"],
         "reasons": reasons,
         "gameChangers": estimate["gameChangerNames"],
+        "fastMana": estimate["fastManaNames"],
         "massLandDenial": estimate["massLandDenial"],
         "extraTurns": estimate["extraTurns"],
         "combos": short_list(&rows(estimate, "combos")),

@@ -112,6 +112,7 @@ function card(over: Partial<DeckCard> & { cardId: string }): DeckCard {
     rarity: null,
     faces: null,
     gameChanger: null,
+    gameChangerCategory: null,
     finishes: null,
     everUncommon: false,
     unitPrice: null,

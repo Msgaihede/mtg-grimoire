@@ -167,19 +167,17 @@ const NEVER: ComboStatus = {
  * **Written out rather than imported from `comboRowLabel`.** That function is not exported, and
  * exporting it so the stories could re-run it would make this page assert that the component
  * agrees with itself. These are the four parts in the order the row says them — the other pieces
- * and the classification, the brackets in words, the size, the ownership — and if the shape moves,
+ * the brackets in words, the size, the ownership — and if the shape moves,
  * these break, which is the whole point of writing them by hand.
  */
-const ROW_LIFEGAIN =
-  "Boros Charm — Spicy. Legal in brackets 3, 4 and 5. 2 cards. You own every piece.";
+const ROW_LIFEGAIN = "Boros Charm. Legal in brackets 4 and 5. 2 cards. You own every piece.";
 const ROW_TEMPLATED =
-  "Boros Charm + Spitemare — Powerful. Legal in brackets 3, 4 and 5. 3 cards. Missing 1.";
-const ROW_MANY_FIRST =
-  "Boros Charm 1 — Spicy. Legal in brackets 3, 4 and 5. 2 cards. Missing 1.";
+  "Boros Charm + Spitemare. Legal in brackets 1, 2, 3, 4 and 5. 3 cards. Missing 1.";
+const ROW_MANY_FIRST = "Boros Charm 1. Legal in brackets 4 and 5. 2 cards. Missing 1.";
 
-/** The sentence the pane's five pips carry, and the range box's `3–5` said in full. Both of this
- *  page's `S`/`P` fixtures floor at bracket 3, so it is the same string for all of them. */
-const BRACKETS_3_TO_5 = "Legal in brackets 3, 4 and 5";
+/** The sentence the pane's five pips carry, and the range box's `4–5` said in full, for this page's
+ *  two-card fixtures. */
+const BRACKETS_4_AND_5 = "Legal in brackets 4 and 5";
 
 /** The six arguments the command takes, as the fake receives them. */
 interface Args {
@@ -336,14 +334,13 @@ const meta = {
           "**Everything the feed left empty draws nothing.** `produces`, the two prerequisite " +
           "fields, `manaNeeded` and the numbered steps are all `\"\"` on a large share of rows, " +
           "and a heading with nothing under it reads as content that failed to load.\n\n" +
-          "**No letter is drawn on this side of the app any more.** The brackets a combo is " +
-          "legal in are derived from `COMBO_FLOOR` through `comboBrackets` in " +
-          "`features/decks/validation/bracket.ts` and are never tabulated a second time — the " +
-          "rail says them as a range (`3–5`), the pane as five pips carrying " +
-          "`Legal in brackets 3, 4 and 5` as the group's own label, and a `B` combo says it is " +
-          "not legal in Commander rather than drawing five empty pips. `COMBO_TAG`'s **names** " +
-          "are still imported from `DeckBracket` and still drawn, because *Powerful — for " +
-          "strong decks in bracket 3+* is a sentence and `P` is a vocabulary lesson.",
+          "**The brackets are said by number, and nothing else is.** Which ones a combo is " +
+          "legal in is `comboBrackets` in `features/decks/validation/bracket.ts`, never " +
+          "tabulated a second time — the rail says them as a range (`4–5`), the pane as five " +
+          "pips carrying `Legal in brackets 4 and 5` as the group's own label, and a `B` combo " +
+          "says it is not legal in Commander rather than drawing five empty pips. Spellbook's " +
+          "own names for its classification are drawn nowhere: they are the Format Panel's old " +
+          "bracket names.",
       },
     },
   },
@@ -390,17 +387,7 @@ export const Combos: Story = {
     // **The pips speak once and as a sentence.** Five numbers with two of them merely a different
     // colour is exactly the statement this app never makes on its own, so the group is
     // `role="img"` and carries the whole thing as its label.
-    await expect(canvas.getByRole("img", { name: BRACKETS_3_TO_5 })).toBeInTheDocument();
-    // Spellbook's own classification in Spellbook's own words, beside the pips — `COMBO_TAG`
-    // imported from the deck bracket rather than spelled a second time. **Asserted whole, which is
-    // the assertion the one-text-node rule exists for**: the name was briefly drawn in a nested
-    // `<span className="font-medium text-text">`, which reads correctly on screen and made this
-    // query fail — Testing Library reads an element's *own* text children, so the outer span
-    // computed as `— probably 3 or 4, but hard to classify` with `Spicy` somewhere else. A reader
-    // reads it as one sentence and so does this.
-    await expect(
-      canvas.getByText("Spicy — probably 3 or 4, but hard to classify"),
-    ).toBeVisible();
+    await expect(canvas.getByRole("img", { name: BRACKETS_4_AND_5 })).toBeInTheDocument();
     // Ownership said in a word on both frames, not in a colour.
     await expect(canvas.getAllByText("Owned")).toHaveLength(2);
     // The two rows that are not selected still say what they are short of.
@@ -560,7 +547,7 @@ export const NarrowWindow: Story = {
     await expect(canvas.getByText("3 combos")).toBeInTheDocument();
     // The pane is still a pane: the picture wall, the pips and the headline all drawn.
     await expect(canvas.getAllByText("Boros Charm")).toHaveLength(2);
-    await expect(canvas.getByRole("img", { name: BRACKETS_3_TO_5 })).toBeInTheDocument();
+    await expect(canvas.getByRole("img", { name: BRACKETS_4_AND_5 })).toBeInTheDocument();
     await expect(canvas.getByText("Infinite lifegain · Infinite lifegain triggers")).toBeVisible();
   },
 };

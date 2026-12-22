@@ -12,12 +12,13 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
 
 import { bracketLabel, effectiveBracket, useDeckBrackets } from "./useDeckBrackets";
 
-/** A card as `deck_bracket_reads` sends one: five fields, and `categoryActive` always `true`
+/** A card as `deck_bracket_reads` sends one: six fields, and `categoryActive` always `true`
  *  because the query already applied that filter. */
 function row(over: Partial<DeckBracketRead["cards"][number]> & { name: string }) {
   return {
     categoryActive: true,
     gameChanger: false,
+    gameChangerCategory: null,
     oracleText: null,
     faces: null,
     ...over,
@@ -46,7 +47,7 @@ const ONE_GAME_CHANGER: DeckBracketRead = {
   combos: [],
 };
 
-/** Mass land denial, which is the rung at 4. */
+/** Mass land denial, which is the rung at 5. */
 const ARMAGEDDON: DeckBracketRead = {
   deckId: 10,
   cards: [row({ name: "Armageddon", oracleText: "Destroy all lands." })],
@@ -75,7 +76,7 @@ describe("useDeckBrackets", () => {
 
     expect(result.current.floorByDeck.get(1)).toBe(2);
     expect(result.current.floorByDeck.get(2)).toBe(3);
-    expect(result.current.floorByDeck.get(10)).toBe(4);
+    expect(result.current.floorByDeck.get(10)).toBe(5);
   });
 
   it("takes the combos into the estimate", async () => {

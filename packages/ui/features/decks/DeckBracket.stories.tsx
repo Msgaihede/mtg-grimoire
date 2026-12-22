@@ -39,7 +39,7 @@ function comboDeck(): DeckCard[] {
     deckCard(printing("kld", "235")), // Smuggler's Copter
     deckCard(printing("mh2", "138")), // Ragavan, Nimble Pilferer
     deckCard(printing("pcy", "45")), // Rhystic Study
-    deckCard(printing("tmp", "315")), // Ancient Tomb
+    deckCard(printing("nph", "57")), // Dismember
   );
 }
 
@@ -90,10 +90,8 @@ const meta = {
           "it is. The floor is the bottom of a range — which is what every bracket restriction " +
           "already was (“not allowed below bracket N”) — and it is what makes a **mismatch** " +
           "statable at all: a deck set below its own floor gets both numbers and a sentence. " +
-          "The floor spans 2 to 4: never 5, because brackets 4 and 5 have identical deck " +
-          "restrictions and what separates them is an intent no card list can show — and, since " +
-          "2026-09-01, never 1, because bracket 1 Exhibition asks that a deck prioritise a theme " +
-          "over power, which is the same kind of claim at the other end of the scale.\n\n" +
+          "The floor spans 2 to 5 and is never 1: brackets 1 and 2 have the same card limits, " +
+          "and what separates them is an intent no card list can show.\n\n" +
           "Every deck below is built from real printings in `packages/fake/cards` and read by " +
           "the real `validation/bracket.ts` over the fake's real `combo_cards` table. Not one " +
           "number here is written by hand.",
@@ -106,9 +104,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * Three Game Changers put this deck's floor at 3, and the number comes from a **column**
- * (`cards.game_changer`, maintained by the Commander Format Panel and delivered by a sync) rather
- * than a list this app keeps.
+ * Three Game Changers would put this deck's floor at 3, and Ancient Tomb puts it at 4: it is fast
+ * mana, which no bracket below 4 allows. Both facts are **columns** (`cards.game_changer` and
+ * `cards.game_changer_category`, maintained by the Commander Format Panel and delivered by a sync)
+ * rather than a list this app keeps.
  *
  * Those three are the whole of the corpus's Game Changers: Ancient Tomb, Rhystic Study and
  * Consecrated Sphinx. Measured 2026-08-09 by running `estimateBracket` over all 52 printings at
@@ -133,14 +132,14 @@ export const ThreeGameChangers: Story = {
     const canvas = within(canvasElement);
     // The readout says the number; the `~` is drawn and is not spoken, so the name says the word
     // the glyph stands for instead.
-    const readout = canvas.getByRole("button", { name: "Bracket 3, estimated" });
-    await expect(readout).toHaveTextContent("Bracket ~3");
+    const readout = canvas.getByRole("button", { name: "Bracket 4, estimated" });
+    await expect(readout).toHaveTextContent("Bracket ~4");
 
     const panel = canvas.getByRole("dialog", { name: "Bracket estimate" });
     // The headline is one text run rather than styled spans, so it is a sentence something can
     // read back: a fact split across elements is one nothing — screen reader, test, or reader
     // skimming — puts together.
-    await expect(panel).toHaveTextContent("Bracket ~3 · 3 Game Changers");
+    await expect(panel).toHaveTextContent("Bracket ~4 · 3 Game Changers");
     await expect(panel).toHaveTextContent(/Your playgroup decides the real one/);
     // The one sentence a panel may only write once a list has actually answered.
     await expect(
@@ -156,6 +155,10 @@ export const ThreeGameChangers: Story = {
     await expect(
       within(panel).getByText("Ancient Tomb, Rhystic Study, Consecrated Sphinx"),
     ).toBeInTheDocument();
+    // The fast mana again on a line of its own, which is what says why three of them read as 4.
+    await expect(within(panel).getByText("Fast mana").nextElementSibling).toHaveTextContent(
+      /^Ancient Tomb$/,
+    );
     // Mass land denial and extra turns have no line at all, rather than a line reading none.
     await expect(within(panel).queryByText("Mass land denial")).toBeNull();
     await expect(within(panel).queryByText("Extra turns")).toBeNull();
@@ -169,10 +172,9 @@ export const ThreeGameChangers: Story = {
  * see nothing in reads as a floor rather than as nothing at all — and there is no disclosure,
  * because an empty "How this was estimated" is a control promising an answer it has not got.
  *
- * **That floor is `~2` and not `~1` since 2026-09-01.** Bracket 1 Exhibition is described by what
- * its builder is *for* — "prioritize a goal, theme, or idea over power" — which is exactly the
- * kind of claim no card list can make, so it is a number only the picker below can produce. 2
- * Core is the lowest rung whose description is about the cards: "unoptimized and straightforward".
+ * **That floor is `~2` and never `~1`.** Bracket 1 has bracket 2's card limits and asks besides
+ * that the deck put a theme before power, which no card list shows, so it is a number only the
+ * picker below can produce.
  */
 export const NothingToSee: Story = {
   args: { cards: commanderDeck() },
@@ -186,20 +188,20 @@ export const NothingToSee: Story = {
 };
 
 /**
- * The same deck with the reader's own answer on it: `Bracket 4`, **no tilde**.
+ * The same deck with the reader's own answer on it: `Bracket 5`, **no tilde**.
  *
  * A reading and an answer are different things, and the tilde is the whole of the visible
  * difference — so the name carries what the glyph cannot, `set for this deck` against
- * `an estimate`. Four is above the floor of 3 these three Game Changers imply, and a bracket
+ * `an estimate`. Five is above the floor of 4 these three Game Changers imply, and a bracket
  * *above* the floor is an ordinary thing: a bracket is what the table agreed on, and playing
  * under it is not a mistake. Nothing is warned about.
  *
- * The picker below is what wrote it — `Auto` and 1–5, each radio its own tab stop, with the
- * bracket's name in its accessible name and spelled out in the caption under the row.
+ * The picker below is what wrote it — `Auto` and 1–5, each radio its own tab stop, named by
+ * its number, with what the bracket allows spelled out in the caption under the row.
  */
 export const SetByTheReader: Story = {
   args: {
-    bracket: 4,
+    bracket: 5,
     cards: commanderDeck(
       deckCard(printing("tmp", "315")),
       deckCard(printing("pcy", "45")),
@@ -208,21 +210,20 @@ export const SetByTheReader: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const readout = canvas.getByRole("button", { name: "Bracket 4, set for this deck" });
-    await expect(readout).toHaveTextContent("Bracket 4");
+    const readout = canvas.getByRole("button", { name: "Bracket 5, set for this deck" });
+    await expect(readout).toHaveTextContent("Bracket 5");
     // No tilde, and no second number: there is nothing here the two answers disagree about.
     await expect(readout).not.toHaveTextContent("~");
 
     const panel = canvas.getByRole("dialog", { name: "Bracket estimate" });
     // The headline is still the *reading*, whatever the reader set — the picker below is the
     // answer, and the two are different claims that belong in different places.
-    await expect(panel).toHaveTextContent("Bracket ~3 · 3 Game Changers");
+    await expect(panel).toHaveTextContent("Bracket ~4 · 3 Game Changers");
 
     const group = within(panel).getByRole("radiogroup", { name: "Bracket for this deck" });
-    await expect(within(group).getByRole("radio", { name: "4 Optimized" })).toBeChecked();
-    // A digit is not a name, so the scale is spelled out where a reader who does not know it by
-    // number can read it: in each radio's own name, and in the caption under the row.
-    await expect(panel).toHaveTextContent(/Optimized — no restrictions/);
+    await expect(within(group).getByRole("radio", { name: "Bracket 5" })).toBeChecked();
+    // What the number allows is spelled out in the caption under the row.
+    await expect(panel).toHaveTextContent(/Bracket 5 — no restrictions/);
 
     // Back to Auto is a real value in the patch — `AUTO_BRACKET`, `0` — and not the absence of
     // one, which is the whole reason the column is a sentinel rather than nullable.
@@ -232,8 +233,8 @@ export const SetByTheReader: Story = {
 };
 
 /**
- * **The state the whole feature exists for**: a deck its owner filed under bracket 2, holding a
- * combo Commander Spellbook classifies as Ruthless.
+ * **The state the whole feature exists for**: a deck its owner filed under bracket 2, holding
+ * two-card combos, which no bracket below 4 allows.
  *
  * The readout shows **both numbers** — what the reader said, and what the cards read as — because
  * a fill on its own would say that something is up and leave them to open the panel to learn
@@ -242,9 +243,9 @@ export const SetByTheReader: Story = {
  * *clean* either, so it is the same accent the control already wears, stated louder.
  *
  * What the panel adds is the half the button cannot carry — *what* makes the two disagree. The
- * floor is 4 because of one combo, Thrasios + Consecrated Sphinx; the two Game Changers beside it
- * would have said 3 on their own, and the `P`, `C` and `E` rows below say 3, 2 and nothing.
- * The highest wins.
+ * floor is 4 because of the combos, Thrasios + Consecrated Sphinx first among them; the two Game
+ * Changers beside them would have said 3 on their own, and the last row, a loop that wins nothing,
+ * says nothing at all. The highest wins.
  *
  * **And the possible combo raises nothing**, which is the rule hardest to believe from a
  * screenshot: Thrasios + Sol Ring is tagged `R` like the one that set the floor, every card it
@@ -258,8 +259,8 @@ export const BelowTheFloor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // **`find`, not `get`, and the wait is the assertion.** The combo read is a query against the
-    // fake, so the first painted frame is the honest three-signal reading — two game changers,
-    // floor 3 — and the fourth signal arrives when `combos_for_cards` answers. A synchronous
+    // fake, so the first painted frame is the honest reading without combos — two game changers,
+    // floor 3 — and the last signal arrives when `combos_for_cards` answers. A synchronous
     // `getByRole` here asserts about that first frame and fails naming bracket 3, which reads
     // exactly like the combo never matching at all. What this waits for is the floor *moving*.
     const readout = await canvas.findByRole("button", {
@@ -277,22 +278,17 @@ export const BelowTheFloor: Story = {
       await within(panel).findByText(/Set to bracket 2, but the cards suggest bracket 4\+/),
     ).toBeInTheDocument();
 
-    // The combo that set the floor, in Spellbook's own words for its own letter.
+    // A combo that set the floor, and beside each which brackets allow it.
     await expect(
       within(panel).getByText("Thrasios, Triton Hero + Consecrated Sphinx"),
     ).toBeInTheDocument();
-    // **Twice**, and that is the point of the pair: the letter that set the floor and the letter
-    // on the combo that raises nothing are the same letter, so what separates the two rows is
-    // which list they are in and the sentence above it — never their tag.
+    // **Four times**, and that is the point: three are counted and the fourth is the possible one,
+    // which raises nothing — so what separates it from the rest is which list it is in and the
+    // sentence above it, never its brackets.
+    await expect(within(panel).getAllByText("Legal in brackets 4 and 5")).toHaveLength(4);
+    // …and the loop that wins nothing by itself, which every bracket allows.
     await expect(
-      within(panel).getAllByText("Ruthless — for competitive decks in bracket 4+"),
-    ).toHaveLength(2);
-    // …and the two lower ones, which is what makes "highest wins" visible rather than asserted.
-    await expect(
-      within(panel).getByText("Powerful — for strong decks in bracket 3+"),
-    ).toBeInTheDocument();
-    await expect(
-      within(panel).getByText("Core — for unoptimized decks in bracket 2+"),
+      within(panel).getByText("Legal in brackets 1, 2, 3, 4 and 5"),
     ).toBeInTheDocument();
 
     // The possible one, on its own line, said in words rather than left to a heading.
@@ -320,9 +316,9 @@ export const BelowTheFloor: Story = {
  * session — and because *nothing downloaded* and *this deck's read is in flight* stay two
  * different answers whichever way the wait ends.
  *
- * The estimate behind it is unharmed: the floor still reads the three signals it has, which is
+ * The estimate behind it is unharmed: the floor still reads the signals it has, which is
  * what makes the fourth feed optional by construction. This is the same deck as
- * {@link BelowTheFloor} and it reads as 3 rather than 4 — the Ruthless combo is the whole of the
+ * {@link BelowTheFloor} and it reads as 3 rather than 4 — the combos are the whole of the
  * difference.
  */
 export const CombosNeverFetched: Story = {
@@ -342,7 +338,7 @@ export const CombosNeverFetched: Story = {
       within(panel).queryByText("No known two-card combo in this deck."),
     ).toBeNull();
 
-    // Three signals rather than four, and the floor is the two Game Changers' own.
+    // No combos to read, and the floor is the two Game Changers' own.
     await expect(canvas.getByRole("button", { name: "Bracket 3, estimated" })).toHaveTextContent(
       "Bracket ~3",
     );

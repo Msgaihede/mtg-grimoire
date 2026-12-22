@@ -428,7 +428,14 @@ const uginsNexus = () =>
     colorIdentity: "",
   });
 
-const FOUR_GAME_CHANGERS = ["Rhystic Study", "Cyclonic Rift", "The One Ring", "Ancient Tomb"];
+/** Four, none of them fast mana — which has a limit of its own. */
+const FOUR_GAME_CHANGERS = ["Rhystic Study", "Cyclonic Rift", "The One Ring", "Demonic Tutor"];
+
+/** The first `n` of nine more: names the panel lists, with the one fact each case turns on. */
+const listed = (n: number, category: string | null) =>
+  ["Mana Vault", "Grim Monolith", "Chrome Mox", "Mox Opal", "Jeska's Will", "Force of Will"]
+    .slice(0, n)
+    .map((name) => card({ name, gameChanger: true, gameChangerCategory: category }));
 
 // --- The cases -----------------------------------------------------------------------------------
 
@@ -452,7 +459,9 @@ function bracketCase(name: string, { cards, combos = () => [] }: Inputs): Golden
     estimate,
     reasons: estimate.reasons.map(describeReason),
     warnings: SET_BRACKETS.map((set) => bracketWarning(set, estimate)),
-    comboBrackets: list.map((c) => comboBrackets(c.bracketTag)),
+    comboBrackets: list.map((c) =>
+      comboBrackets(c.bracketTag, c.cards.length + c.templateCount, c.produces),
+    ),
   };
 }
 
@@ -470,7 +479,7 @@ function cases(): GoldenCase[] {
       cards: () => [card({ name: "Gone Card", gameChanger: null }), islands(60)],
     }),
 
-    // Game Changers: 1–3 force 3, a fourth forces 4.
+    // Game Changers: 1–3 force 3, 4–6 force 4, a seventh forces 5.
     bracketCase("one game changer", {
       cards: () => [gameChanger("Rhystic Study"), islands(60)],
     }),
@@ -486,7 +495,36 @@ function cases(): GoldenCase[] {
       cards: () => [...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)), grizzlyBears(), islands(60)],
     }),
     bracketCase("five game changers name three and count the rest", {
-      cards: () => [...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)), gameChanger("Demonic Tutor")],
+      cards: () => [...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)), gameChanger("Smothering Tithe")],
+    }),
+    bracketCase("six game changers", {
+      cards: () => [...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)), ...listed(2, "combo")],
+    }),
+    bracketCase("seven game changers", {
+      cards: () => [...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)), ...listed(3, "combo")],
+    }),
+    // Fast mana: 1–3 force 4, a fourth forces 5.
+    bracketCase("one fast-mana game changer", {
+      cards: () => [gameChanger("Ancient Tomb"), islands(60)],
+    }),
+    bracketCase("three fast-mana game changers", { cards: () => [...listed(3, "fastmana")] }),
+    bracketCase("four fast-mana game changers name three and count the rest", {
+      cards: () => [...listed(4, "fastmana")],
+    }),
+    bracketCase("four game changers of an unknown category", {
+      cards: () => [...listed(4, null)],
+    }),
+    bracketCase("a category this build does not know is not fast mana", {
+      cards: () => listed(2, "Fastmana"),
+    }),
+    bracketCase("a category on a card that is off the list", {
+      cards: () => [
+        card({ name: "Off The List", gameChanger: false, gameChangerCategory: "fastmana" }),
+        card({ name: "Unknown To The List", gameChanger: null, gameChangerCategory: "fastmana" }),
+      ],
+    }),
+    bracketCase("fast mana on the switched-off maybeboard", {
+      cards: () => [gameChanger("Mox Diamond", "maybe"), islands(60)],
     }),
     bracketCase("every game changer in the fixtures", {
       cards: () => Object.keys(GAME_CHANGERS).map((n) => gameChanger(n)),
@@ -523,7 +561,7 @@ function cases(): GoldenCase[] {
       ],
     }),
 
-    // Mass land denial: any forces 4.
+    // Mass land denial: any forces 5.
     bracketCase("armageddon", { cards: () => [armageddon(), grizzlyBears(), islands(60)] }),
     bracketCase("the four printed shapes of mass land denial", {
       cards: () => [armageddon(), jokulhaups(), ruination(), wildfire()],
@@ -584,7 +622,7 @@ function cases(): GoldenCase[] {
       ],
     }),
 
-    // Extra turns: 1–2 force 2, a third forces 4.
+    // Extra turns: one raises nothing, a second forces 4.
     bracketCase("one extra-turn card", { cards: () => [timeWarp(), grizzlyBears(), islands(60)] }),
     bracketCase("two extra-turn cards", { cards: () => [timeWarp(), nexusOfFate(), islands(60)] }),
     bracketCase("three extra-turn cards", {
@@ -694,7 +732,8 @@ function cases(): GoldenCase[] {
       ],
     }),
 
-    // Combos: each letter, and the definite/possible split.
+    // Combos: each letter at two cards and at three, what it produces, and the definite/possible
+    // split.
     bracketCase("a combo tagged R", {
       cards: () => [islands(60)],
       combos: () => [
@@ -720,6 +759,35 @@ function cases(): GoldenCase[] {
     bracketCase("a combo tagged C", {
       cards: () => [islands(60)],
       combos: () => [combo({ bracketTag: "C" })],
+    }),
+    bracketCase("three-card combos raise nothing unless tagged R", {
+      cards: () => [islands(60)],
+      combos: () =>
+        (["S", "P", "O", "C", "E", "B"] as const).map((bracketTag) =>
+          combo({ bracketTag, cards: ["Basalt Monolith", "Rings of Brighthearth", "Lotus Petal"] }),
+        ),
+    }),
+    bracketCase("a three-card combo tagged R", {
+      cards: () => [islands(60)],
+      combos: () => [
+        combo({ bracketTag: "R", cards: ["A", "B", "C"], produces: "Infinite turns" }),
+        combo({ bracketTag: "S", cards: ["A", "B", "C"], produces: "Infinite mana" }),
+      ],
+    }),
+    bracketCase("a combo that produces mass land denial", {
+      cards: () => [islands(60)],
+      combos: () => [
+        combo({ bracketTag: "R", produces: "Lock\nMass Land Denial" }),
+        combo({ bracketTag: "E", cards: ["A", "B", "C"], produces: "Mass Land Denial" }),
+        combo({ bracketTag: "R" }),
+      ],
+    }),
+    bracketCase("mass land denial is a whole line of what a combo produces", {
+      cards: () => [islands(60)],
+      combos: () => [
+        combo({ bracketTag: "E", produces: "Near-Mass Land Denial\nMass Land Denial for one" }),
+        combo({ bracketTag: "B", produces: "Mass Land Denial" }),
+      ],
     }),
     bracketCase("a combo tagged E raises nothing and is still listed", {
       cards: () => [islands(60)],
@@ -791,15 +859,15 @@ function cases(): GoldenCase[] {
       cards: () => [armageddon(), islands(60)],
       combos: () => [combo({ bracketTag: "C" })],
     }),
-    bracketCase("a game changer and a combo tie at 3", {
+    bracketCase("two two-card combos outrank a game changer", {
       cards: () => [gameChanger("Smothering Tithe"), islands(60)],
       combos: () => [combo({ bracketTag: "P" }), combo({ bracketTag: "O" })],
     }),
-    bracketCase("an extra turn and a combo tie at 2", {
+    bracketCase("a combo over one extra turn", {
       cards: () => [timeWarp(), islands(60)],
       combos: () => [combo({ bracketTag: "C" })],
     }),
-    bracketCase("a combo alone sets 2 with a reason", {
+    bracketCase("a combo alone sets the floor", {
       cards: () => [grizzlyBears(), islands(60)],
       combos: () => [combo({ bracketTag: "O" })],
     }),
@@ -826,15 +894,23 @@ function cases(): GoldenCase[] {
     bracketCase("every rule at 4", {
       cards: () => [
         ...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)),
-        armageddon(),
+        ...listed(1, "fastmana"),
         timeWarp(),
         nexusOfFate(),
-        temporalManipulation(),
         islands(60),
       ],
       combos: () => [combo({ bracketTag: "R" })],
     }),
-    bracketCase("never 5, whatever the deck holds", {
+    bracketCase("every rule at 5", {
+      cards: () => [
+        ...FOUR_GAME_CHANGERS.map((n) => gameChanger(n)),
+        ...listed(4, "fastmana"),
+        armageddon(),
+        islands(60),
+      ],
+      combos: () => [combo({ bracketTag: "R", produces: "Mass Land Denial" })],
+    }),
+    bracketCase("everything at once", {
       cards: () => [
         ...Object.keys(GAME_CHANGERS).map((n) => gameChanger(n)),
         armageddon(),
