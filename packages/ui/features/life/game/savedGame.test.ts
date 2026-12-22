@@ -20,9 +20,11 @@ function played(): GameState {
   game = setLife(game, 0, LIFE_MAX, T0);
   game = setLife(game, 1, LIFE_MIN, T0);
   game = setDamage(game, 2, 3, 14, T0);
+  game = setDamage(game, 2, 1, 6, T0, "partner");
   return {
     ...game,
     seats: game.seats.map((s, k) => (k === 3 ? { ...s, poison: 7 } : s)),
+    partners: [false, true, false, false],
     poisonOn: true,
     monarchOn: true,
     monarch: 2,
@@ -41,7 +43,7 @@ describe("the saved game", () => {
     const game = played();
     const back = parseSavedGame(serializeGame(game, T0 + 5));
     expect(back?.savedAt).toBe(T0 + 5);
-    expect(back?.game.seats.map((s) => s.life)).toEqual([LIFE_MAX, LIFE_MIN, 26n, 40n]);
+    expect(back?.game.seats.map((s) => s.life)).toEqual([LIFE_MAX, LIFE_MIN, 20n, 40n]);
     // The deltas are not kept: a reload is longer than a fade.
     expect(back?.game.seats.every((s) => s.delta === 0n)).toBe(true);
     const { seats, ...rest } = game;
@@ -71,11 +73,25 @@ describe("the saved game", () => {
     expect(peekSavedGame()).toBeNull();
   });
 
+  it("resumes a game saved before partner commanders, with nobody having one", () => {
+    const old = JSON.parse(serializeGame(played(), T0));
+    delete old.game.partners;
+    delete old.game.partnerDmg;
+    for (const seat of old.game.seats) delete seat.partnerTax;
+    const back = parseSavedGame(JSON.stringify(old))?.game;
+    expect(back?.dmg[2][3]).toBe(14);
+    expect(back?.partners).toEqual([false, false, false, false]);
+    expect(back?.partnerDmg).toEqual([0, 1, 2, 3].map(() => [0, 0, 0, 0]));
+    expect(back?.seats[0].partnerTax).toBe(0);
+  });
+
   it("ignores a game whose parts do not agree", () => {
     const good = JSON.parse(serializeGame(played(), T0));
     const broken = [
       { ...good, game: { ...good.game, seats: good.game.seats.slice(1) } },
       { ...good, game: { ...good.game, dmg: good.game.dmg.slice(1) } },
+      { ...good, game: { ...good.game, partners: [true] } },
+      { ...good, game: { ...good.game, partnerDmg: good.game.partnerDmg.slice(1) } },
       { ...good, game: { ...good.game, turn: 9 } },
       { ...good, game: { ...good.game, setup: { ...good.game.setup, players: 7 } } },
       {

@@ -232,6 +232,9 @@ const FACE_DOWN = "Face-down card";
  * with no name and no printing. The reader's own face-down card shows its face; the table marks it
  * with a chip ({@link cardStates}).
  *
+ * The picture is of the side the card shows (`face`): a transformed permanent is its back
+ * (issue #1804).
+ *
  * `alt` defaults to empty because every caller but one wraps the face in a control that already
  * names the card; a second name inside it would be read twice.
  */
@@ -292,7 +295,7 @@ function Face({
   }
   return (
     <CardImage
-      src={cardImageUrl(card.cardId, 0, variant)}
+      src={cardImageUrl(card.cardId, card.face, variant)}
       alt={alt}
       className={cn("block h-full w-full rounded-md", className)}
     />

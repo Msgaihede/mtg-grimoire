@@ -914,6 +914,79 @@ describe("buildCardMenu", () => {
     expect(labels(items)).not.toContain("Move to");
   });
 
+  /** Issue #1796: a stack offers one copy as well as all of them. */
+  describe("Move 1 to", () => {
+    const cabinet = { collectionFolders: [binder(1, "Binder")] };
+
+    it("stands under Move all to on a stack, and moves one copy of the row", () => {
+      const moveToFolder = vi.fn();
+      const moveOneCopy = vi.fn();
+      const items = buildCardMenu(
+        { ...BOLT, entryId: 42, copies: 4 },
+        deps({ moveToFolder, moveOneCopy, ...cabinet }),
+      );
+      const all = labels(items);
+      expect(all).not.toContain("Move to");
+      expect(all.indexOf("Move 1 to")).toBe(all.indexOf("Move all to") + 1);
+
+      const one = find(items, "Move 1 to") as MenuSubmenu;
+      expect(labels(one.items)).toEqual(["Collection", "Binder"]);
+      (find(one.items, "Binder") as MenuAction).onSelect();
+      expect(moveOneCopy).toHaveBeenCalledWith(42, 1, BOLT.name);
+      (find(one.items, "Collection") as MenuAction).onSelect();
+      expect(moveOneCopy).toHaveBeenLastCalledWith(42, null, BOLT.name);
+      expect(moveToFolder).not.toHaveBeenCalled();
+
+      (find((find(items, "Move all to") as MenuSubmenu).items, "Binder") as MenuAction).onSelect();
+      expect(moveToFolder).toHaveBeenCalledWith(42, 1, BOLT.name);
+    });
+
+    it("is left out for a single copy, whose row still reads Move to", () => {
+      const items = buildCardMenu(
+        { ...BOLT, entryId: 42, copies: 1 },
+        deps({ moveToFolder: vi.fn(), moveOneCopy: vi.fn(), ...cabinet }),
+      );
+      expect(labels(items)).toContain("Move to");
+      expect(labels(items)).not.toContain("Move 1 to");
+    });
+
+    /** Which grade or language leaves is the reader's to say, so several rows are a question. */
+    it("asks which row the copy comes out of on a tile of several", () => {
+      const moveOneCopy = vi.fn();
+      const pickOneCopy = vi.fn();
+      const target = { ...BOLT, entryIds: [4, 9], copies: 3 };
+      const items = buildCardMenu(
+        target,
+        deps({ moveToFolder: vi.fn(), moveOneCopy, pickOneCopy, ...cabinet }),
+      );
+      (find((find(items, "Move 1 to") as MenuSubmenu).items, "Binder") as MenuAction).onSelect();
+      expect(pickOneCopy).toHaveBeenCalledWith([4, 9], 1);
+      expect(moveOneCopy).not.toHaveBeenCalled();
+
+      // With nothing to ask through, the row is absent rather than a guess.
+      const unasked = buildCardMenu(
+        target,
+        deps({ moveToFolder: vi.fn(), moveOneCopy, ...cabinet }),
+      );
+      expect(labels(unasked)).not.toContain("Move 1 to");
+    });
+
+    it("is left out for a picked set, which keeps its count", () => {
+      const row = { ...BOLT, entryId: 42, copies: 4 };
+      const items = buildCardMenu(
+        row,
+        deps({
+          moveToFolder: vi.fn(),
+          moveOneCopy: vi.fn(),
+          picked: [row, { ...BOLT, entryId: 43, copies: 2 }],
+          ...cabinet,
+        }),
+      );
+      expect(labels(items)).toContain("Move 2 cards to");
+      expect(labels(items)).not.toContain("Move 1 to");
+    });
+  });
+
   /**
    * A **tile** is the collection wall's summary of one printing — every entry of it, across
    * finishes, conditions and drawers, drawn as one piece of cardboard. It names `entryIds` where

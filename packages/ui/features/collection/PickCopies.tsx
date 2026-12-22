@@ -179,6 +179,7 @@ export function PickCopies({
   cardName,
   destination,
   copies,
+  one = false,
   onConfirm,
   onCancel,
 }: {
@@ -188,6 +189,12 @@ export function PickCopies({
   /** Where they are going, already worded by the caller: a folder's name, or "Collection". */
   destination: string;
   copies: readonly CopyChoice[];
+  /**
+   * The question is **which row one copy leaves** — the menu's `Move 1 to` (issue #1796) — rather
+   * than which rows go. The rows are radios, the first that can move starts chosen, and the answer
+   * is one id. Static for the life of the panel, as {@link copies} is.
+   */
+  one?: boolean;
   onConfirm: (entryIds: readonly number[]) => void;
   onCancel: () => void;
 }): ReactElement {
@@ -211,9 +218,10 @@ export function PickCopies({
    * natively `disabled` for a blocked row — so the further tests would be dead code standing in
    * the way of the test that proves this line.
    */
-  const [picked, setPicked] = useState<ReadonlySet<number>>(
-    () => new Set(copies.filter((c) => c.blocked === null).map((c) => c.entryId)),
-  );
+  const [picked, setPicked] = useState<ReadonlySet<number>>(() => {
+    const movable = copies.filter((c) => c.blocked === null).map((c) => c.entryId);
+    return new Set(one ? movable.slice(0, 1) : movable);
+  });
 
   // The caret moves into the question as it does for every other surface drawn into an open one
   // (`MoveToFolder`, and `metaRows`' `useConfirmFocus`) — on the panel's own box rather than on a
@@ -240,12 +248,13 @@ export function PickCopies({
    * arithmetic the tile itself does — `sum(quantity)` — so the picker and the wall behind it can
    * never count one printing two ways.
    */
-  const moving = chosen.reduce((sum, c) => sum + c.quantity, 0);
+  const moving = one ? chosen.length : chosen.reduce((sum, c) => sum + c.quantity, 0);
   const allBlocked = copies.length > 0 && copies.every((c) => c.blocked !== null);
   const named = spansCards(copies);
 
   const toggle = (entryId: number) =>
     setPicked((prev) => {
+      if (one) return new Set([entryId]);
       const next = new Set(prev);
       if (!next.delete(entryId)) next.add(entryId);
       return next;
@@ -271,11 +280,16 @@ export function PickCopies({
     >
       <div className="space-y-1">
         <p id={titleId} className="text-sm leading-snug">
-          Move <span className="font-medium">{cardName}</span> to{" "}
+          Move {one && "1 copy of "}
+          <span className="font-medium">{cardName}</span> to{" "}
           <span className="font-medium">{destination}</span>
         </p>
         <p className="text-xs text-dim">
-          {allBlocked ? "None of these copies can be moved." : "Pick which copies move."}
+          {allBlocked
+            ? "None of these copies can be moved."
+            : one
+              ? "Pick which copy moves."
+              : "Pick which copies move."}
         </p>
       </div>
 
@@ -323,7 +337,8 @@ export function PickCopies({
                   )}
                 >
                   <input
-                    type="checkbox"
+                    type={one ? "radio" : "checkbox"}
+                    name={one ? titleId : undefined}
                     checked={picked.has(copy.entryId)}
                     // **`disabled` and not `aria-disabled`, which is the reverse of this app's
                     // usual rule and is deliberate.** That rule is about a control greying *as

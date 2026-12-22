@@ -2699,9 +2699,101 @@ fn a_modal_double_faced_card_played_by_its_back_face_keeps_its_printing() {
     });
     let land = find(&played.view.you.battlefield, "Bala Ged Sanctuary").unwrap();
     assert_eq!(land.card_id.as_deref(), Some("print-bala-ged"));
+    assert_eq!(land.face, 1, "drawn by its back");
     assert_eq!(land.lane, Lane::Land);
     let card = find(&gone.view.you.graveyard, "Bala Ged Recovery").expect("its front face");
     assert_eq!(card.card_id.as_deref(), Some("print-bala-ged"));
+    assert_eq!(card.face, 0, "its front again");
+}
+
+/// A permanent that transforms is drawn by its back (issue #1804): the printing stays, the side
+/// of it turns, and a source on the stack or in a prompt is drawn the same way.
+#[test]
+fn a_transformed_permanent_is_drawn_by_its_back_face() {
+    let (front, flipped, loyalty, gone) = engine(|| {
+        let mut cards = deck();
+        let mut liliana = modal(
+            "print-liliana",
+            (
+                "Liliana, Heretical Healer",
+                "{1}{B}{B}",
+                "Legendary Creature — Human Cleric",
+                "Lifelink\nWhenever another nontoken creature you control dies, exile Liliana, then return her to the battlefield transformed under her owner's control. If you do, create a 2/2 black Zombie creature token.",
+            ),
+            (
+                "Liliana, Defiant Necromancer",
+                "",
+                "Legendary Planeswalker — Liliana",
+                "+2: Each player discards a card.",
+            ),
+        );
+        liliana.layout = Some("transform".into());
+        liliana.faces[0].power = Some("2".into());
+        liliana.faces[0].toughness = Some("3".into());
+        liliana.faces[1].loyalty = Some("3".into());
+        cards.push(liliana);
+        cards.push(card(
+            "Willing Martyr",
+            Some("{G}"),
+            "Creature — Human",
+            "Sacrifice this creature: You gain 1 life.",
+            Some(("1", "1")),
+            2,
+        ));
+        let (mut game, _) = fish(&cards, 7);
+        game.act(A::Keep { bottom: vec![] }).unwrap();
+        put_down(&mut game, "Liliana, Heretical Healer");
+        let martyr = put_down(&mut game, "Willing Martyr");
+        let front = game.view();
+        // A real death, paid as a cost: a move by hand is a put, and sets off nothing.
+        let died = game.act(A::Activate { id: martyr }).unwrap();
+        let died = answer_first(&mut game, died);
+        let (flipped, _) = resolve(&mut game, died);
+        let id = find(
+            &flipped.view.you.battlefield,
+            "Liliana, Defiant Necromancer",
+        )
+        .expect("she transformed")
+        .id;
+        // Held, with something to respond with, or it resolves at once against the goldfish.
+        put_down(&mut game, "Willing Martyr");
+        game.act(A::SetHold { on: true }).unwrap();
+        let loyalty = game.act(A::Activate { id }).unwrap();
+        let gone = game
+            .act(A::Undo)
+            .and_then(|_| {
+                game.act(A::Move {
+                    id,
+                    to: Place::Graveyard,
+                })
+            })
+            .unwrap();
+        (front, flipped, loyalty, gone)
+    });
+    let healer = find(&front.you.battlefield, "Liliana, Heretical Healer").unwrap();
+    assert_eq!(
+        (healer.card_id.as_deref(), healer.face),
+        (Some("print-liliana"), 0)
+    );
+    let necromancer = find(
+        &flipped.view.you.battlefield,
+        "Liliana, Defiant Necromancer",
+    )
+    .unwrap();
+    assert_eq!(
+        (necromancer.card_id.as_deref(), necromancer.face),
+        (Some("print-liliana"), 1)
+    );
+    let ability = loyalty.view.stack.first().expect("her ability");
+    assert_eq!(
+        (ability.card_id.as_deref(), ability.face),
+        (Some("print-liliana"), 1)
+    );
+    let card = find(&gone.view.you.graveyard, "Liliana, Heretical Healer").expect("her front");
+    assert_eq!(
+        (card.card_id.as_deref(), card.face),
+        (Some("print-liliana"), 0)
+    );
 }
 
 /// A commander on its back face is still the commander: it shows so, keeps its printing and goes
@@ -2747,9 +2839,11 @@ fn a_commander_cast_by_its_back_face_is_still_the_commander() {
     let sword = find(&cast.view.you.battlefield, "Sword of the Realms").unwrap();
     assert!(sword.is_commander);
     assert_eq!(sword.card_id.as_deref(), Some("print-halvar"));
+    assert_eq!(sword.face, 1);
     assert_eq!(back.view.you.command.len(), 1);
     assert!(back.view.you.command[0].is_commander);
     assert_eq!(back.view.you.command[0].tax, 2);
+    assert_eq!(back.view.you.command[0].face, 0);
 }
 
 fn sorin() -> CardFacts {

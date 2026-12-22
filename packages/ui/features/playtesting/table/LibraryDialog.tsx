@@ -188,7 +188,7 @@ export function LibraryDialog({
                       </span>
                     ) : card.cardId !== null ? (
                       <CardImage
-                        src={cardImageUrl(card.cardId, 0, "grid")}
+                        src={cardImageUrl(card.cardId, card.face, "grid")}
                         alt={card.name}
                         className="block h-[168px] w-[120px] rounded-md"
                       />

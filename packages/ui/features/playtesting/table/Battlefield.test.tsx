@@ -10,6 +10,7 @@ function card(name: string, over: Partial<GameCard> = {}): GameCard {
   return {
     id: next++,
     cardId: `p-${name}`,
+    face: 0,
     name,
     typeLine: "",
     lane: "land",

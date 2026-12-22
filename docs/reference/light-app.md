@@ -2686,6 +2686,23 @@ figures, the piles in the desktop's order under its `GroupHeader`, the side rail
 - **Not yet driven on a phone**: the pinch's feel on a real touchscreen, and how far the pictures
   load ahead of a fast fling, are a device's to judge.
 
+### 7.12 A deck's filter (issue #1780, 2026-12-22)
+
+Asked for by a reader: a deck on the phone could only be scrolled. The deck page now has the
+desktop editor's `Filter this deck` box, on a line of its own above the scroller, so it stays put.
+
+- **The desktop's reading of it, imported**: `useDeckCardQuery` and `needleMatches`, so a word is a
+  substring of the name or type line, answered per keystroke, and a typed term (`t:elf`, `cmc>=3`,
+  `otag:ramp`) goes to `deck_query_cards`. The readout beside it is `filterTally`'s `Shown 19+6`.
+- **Only the piles are narrowed.** The figures, the rule marks, the rail, a row's action sheet and
+  an export read the whole deck. With a filter on, a pile with no match is left out — the desktop
+  keeps the reader's own empty piles because they are drop targets, and nothing is dropped here —
+  and no match at all reads *No cards match.*
+- **The text is the page's state, not the column's**, so it survives Theory / Actual and goes with
+  the page. A keystroke scrolls the page to its top, where the matches are.
+- **No `Filters` button and no sheet**: the label, Game Changer and missing chips of the desktop
+  editor are not drawn here.
+
 ## 8. The Android host — phase 4, a step at a time
 
 **Decided by Markus, 2026-10-03**, before anything was built: **the APK is built in CI** (this

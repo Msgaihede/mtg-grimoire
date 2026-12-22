@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlaytestDistribute } from "@/lib/ipc";
 import { DistributePanel } from "./DistributePanel";
 
-const bears = { id: 7, name: "Grizzly Bears", cardId: null, text: null, cause: null };
+const bears = { id: 7, name: "Grizzly Bears", cardId: null, face: 0, text: null, cause: null };
 
 function setup(distribute: PlaytestDistribute, disabled = false) {
   const onAct = vi.fn();

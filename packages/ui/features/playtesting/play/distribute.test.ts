@@ -9,7 +9,7 @@ import {
   stepShare,
 } from "./distribute";
 
-const bears = { id: 7, name: "Grizzly Bears", cardId: null, text: null, cause: null };
+const bears = { id: 7, name: "Grizzly Bears", cardId: null, face: 0, text: null, cause: null };
 
 /** Forked Bolt as it is cast: 2 damage between a creature and a player, at least 1 each. */
 function fork(min = 1): PlaytestDistribute {

@@ -6,7 +6,8 @@
  * inside it one `lw` × `lh` frame turned to face its player (`seating.ts`), so "top" below is the
  * edge furthest from the player whichever side of the table they sit at. While a seat's commander
  * damage is open, every other panel's frame faces *that* seat's player instead (`facingSeat`):
- * they read every count and press every − and +.
+ * they read every count and press every − and +. A seat with a partner commander has its panel in
+ * two there, one count each (`CommanderTiles`).
  *
  * **No names on the board**: a seat is its colour. Another seat is named on this one by a dot of
  * its colour, and everything that used to stand in the top row as words — dead, lethal, goes
@@ -14,23 +15,30 @@
  * and the number free to be as large as the panel allows. Names are for a screen reader, which
  * reads each panel as a region called "Player N".
  */
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { animate, motion, useMotionValue, type MotionValue } from "motion/react";
+import { useState, type CSSProperties } from "react";
+import { motion, type MotionValue } from "motion/react";
 import { Shield, Skull } from "lucide-react";
 import { FOCUS_INSET } from "@/lib/focus";
 import { LAYER } from "@/lib/layers";
-import { holdSqueeze, NUMBER_POP, SPRING } from "@/lib/motion";
+import { holdSqueeze, SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
+  CHAR,
+  INK_TOP,
   chipZoom,
   grown,
   numberButtonWidth,
   ownLifeSize,
+  partnerBand,
   placeNumber,
   skullSize,
   underHigh,
 } from "../game/fit";
 import {
+  commanderName,
+  commandersOf,
+  damageFrom,
+  dealtTo,
   isDead,
   lethalFrom,
   liveDelta,
@@ -38,6 +46,7 @@ import {
   turnClock,
   FADE_MS,
   LETHAL_COMMANDER,
+  SLOT_NAMES,
   type GameState,
   type Stepper,
   type ViewState,
@@ -45,6 +54,7 @@ import {
 import { deltaText, grouped, humanize } from "../game/lifeNumber";
 import type { HubRoom, SeatBox } from "../game/seating";
 import {
+  AddPartnerChip,
   BlessChip,
   CommanderChip,
   CROWN_GOLD,
@@ -53,9 +63,11 @@ import {
   StepperChip,
   TurnPill,
 } from "./chips";
+import { CommanderTiles } from "./CommanderTiles";
 import { LifeHalves } from "./LifeHalves";
 import { BackButton, OwnLife, type PanelActions } from "./panelParts";
 import { SoloCommanderView } from "./SoloCommanderView";
+import { usePop } from "./usePop";
 
 export interface SeatPanelProps {
   game: GameState;
@@ -159,13 +171,16 @@ export function SeatPanel({
   const roomy = lw >= 330;
   let sub: string;
   let subDot = -1;
+  let subTail = "";
   if (source) {
     sub =
       (value >= LETHAL_COMMANDER ? "Lethal · " : "") + (roomy ? "Commander damage to" : "Dealt to");
     subDot = view.cmdFor!;
-  } else if (dead && seat.life > 0n && lethal >= 0) {
-    sub = `${game.dmg[i][lethal]}${roomy ? " commander damage from" : " from"}`;
-    subDot = lethal;
+  } else if (dead && seat.life > 0n && lethal) {
+    if (game.partners[lethal.source]) subTail = SLOT_NAMES[lethal.slot];
+    // Named, the commander says what kind of damage it was, and the line has to fit beside a dot.
+    sub = lethal.taken + (!roomy ? " from" : subTail ? " damage from" : " commander damage from");
+    subDot = lethal.source;
   } else if (dead && seat.life > 0n) {
     sub = `${seat.poison} poison`;
   } else {
@@ -241,7 +256,7 @@ export function SeatPanel({
     ? "Life total"
     : seat.life <= 0n
       ? "Dead: life at 0 or less"
-      : lethal >= 0
+      : lethal
         ? "Dead: lethal commander damage"
         : `Dead: ${seat.poison} poison counters`;
 
@@ -281,6 +296,20 @@ export function SeatPanel({
               delta={delta}
               deltaLook={deltaLook}
               movedHigh={movedHigh}
+              reduced={reduced}
+              act={act}
+            />
+          ) : source && game.partners[i] ? (
+            <CommanderTiles
+              game={game}
+              target={view.cmdFor!}
+              source={i}
+              lw={lw}
+              lh={lh}
+              keep={keep}
+              most={common}
+              dot={colors[view.cmdFor!]}
+              reduced={reduced}
               act={act}
             />
           ) : target ? (
@@ -309,6 +338,7 @@ export function SeatPanel({
                 value,
                 sub,
                 subDot,
+                subTail,
                 first,
                 delta,
                 deltaLook,
@@ -345,6 +375,8 @@ interface CountViewProps {
   value: bigint;
   sub: string;
   subDot: number;
+  /** Which of that seat's two commanders, after the dot; empty while it has the one. */
+  subTail: string;
   first: boolean;
   delta: bigint;
   deltaLook: CSSProperties;
@@ -358,23 +390,6 @@ interface CountViewProps {
   minusLabel: string;
   plusLabel: string;
   reduced: boolean;
-}
-
-/**
- * The number's pop: it grows to `NUMBER_POP` the moment `value` changes and springs back — a tap
- * counted where it was made. Not on the first draw, and not under reduced motion.
- */
-function usePop(value: bigint, reduced: boolean): MotionValue<number> {
-  const scale = useMotionValue(1);
-  const last = useRef(value);
-  useEffect(() => {
-    if (last.current === value) return;
-    last.current = value;
-    if (reduced) return;
-    scale.set(NUMBER_POP);
-    void animate(scale, 1, SPRING.press);
-  }, [value, reduced, scale]);
-  return scale;
 }
 
 /** The life view: the number, its line, and the chips round it. */
@@ -399,13 +414,46 @@ function CountView(p: CountViewProps) {
   // The shield is filled with the colour of whoever has dealt this seat the most; empty at none.
   let worst = 0;
   let worstFrom = -1;
-  game.dmg[i].forEach((taken, j) => {
-    if (taken > worst) {
-      worst = taken;
-      worstFrom = j;
-    }
+  let worstWhose = "";
+  for (const { source: from, slot, taken } of dealtTo(game, i)) {
+    if (taken <= worst) continue;
+    worst = taken;
+    worstFrom = from;
+    worstWhose = game.partners[from] ? `, ${commanderName(game, from, slot)}` : "";
+  }
+  // One player's opponents, each a badge — two for one with a partner — and in words.
+  const foes = Array.from({ length: game.foes }, (_, k) => n + k);
+  const badges = foes.flatMap((from) => {
+    const slots = commandersOf(game, from);
+    return slots.map((slot) => {
+      const taken = damageFrom(game, i, from, slot);
+      return {
+        text: String(taken),
+        color: colors[from],
+        lethal: taken >= LETHAL_COMMANDER,
+        joined:
+          slots.length === 1
+            ? undefined
+            : slot === "partner"
+              ? ("end" as const)
+              : ("start" as const),
+      };
+    });
   });
-  const foesTaken = game.dmg[i].slice(n);
+  const band =
+    n === 1
+      ? partnerBand(lw, lh, badges.length, {
+          any: game.partners.some(Boolean),
+          own: game.partners[i],
+        })
+      : { band: 1, shield: 1 };
+  const foesSaid = foes
+    .map((from) =>
+      game.partners[from]
+        ? `${damageFrom(game, i, from, "primary")} and ${damageFrom(game, i, from, "partner")} from partners`
+        : String(damageFrom(game, i, from, "primary")),
+    )
+    .join(", ");
 
   const tag = p.first && setup.timerSeconds === 0 ? "Goes first" : "";
   const showBless = game.blessOn && i === 0 && !inCmd;
@@ -416,6 +464,11 @@ function CountView(p: CountViewProps) {
   const showDelta = p.delta !== 0n && !source;
   const step = (stepper: Stepper, by: number) => act.dispatch({ type: "stepper", stepper, by });
   const pop = usePop(p.value, p.reduced);
+  // The word beside the plus only where the number is clear of it: beside the digits, or above
+  // them. It stands in from the corner, where the menu button can be.
+  const partnerWord =
+    (lw - CHAR * p.shown.text.length * place.size) / 2 >= 104 * p.zoom ||
+    place.top + INK_TOP * place.size >= 42 * p.zoom;
 
   const counter = (kind: "energy" | "xp", on: boolean, said: string) => {
     if (!on || inCmd || i !== 0) return null;
@@ -466,6 +519,15 @@ function CountView(p: CountViewProps) {
         className="pointer-events-none absolute top-1 flex h-9 items-center gap-1.5"
         style={{ zoom: p.zoom, left: n === 1 ? 10 : 30, right: n === 1 ? 10 : 30 }}
       >
+        {source && setup.commander && (
+          <span className="-ml-1.5 inline-flex shrink-0">
+            <AddPartnerChip
+              label={`Add a partner commander for ${p.name}`}
+              word={partnerWord}
+              onPress={() => act.dispatch({ type: "partner", source: i })}
+            />
+          </span>
+        )}
         {dark && (
           <span className="size-2 shrink-0 rounded-full" style={{ background: colors[i] }} />
         )}
@@ -580,6 +642,7 @@ function CountView(p: CountViewProps) {
                   style={{ background: colors[p.subDot] }}
                 />
               )}
+              {p.subTail && <span className="ml-[5px]">{p.subTail}</span>}
             </span>
           )}
           {/* Always mounted, filled and emptied: a live region mounted with its words inside is
@@ -602,52 +665,58 @@ function CountView(p: CountViewProps) {
           "pointer-events-none absolute flex items-center",
           n === 1 ? "right-1.5 left-1.5 flex-wrap justify-center" : "bottom-0.5 left-1.5 min-h-11",
         )}
-        style={{ zoom: p.zoom, top: n === 1 ? (lw > lh ? 4 : 50) : undefined }}
+        style={{ zoom: p.zoom * band.band, top: n === 1 ? (lw > lh ? 4 : 50) : undefined }}
       >
         {setup.commander && !inCmd && (
           <CommanderChip
             dark={dark}
-            zoom={n === 1 ? 1.25 : 1}
+            zoom={n === 1 ? band.shield : 1}
             text={n === 1 ? "" : String(worst)}
             fill={n === 1 || worstFrom < 0 ? "none" : colors[worstFrom]}
-            badges={
-              n === 1
-                ? foesTaken.map((taken, k) => ({
-                    text: String(taken),
-                    color: colors[n + k],
-                    lethal: taken >= LETHAL_COMMANDER,
-                  }))
-                : []
-            }
+            badges={badges}
             label={
               n === 1
-                ? `Commander damage dealt to ${p.name}: ${foesTaken.join(", ")}. Open`
-                : `Commander damage dealt to ${p.name}, ${worst} at most from one commander. Open`
+                ? `Commander damage dealt to ${p.name}: ${foesSaid}. Open`
+                : `Commander damage dealt to ${p.name}, ${worst} at most from one commander${worstWhose}. Open`
             }
             onOpen={() => act.dispatch({ type: "commander", seat: i })}
           />
         )}
         {showTax && (
-          <StepperChip
-            dark={dark}
-            open={taxOpen}
-            sans
-            label={`Commander tax is ${seat.tax}. ${taxOpen ? "Close" : "Change"}`}
-            lessLabel="Commander tax down by 2"
-            moreLabel="Commander played: tax up by 2"
-            onToggle={() => step({ kind: "tax", seat: i }, 0)}
-            onLess={() => step({ kind: "tax", seat: i }, -2)}
-            onMore={() => step({ kind: "tax", seat: i }, 2)}
-            onPointerDown={act.pressChip}
-          >
-            Tax
-            <span
-              className="box-border inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-current px-[3px] font-mono text-xs leading-none font-semibold"
-              style={{ opacity: seat.tax > 0 ? 1 : 0.5 }}
-            >
-              {seat.tax}
-            </span>
-          </StepperChip>
+          <div className="flex flex-wrap items-center justify-center">
+            {/* Each commander is taxed on its own casts, so two commanders are two taxes. */}
+            {game.partners[i] && <span className="mr-1 text-[13px] font-semibold">Tax</span>}
+            {commandersOf(game, i).map((slot) => {
+              const tax = slot === "partner" ? seat.partnerTax : seat.tax;
+              const two = game.partners[i];
+              const open = taxOpen && view.stepper?.kind === "tax" && view.stepper.slot === slot;
+              const stepper: Stepper = { kind: "tax", seat: i, slot };
+              const said = two ? `${SLOT_NAMES[slot]} commander tax` : "Commander tax";
+              return (
+                <StepperChip
+                  key={slot}
+                  dark={dark}
+                  open={open}
+                  sans
+                  label={`${said} is ${tax}. ${open ? "Close" : "Change"}`}
+                  lessLabel={`${said} down by 2`}
+                  moreLabel={`${two ? `${SLOT_NAMES[slot]} commander` : "Commander"} played: tax up by 2`}
+                  onToggle={() => step(stepper, 0)}
+                  onLess={() => step(stepper, -2)}
+                  onMore={() => step(stepper, 2)}
+                  onPointerDown={act.pressChip}
+                >
+                  {two ? SLOT_NAMES[slot] : "Tax"}
+                  <span
+                    className="box-border inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full border-[1.5px] border-current px-[3px] font-mono text-xs leading-none font-semibold"
+                    style={{ opacity: tax > 0 ? 1 : 0.5 }}
+                  >
+                    {tax}
+                  </span>
+                </StepperChip>
+              );
+            })}
+          </div>
         )}
       </div>
 

@@ -89,6 +89,35 @@ export function chipZoom(players: number, lw: number, lh: number): number {
   return players === 1 ? Math.max(1.4, Math.min(1.9, Math.min(lw, lh) / 420)) : grown(lw, lh);
 }
 
+/** One player's shield at its phone size (`CommanderChip` at {@link SHIELD_ZOOM}), and their tax:
+ *  one chip, or the word and a chip for each of their two commanders. */
+const SHIELD_ZOOM = 1.25;
+const shieldWide = (badges: number) => 46 + 28 * badges;
+const TAX_WIDE = 84;
+const TWO_TAXES_WIDE = 250;
+/** What the band keeps clear at either end on its side: *Dead* on the left, the crown on the right. */
+const BAND_CORNER = 70;
+
+/**
+ * How one player's band of commander chips shrinks for the partners in it, on top of
+ * {@link chipZoom}. Without partners it never does. Upright the taxes drop to a row of their own, so
+ * only the shield has to fit the width; on its side the band is one row between the corners.
+ */
+export function partnerBand(
+  lw: number,
+  lh: number,
+  badges: number,
+  partners: { any: boolean; own: boolean },
+): { band: number; shield: number } {
+  if (!partners.any) return { band: 1, shield: SHIELD_ZOOM };
+  const room = lw / chipZoom(1, lw, lh);
+  if (lw <= lh) {
+    return { band: 1, shield: Math.min(SHIELD_ZOOM, (room - 16) / shieldWide(badges)) };
+  }
+  const needs = shieldWide(badges) * SHIELD_ZOOM + (partners.own ? TWO_TAXES_WIDE : TAX_WIDE);
+  return { band: Math.min(1, (room - 2 * BAND_CORNER) / needs), shield: SHIELD_ZOOM };
+}
+
 /** Where a panel's number goes, in its own turned frame. */
 export interface NumberPlace {
   /** The font size, px. */
@@ -273,6 +302,68 @@ export function tileNumberSize(view: SoloView, digits: number): number {
   return Math.floor(
     Math.max(24, Math.min(Math.max(120, Math.min(view.tileW, view.tileH) * 0.45), fits)),
   );
+}
+
+/** What a half of a split panel keeps for its words: the commander's name over the number, the line
+ *  under it, and a little air. */
+const HALF_WORDS = 24 + 16 + 12;
+/** The − and + of a half (`LifeHalves`' tile glyphs), with their air. */
+const HALF_GLYPH = 48;
+
+/** A panel in two, a half for each of a seat's commanders (`CommanderTiles`). */
+export interface SplitView {
+  /** The halves side by side; otherwise one over the other. */
+  row: boolean;
+  /** What the menu button takes from the panel's ends. Only a column gives it any: in a row the
+   *  middle of either end is where the halves meet, and nothing is drawn there. */
+  top: number;
+  bottom: number;
+  tileW: number;
+  tileH: number;
+  /** The − and + are in the half's bottom corners, under the number, not beside it — and how much
+   *  of the half's foot they take there. */
+  stacked: boolean;
+  glyphs: number;
+  /** How much the − and + grow ({@link grown}, by the half and not the panel). */
+  zoom: number;
+  /** Both halves' number, so the two counts compare at a glance. */
+  size: number;
+}
+
+/**
+ * The halves run along the panel's longer side. Their − and + are level with the number, as on any
+ * other panel, unless the half is so narrow that putting them under it makes it larger by far.
+ */
+export function splitView(
+  lw: number,
+  lh: number,
+  keep: { top: number; bottom: number },
+  digits: number,
+  most: number,
+): SplitView {
+  const row = lw >= lh;
+  const top = row ? 0 : keep.top;
+  const bottom = row ? 0 : keep.bottom;
+  const tileW = row ? lw / 2 : lw;
+  const tileH = row ? lh : (lh - top - bottom) / 2;
+  const zoom = grown(tileW, tileH);
+  const glyph = HALF_GLYPH * zoom;
+  const d = Math.max(2, digits);
+  const beside = Math.min((tileW - 2 * glyph) / (CHAR * d), tileH - HALF_WORDS);
+  const under = Math.min((tileW - 16) / (CHAR * d), tileH - HALF_WORDS - glyph);
+  const ceiling = Math.min(most, Math.max(120, Math.min(tileW, tileH) * 0.45));
+  const stacked = Math.min(ceiling, under) > 1.4 * Math.min(ceiling, beside);
+  return {
+    row,
+    top: round1(top),
+    bottom: round1(bottom),
+    tileW,
+    tileH,
+    stacked,
+    glyphs: stacked ? round1(glyph) : 0,
+    zoom,
+    size: Math.floor(Math.max(24, Math.min(ceiling, stacked ? under : beside))),
+  };
 }
 
 /** Pixels to a tenth, as the board writes every position. */
