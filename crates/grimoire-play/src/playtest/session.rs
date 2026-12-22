@@ -64,6 +64,7 @@ use engine::game::dungeon;
 use engine::game::effects::create_emblem::grant_emblem;
 use engine::game::engine::apply;
 use engine::game::mana_sources::{activatable_mana_actions_for_player, max_mana_yield};
+use engine::game::object_reads::Reader;
 use engine::game::printed_cards::intrinsic_etb_counters;
 use engine::game::turn_control::authorized_submitters;
 use engine::game::visibility::{filter_events_for_viewer, filter_state_for_viewer};
@@ -75,14 +76,16 @@ use engine::types::ability::{
     EffectKind, KeywordAction, LibraryPosition, ObjectSelectionCardinality, TargetRef,
 };
 use engine::types::actions::{
-    DebugAction, DebugTokenRequest, GameAction, MulliganChoice, OutsideGameSelection,
+    DebugAction, DebugTokenRequest, GameAction, LibraryTopArrangement, MulliganChoice,
+    OutsideGameSelection,
 };
 use engine::types::events::{ActivatedAbilityKind, ClashResult, GameEvent};
 use engine::types::format::FormatConfig;
 use engine::types::game_state::{
-    CastOfferKind, CastPaymentMode, CombatDamageAssignmentMode, CounterMoveChoice,
-    CounterRemoveChoice, DayNight, ManaChoice, MulliganDecisionPhase, OutsideGameChoiceSource,
-    PayCostKind, StackEntry, StackEntryKind, WaitingFor,
+    CastOfferKind, CastPaymentMode, CombatDamageAssignmentMode, CounterCostChoice,
+    CounterMoveChoice, CounterRemovalResponse, DayNight, DigChoiceMode, ManaChoice,
+    MulliganDecisionPhase, OutsideGameChoiceSource, PayCostKind, StackEntry, StackEntryKind,
+    WaitingFor,
 };
 use engine::types::identifiers::ObjectId;
 use engine::types::mana::ManaCost;
@@ -91,8 +94,8 @@ use engine::types::player::PlayerCounterKind;
 use engine::types::statics::{CastFreeOrigin, CastFrequency, StaticMode};
 use engine::types::zones::Zone;
 use engine::types::{
-    parse_counter_type, ControllerRef, GameState, PlayerId, StaticDefinition, TargetFilter,
-    TypedFilter,
+    parse_counter_type, ControllerRef, CounterType, GameState, PlayerId, StaticDefinition,
+    TargetFilter, TypedFilter,
 };
 use phase_ai::auto_play::{run_ai_actions, AiActionsStop};
 use phase_ai::{create_config_for_players, AiConfig, AiDifficulty, AiSession, Platform};
@@ -104,17 +107,17 @@ use crate::cards::{self, CardFacts, OutsidePile};
 use crate::history::{History, NOTHING_TO_REDO, NOTHING_TO_UNDO};
 use crate::table::{game_card, is_permanent, mana_table, mana_type, place_of};
 use crate::tokens::{DeckTokens, TokenFacts};
-use crate::view::{CardCounter, GameCard, ManaKind, MulliganView, Place, Seat, TokenOffer};
+use crate::view::{GameCard, ManaKind, MulliganView, Place, Seat, TokenOffer};
 
 use super::view::{
     Difficulty, PlaytestAction, PlaytestAttack, PlaytestAttackPair, PlaytestAttacker,
     PlaytestBlock, PlaytestBlockPair, PlaytestBlocker, PlaytestCardRef, PlaytestCause,
     PlaytestClash, PlaytestCombat, PlaytestCommanderDamage, PlaytestCompanion, PlaytestCondition,
-    PlaytestConditionKind, PlaytestCounterShare, PlaytestCounters, PlaytestDamage,
-    PlaytestDamageBlocker, PlaytestDamageShare, PlaytestDayNight, PlaytestDesignation,
-    PlaytestDistribute, PlaytestDistributeTarget, PlaytestDungeon, PlaytestEmblem,
-    PlaytestExiledWith, PlaytestFirst, PlaytestFrame, PlaytestHappened, PlaytestOption,
-    PlaytestPaid, PlaytestPhase, PlaytestPick, PlaytestPickPurpose, PlaytestPlayer,
+    PlaytestConditionKind, PlaytestCounterKind, PlaytestCounterShare, PlaytestCounters,
+    PlaytestDamage, PlaytestDamageBlocker, PlaytestDamageShare, PlaytestDayNight,
+    PlaytestDesignation, PlaytestDistribute, PlaytestDistributeTarget, PlaytestDungeon,
+    PlaytestEmblem, PlaytestExiledWith, PlaytestFirst, PlaytestFrame, PlaytestHappened,
+    PlaytestOption, PlaytestPaid, PlaytestPhase, PlaytestPick, PlaytestPickPurpose, PlaytestPlayer,
     PlaytestPlayerCounter, PlaytestPrompt, PlaytestRemoval, PlaytestResults, PlaytestSeat,
     PlaytestShare, PlaytestStackItem, PlaytestStage, PlaytestStep, PlaytestStop, PlaytestStopStep,
     PlaytestTally, PlaytestView,
@@ -662,7 +665,7 @@ impl Playtest {
         // empty (unmeasured) one, never phase's generated artifact.
         let payload = resolve_deck_list(&db, &ComboTable::default(), &list);
         load_and_hydrate_decks(&mut state, &payload, Some(&db));
-        state.all_card_names = db.card_names().into();
+        state.all_card_names = db.card_names();
         install_card_db(&mut state, Arc::clone(&db));
 
         let mut rules = Vec::new();
@@ -1999,35 +2002,70 @@ impl Playtest {
         }
     }
 
-    /// Counters to remove from a card, or to move from it onto other permanents, as the reader
-    /// chooses (`RemoveCountersChoice`, `MoveCountersDistribution`; CR 107.1c, 122.5). The
-    /// engine lists only none and all, so without this the reader could not take some.
+    /// The counters the question may take, a row a card and kind, whichever of the two questions
+    /// it is: `RemoveCountersChoice` names a card a budget, `MoveCountersDistribution` one card.
+    fn counter_rows(&self) -> Vec<(ObjectId, &CounterType, u32)> {
+        let rows: Vec<_> = match &self.state.waiting_for {
+            WaitingFor::MoveCountersDistribution {
+                source_id,
+                available,
+                ..
+            } => available
+                .iter()
+                .map(|(kind, n)| (*source_id, kind, *n))
+                .collect(),
+            WaitingFor::RemoveCountersChoice { available, .. } => available
+                .iter()
+                .flat_map(|budget| {
+                    budget
+                        .counters
+                        .iter()
+                        .map(|(kind, n)| (budget.object_id, kind, *n))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        rows.into_iter().filter(|(_, _, n)| *n > 0).collect()
+    }
+
+    /// Counters to remove from a card or from among several, or to move from one onto other
+    /// permanents, as the reader chooses (`RemoveCountersChoice`, `MoveCountersDistribution`; CR
+    /// 107.1c, 122.5). The engine lists only the extremes, so without this the reader could not
+    /// take some.
     fn counters(&self) -> Option<PlaytestCounters> {
-        let (source_id, available, destinations, max_total) = match &self.state.waiting_for {
+        let (destinations, max_total, min_total) = match &self.state.waiting_for {
             WaitingFor::MoveCountersDistribution {
                 player,
-                source_id,
-                available,
                 destinations,
                 ..
-            } if *player == self.you => (source_id, available, destinations.as_slice(), None),
+            } if *player == self.you => (destinations.as_slice(), None, 0),
             WaitingFor::RemoveCountersChoice {
                 player,
-                source_id,
-                available,
                 max_total,
+                min_total,
                 ..
-            } if *player == self.you => (source_id, available, &[][..], *max_total),
+            } if *player == self.you => (&[][..], *max_total, *min_total),
             _ => return None,
         };
+        // Listed only when the reader may decline (the question's `optionality`).
+        let decline = self.answers().iter().position(|a| {
+            matches!(
+                a,
+                GameAction::ChooseCountersToRemove {
+                    response: CounterRemovalResponse::Decline
+                }
+            )
+        });
         Some(PlaytestCounters {
-            source: self.card_ref(*source_id),
-            kinds: available
-                .iter()
-                .filter(|(_, n)| *n > 0)
-                .map(|(kind, n)| CardCounter {
-                    kind: kind.display_phrase().into_owned(),
-                    count: *n,
+            kinds: self
+                .counter_rows()
+                .into_iter()
+                .filter_map(|(id, kind, count)| {
+                    Some(PlaytestCounterKind {
+                        from: self.card_ref(id)?,
+                        kind: kind.display_phrase().into_owned(),
+                        count,
+                    })
                 })
                 .collect(),
             destinations: destinations
@@ -2035,70 +2073,86 @@ impl Playtest {
                 .filter_map(|id| self.card_ref(*id))
                 .collect(),
             max_total,
+            min_total,
+            decline: decline.map(|i| i as u32),
         })
     }
 
     /// The reader's counters taken (`MoveCounters`) as the engine takes them, or the sentence that
-    /// says why not: each share of a kind the card has, onto a listed destination for a move, no
-    /// kind past what there is and no more in all than the most.
+    /// says why not: each share of a kind its card has, onto a listed destination for a move, no
+    /// kind past what there is, and no more or fewer in all than the question allows.
     fn counters_answer(&self, shares: &[PlaytestCounterShare]) -> Result<GameAction, String> {
         let counters = self
             .counters()
             .ok_or("This question is not which counters to take.")?;
-        let (available, moving) = match &self.state.waiting_for {
-            WaitingFor::MoveCountersDistribution { available, .. } => (available, true),
-            WaitingFor::RemoveCountersChoice { available, .. } => (available, false),
-            _ => return Err(NO_PROMPT.into()),
-        };
+        let moving = matches!(
+            self.state.waiting_for,
+            WaitingFor::MoveCountersDistribution { .. }
+        );
+        let rows = self.counter_rows();
         let mut taken: Vec<(usize, Option<u64>, u32)> = Vec::new();
         for share in shares.iter().filter(|s| s.count > 0) {
-            let kind = available
+            let row = rows
                 .iter()
-                .position(|(k, n)| *n > 0 && k.display_phrase() == share.kind)
+                .position(|(id, k, _)| id.0 == share.from && k.display_phrase() == share.kind)
                 .ok_or_else(|| format!("The card has no {} counters.", share.kind))?;
             let listed = match share.to {
                 Some(id) => moving && counters.destinations.iter().any(|d| d.id == id),
                 None => !moving,
             };
-            if !listed || taken.iter().any(|(k, to, _)| *k == kind && *to == share.to) {
+            if !listed || taken.iter().any(|(r, to, _)| *r == row && *to == share.to) {
                 return Err(NOT_IN_GAME.into());
             }
-            taken.push((kind, share.to, share.count));
+            taken.push((row, share.to, share.count));
         }
-        for (i, (_, n)) in available.iter().enumerate() {
-            let asked: u32 = taken.iter().filter(|t| t.0 == i).map(|t| t.2).sum();
-            if asked > *n {
+        for (i, (_, kind, n)) in rows.iter().enumerate() {
+            let asked: u64 = taken
+                .iter()
+                .filter(|t| t.0 == i)
+                .map(|t| u64::from(t.2))
+                .sum();
+            if asked > u64::from(*n) {
                 return Err(format!(
                     "The card has {n} {} counter{}.",
-                    available[i].0.display_phrase(),
+                    kind.display_phrase(),
                     if *n == 1 { "" } else { "s" }
                 ));
             }
         }
-        let total: u32 = taken.iter().map(|t| t.2).sum();
-        if let Some(most) = counters.max_total.filter(|m| total > *m) {
+        let total: u64 = taken.iter().map(|t| u64::from(t.2)).sum();
+        if let Some(most) = counters.max_total.filter(|m| total > u64::from(*m)) {
             return Err(format!("Take at most {most} counters in all."));
+        }
+        if total < u64::from(counters.min_total) {
+            return Err(format!(
+                "Take at least {} counter{} in all.",
+                counters.min_total,
+                if counters.min_total == 1 { "" } else { "s" }
+            ));
         }
         Ok(if moving {
             GameAction::ChooseCounterMoveDistribution {
                 selections: taken
                     .into_iter()
-                    .map(|(kind, to, count)| CounterMoveChoice {
+                    .map(|(row, to, count)| CounterMoveChoice {
                         destination_id: ObjectId(to.unwrap_or_default()),
-                        counter_type: available[kind].0.clone(),
+                        counter_type: rows[row].1.clone(),
                         count,
                     })
                     .collect(),
             }
         } else {
             GameAction::ChooseCountersToRemove {
-                selections: taken
-                    .into_iter()
-                    .map(|(kind, _, count)| CounterRemoveChoice {
-                        counter_type: available[kind].0.clone(),
-                        count,
-                    })
-                    .collect(),
+                response: CounterRemovalResponse::Remove(
+                    taken
+                        .into_iter()
+                        .map(|(row, _, count)| CounterCostChoice {
+                            object_id: rows[row].0,
+                            counter_type: rows[row].1.clone(),
+                            count,
+                        })
+                        .collect(),
+                ),
             }
         })
     }
@@ -2439,6 +2493,23 @@ impl Playtest {
                 true,
                 PickAnswer::Cards,
             ),
+            // The top cards of one library, any of them put back on top and the rest on the bottom,
+            // each in any order (Ransack): a scry of somebody's library. Of several libraries at
+            // once it stays a generic answer (`sole_answer` never takes it).
+            WaitingFor::LibraryTopArrangement { chooser, sets }
+                if *chooser == self.you && sets.len() == 1 =>
+            {
+                let cards = &sets[0].cards;
+                (
+                    PlaytestPickPurpose::Scry,
+                    all(cards),
+                    all(cards),
+                    0,
+                    cards.len(),
+                    true,
+                    PickAnswer::Arrange(sets[0].holder),
+                )
+            }
             WaitingFor::SurveilChoice { player, cards } if *player == self.you => (
                 PlaytestPickPurpose::Surveil,
                 all(cards),
@@ -2453,12 +2524,14 @@ impl Playtest {
                 count,
                 cards,
                 up_to,
+                min_count,
                 ..
             } if *player == self.you => (
                 PlaytestPickPurpose::Discard,
                 all(cards),
                 all(cards),
-                if *up_to { 0 } else { *count },
+                // "One or more" is an up-to with a floor.
+                if *up_to { *min_count } else { *count },
                 *count,
                 false,
                 PickAnswer::Cards,
@@ -2520,6 +2593,7 @@ impl Playtest {
                 )
             }
             WaitingFor::DigChoice {
+                mode,
                 player,
                 cards,
                 keep_count,
@@ -2542,7 +2616,8 @@ impl Playtest {
                     most,
                     // Kept back on the library (Sensei's Divining Top, "in any order"): the order
                     // picked is the order they go.
-                    *kept_destination == Some(Zone::Library),
+                    *kept_destination == Some(Zone::Library)
+                        || *mode == DigChoiceMode::ReorderAllToLibraryTop,
                     PickAnswer::Cards,
                 )
             }
@@ -2754,19 +2829,20 @@ impl Playtest {
                 false,
                 PickAnswer::KeptCreatures,
             ),
-            // Keep exactly so many permanents, sacrifice the rest. `required_count` is already
-            // capped to what is eligible.
+            // Keep exactly so many permanents, or "up to" so many (`minimum_count`), and sacrifice
+            // the rest. An exact question is asked only when more are eligible than may be kept.
             WaitingFor::KeepExactPermanentsChoice {
                 player,
                 eligible,
                 required_count,
+                minimum_count,
                 ..
             } if *player == self.you => (
                 PlaytestPickPurpose::Keep,
                 all(eligible),
                 all(eligible),
-                *required_count,
-                *required_count,
+                minimum_count.unwrap_or(*required_count),
+                (*required_count).min(eligible.len()),
                 false,
                 PickAnswer::KeptPermanents,
             ),
@@ -2911,7 +2987,7 @@ impl Playtest {
                             self.state
                                 .objects
                                 .get(id)
-                                .and_then(|o| o.power)
+                                .and_then(|o| o.power(Reader::Outside))
                                 .unwrap_or(0)
                         })
                         .collect()
@@ -3029,6 +3105,25 @@ impl Playtest {
     /// A pick's answer as the engine takes it: the picked cards, or for a card from outside the
     /// game the selections they stand for.
     fn answer_of(&self, ids: Vec<u64>, answer: PickAnswer) -> GameAction {
+        if let (PickAnswer::Arrange(holder), WaitingFor::LibraryTopArrangement { sets, .. }) =
+            (answer, &self.state.waiting_for)
+        {
+            let top: Vec<ObjectId> = ids.into_iter().map(ObjectId).collect();
+            let bottom = sets
+                .iter()
+                .filter(|set| set.holder == holder)
+                .flat_map(|set| &set.cards)
+                .filter(|id| !top.contains(id))
+                .copied()
+                .collect();
+            return GameAction::ArrangeLibraryTop {
+                arrangements: vec![LibraryTopArrangement {
+                    holder,
+                    top,
+                    bottom,
+                }],
+            };
+        }
         if answer != PickAnswer::Outside {
             return pick_answer(ids, answer);
         }
@@ -3108,7 +3203,7 @@ impl Playtest {
     fn total_power(&self, ids: &[u64]) -> i32 {
         ids.iter()
             .filter_map(|id| self.state.objects.get(&ObjectId(*id)))
-            .map(|o| o.power.unwrap_or(0))
+            .map(|o| o.power(Reader::Outside).unwrap_or(0))
             .sum()
     }
 
@@ -3158,8 +3253,18 @@ impl Playtest {
         if self.distribute().is_some_and(|d| d.targets.len() > 1) {
             return None;
         }
-        // Counters to take: none is always an answer, and so is any other while there are any.
-        if self.counters().is_some_and(|c| !c.kinds.is_empty()) {
+        // Counters to take: more than one answer while there are any, unless every one there is
+        // must be taken ("remove a counter" from a card with one), or so many of the one kind.
+        if let Some(c) = self.counters().filter(|c| !c.kinds.is_empty()) {
+            let there: u64 = c.kinds.iter().map(|k| u64::from(k.count)).sum();
+            let fixed = c.kinds.len() == 1 && c.max_total == Some(c.min_total);
+            if !fixed && u64::from(c.min_total) < there {
+                return None;
+            }
+        }
+        // The tops of several libraries to arrange: the engine lists only its own arrangement.
+        if matches!(&self.state.waiting_for, WaitingFor::LibraryTopArrangement { sets, .. } if sets.len() > 1)
+        {
             return None;
         }
         if self.triggers().is_some() {
@@ -3342,6 +3447,10 @@ impl Playtest {
                     // A special action's own words (CR 116.2c): the card whose effect it ends, as
                     // the engine names it, and what taking it costs.
                     "source_name" => label = value.as_str().map(str::to_string),
+                    // Declining to take counters at all, as against taking none.
+                    "response" if kind == "ChooseCountersToRemove" => {
+                        label = tag_of(value).filter(|tag| tag == "Decline")
+                    }
                     "cost" => cost = symbols_of(value),
                     _ => {}
                 }
@@ -4367,7 +4476,7 @@ impl Playtest {
                     .state
                     .objects
                     .get(&id)
-                    .and_then(|o| o.counters.get(&counter_type).copied())
+                    .and_then(|o| o.counters(Reader::Outside).get(&counter_type).copied())
                     .unwrap_or(0);
                 out.own(
                     self.you,
@@ -4697,7 +4806,10 @@ impl Playtest {
                         .contains(&engine::types::card_type::CoreType::Creature)
                         && !o.is_phased_out()
                         && (everyone || o.controller == self.you)
-                        && (delta > 0 || o.counters.get(&counter_type).is_some_and(|n| *n > 0))
+                        && (delta > 0
+                            || o.counters(Reader::Outside)
+                                .get(&counter_type)
+                                .is_some_and(|n| *n > 0))
                 })
             })
             .collect();
@@ -4745,7 +4857,9 @@ impl Playtest {
         };
         let missing: Vec<_> = intrinsic_etb_counters(o, None)
             .into_iter()
-            .filter(|(kind, n)| *n > 0 && o.counters.get(kind).copied().unwrap_or(0) == 0)
+            .filter(|(kind, n)| {
+                *n > 0 && o.counters(Reader::Outside).get(kind).copied().unwrap_or(0) == 0
+            })
             .collect();
         for (counter_type, n) in missing {
             self.debug(DebugAction::ModifyCounters {
@@ -5460,11 +5574,11 @@ pub(super) fn stack_targets(
     }
     if let StackEntryKind::KeywordAction {
         action: KeywordAction::Equip {
-            target_creature_id, ..
+            target_creature, ..
         },
     } = &entry.kind
     {
-        refs.push(TargetRef::Object(*target_creature_id));
+        refs.push(TargetRef::Object(target_creature.object_id));
     }
     let mut cards = Vec::new();
     let mut players = Vec::new();
@@ -5515,6 +5629,9 @@ enum PickAnswer {
     Crew(ObjectId),
     /// `SaddleMount`: the creatures tapped to saddle this Mount.
     Saddle(ObjectId),
+    /// `ArrangeLibraryTop`: the cards put back on top of this player's library, the rest on the
+    /// bottom (`answer_of`).
+    Arrange(PlayerId),
 }
 
 /// The first id a card outside the game is given in a pick (`outside_choices`): 2^48, far past
@@ -5524,7 +5641,10 @@ pub(super) const OUTSIDE_IDS: u64 = 1 << 48;
 /// A pick's answer: the cards, as the question takes them.
 fn pick_answer(ids: Vec<u64>, answer: PickAnswer) -> GameAction {
     // Answered by `answer_of`, which knows the question's selections.
-    debug_assert!(answer != PickAnswer::Outside);
+    debug_assert!(!matches!(
+        answer,
+        PickAnswer::Outside | PickAnswer::Arrange(_)
+    ));
     let objects = || ids.iter().copied().map(ObjectId).collect();
     match answer {
         PickAnswer::Cards => GameAction::SelectCards { cards: objects() },
@@ -5550,6 +5670,9 @@ fn pick_answer(ids: Vec<u64>, answer: PickAnswer) -> GameAction {
         PickAnswer::Saddle(mount_id) => GameAction::SaddleMount {
             mount_id,
             creature_ids: objects(),
+        },
+        PickAnswer::Arrange(_) => GameAction::ArrangeLibraryTop {
+            arrangements: Vec::new(),
         },
     }
 }
@@ -5659,7 +5782,7 @@ fn ask_before_sacrificing(action: &mut GameAction) {
 /// The permanent a mana action of `mana_ways` taps or activates.
 fn mana_source(action: &GameAction) -> Option<ObjectId> {
     match action {
-        GameAction::TapLandForMana { selection } => Some(selection.source.object_id),
+        GameAction::TapLandForMana { selection, .. } => Some(selection.source.object_id),
         GameAction::ActivateAbility { source_id, .. } => Some(*source_id),
         _ => None,
     }
@@ -6156,7 +6279,7 @@ pub(super) fn tell(
                     });
                 }
             }
-            GameEvent::BlockersDeclared { assignments } => {
+            GameEvent::BlockersDeclared { assignments, .. } => {
                 for (blocker, attacker) in assignments {
                     if let (Some(b), Some(a)) = (name(blocker), name(attacker)) {
                         out.push(PlaytestHappened::Blocked {
@@ -6235,6 +6358,7 @@ pub(super) fn tell(
                 player_id,
                 amount,
                 new_total,
+                ..
             } => out.push(PlaytestHappened::Life {
                 seat: eyes.seat(*player_id),
                 amount: *amount,
@@ -6242,7 +6366,8 @@ pub(super) fn tell(
                 // action is the fallback, the same unless one action changed it twice.
                 total: new_total
                     .0
-                    .unwrap_or(state.players[player_id.0 as usize].life),
+                    .as_ref()
+                    .map_or(state.players[player_id.0 as usize].life, |life| life.total),
             }),
             GameEvent::EffectResolved {
                 kind: EffectKind::CreateEmblem,
@@ -6392,7 +6517,7 @@ pub(super) fn tell(
                     out.push(PlaytestHappened::Transformed { seat: whose, name });
                 }
             }
-            GameEvent::TurnedFaceUp { object_id } => {
+            GameEvent::TurnedFaceUp { object_id, .. } => {
                 // Face up is public (CR 708.8): the card is named to everyone.
                 if let Some(o) = state.objects.get(object_id) {
                     out.push(PlaytestHappened::TurnedFaceUp {

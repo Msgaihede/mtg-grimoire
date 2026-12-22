@@ -6,10 +6,12 @@ import { cn } from "@/lib/utils";
 import { CardFace } from "../table/Inspect";
 import {
   canTakeMore,
+  counterCards,
   counterRows,
   countersAction,
   countersConfirm,
   countersCounter,
+  enoughTaken,
   stepCounters,
 } from "./counters";
 import { Stepper } from "./DamagePanel";
@@ -20,10 +22,12 @@ import { cardOfRef } from "./prompt";
  * counters" (Rhys the Evermore, Tetravus) or "move any number of counters onto…" — drawn in the
  * prompt panel where its answers would be, since the engine lists only none and all.
  *
- * One row a kind of counter (and, for a move, a kind and destination), with the destination's
- * picture pointed while hovered, and a − count + stepper as the division panel's: none is the
- * least, and no kind goes past what the card has, nor the whole past `maxTotal`. None at all is
- * an answer, so the confirm button is always live; Clear starts again.
+ * One row a kind of counter (and, for a move, a kind and destination), with a − count + stepper
+ * as the division panel's: no kind goes past what its card has, nor the whole past `maxTotal`.
+ * The picture beside it, pointed while hovered, is the destination's — or, when the counters are
+ * taken from among several cards (Galloping Lizrog), the card's they are on. The confirm button is
+ * live once `minTotal` are taken, which is none but for a printed count; Clear starts again, and
+ * Decline, where the reader may, is the engine's own answer: not to pay, as against paying none.
  */
 export function CountersPanel({
   counters,
@@ -44,7 +48,8 @@ export function CountersPanel({
 }): JSX.Element {
   const rows = counterRows(counters);
   const [taking, setTaking] = useState<number[]>(() => rows.map(() => 0));
-  const source = counters.source?.name ?? "the card";
+  const cards = counterCards(counters);
+  const source = cards.length === 1 ? cards[0].name || "the card" : "among your choice of cards";
   const moving = counters.destinations.length > 0;
 
   return (
@@ -54,12 +59,15 @@ export function CountersPanel({
     >
       <ol aria-label="Counters" className="m-0 flex list-none flex-wrap gap-1.5 p-1.5">
         {rows.map((row, i) => {
-          const card = row.to === null ? null : cardOfRef(row.to, table);
+          const beside = row.to ?? (cards.length > 1 ? row.from : null);
+          const card = beside === null ? null : cardOfRef(beside, table);
           const label =
-            row.to === null ? `${row.kind} counters` : `${row.kind} onto ${row.to.name}`;
+            row.to !== null
+              ? `${row.kind} onto ${row.to.name}`
+              : `${row.kind} counters${cards.length > 1 ? ` from ${row.from.name || "a face-down card"}` : ""}`;
           return (
             <li
-              key={`${row.kind}:${row.to?.id ?? "off"}`}
+              key={`${row.from.id}:${row.kind}:${row.to?.id ?? "off"}`}
               className="flex h-11 min-w-0 items-center gap-2 rounded-lg border border-border px-1.5 text-[13px]"
               onMouseEnter={card === null ? undefined : (e) => onPoint(card, e)}
               onMouseLeave={card === null ? undefined : onUnpoint}
@@ -71,12 +79,12 @@ export function CountersPanel({
               {card !== null && (
                 <>
                   <span aria-hidden="true" className="text-dim">
-                    →
+                    {row.to === null ? "on" : "→"}
                   </span>
                   <span aria-hidden="true" className="relative h-[34px] w-6 flex-none">
                     <CardFace card={card} />
                   </span>
-                  <span className="max-w-[140px] truncate">{row.to?.name}</span>
+                  <span className="max-w-[140px] truncate">{beside?.name || "Face-down card"}</span>
                 </>
               )}
               <Stepper
@@ -104,9 +112,19 @@ export function CountersPanel({
         >
           Clear
         </button>
+        {counters.decline !== null && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onAct({ type: "choose", index: counters.decline ?? 0 })}
+            className={cn(SMALL_BUTTON, "border-border text-text hover:border-accent")}
+          >
+            Decline
+          </button>
+        )}
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || !enoughTaken(counters, taking)}
           onClick={() => onAct(countersAction(counters, taking))}
           className={cn(
             SMALL_BUTTON,

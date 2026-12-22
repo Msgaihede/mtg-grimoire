@@ -194,7 +194,7 @@ export function PromptPanel({
           )}
           {prompt.counters !== null && (
             <CountersPanel
-              key={`${prompt.counters.source?.id}:${prompt.counters.kinds.map((k) => `${k.kind}${k.count}`).join(",")}`}
+              key={`${prompt.counters.kinds.map((k) => `${k.from.id}:${k.kind}${k.count}`).join(",")}`}
               counters={prompt.counters}
               table={table}
               disabled={disabled}

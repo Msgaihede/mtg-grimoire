@@ -41,11 +41,15 @@ phase's other crates (a server, an LLM opponent and a draft) are not linked. It 
 and on `wasm32-unknown-unknown` in the spike: `choose_action(&GameState, PlayerId, &AiConfig, &mut
 impl Rng)` takes the same state the board plays on.
 
-Pinned by `rev` in `crates/grimoire-play/Cargo.toml` (`6fa05268`, phase 0.132.0, 2026-11-25; it was
-`935f404a`, phase 0.122.0, from 2026-11-10, and before that `b8d3b82c`, phase 0.107.0, from
-2026-10-12 — that move fixed Syphon Flesh's Zombies, issue #1523). 0.132.0's `resolve_deck_list`
-takes a combo table for its bracket estimate, which a game never reads: the session passes an
-empty one (`ComboTable::default()`).
+Pinned by `rev` in `crates/grimoire-play/Cargo.toml` (`7b2e7baa`, phase 0.148.0, 2026-12-22; it was
+`6fa05268`, phase 0.132.0, from 2026-11-25, `935f404a`, phase 0.122.0, from 2026-11-10, and before
+that `b8d3b82c`, phase 0.107.0, from 2026-10-12 — that move fixed Syphon Flesh's Zombies, issue
+#1523). 0.132.0's `resolve_deck_list` takes a combo table for its bracket estimate, which a game
+never reads: the session passes an empty one (`ComboTable::default()`). 0.148.0 made a permanent's
+power, toughness, damage and counters readable only through getters that name who reads
+(`object_reads::Reader`): this crate is always `Reader::Outside`, never a rule. It also changed
+questions the board answers itself — counters removed from among several permanents, minimums on
+"one or more" and "up to" picks, and `LibraryTopArrangement` ([playtest.md](playtest.md)).
 **Move it by a commit that runs the whole gate.** phase changes daily, and `grimoire-play`'s tests
 are what show that a move kept the board playing.
 

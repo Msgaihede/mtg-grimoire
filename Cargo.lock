@@ -1362,8 +1362,8 @@ dependencies = [
 
 [[package]]
 name = "draft-core"
-version = "0.132.0"
-source = "git+https://github.com/phase-rs/phase?rev=6fa052684f4f9ce140ce9594be4da7c564120e7a#6fa052684f4f9ce140ce9594be4da7c564120e7a"
+version = "0.148.0"
+source = "git+https://github.com/phase-rs/phase?rev=7b2e7baa436d05a26ec6136357613f8d4aea9784#7b2e7baa436d05a26ec6136357613f8d4aea9784"
 dependencies = [
  "phase-engine",
  "rand 0.9.5",
@@ -4045,8 +4045,8 @@ dependencies = [
 
 [[package]]
 name = "phase-ai"
-version = "0.132.0"
-source = "git+https://github.com/phase-rs/phase?rev=6fa052684f4f9ce140ce9594be4da7c564120e7a#6fa052684f4f9ce140ce9594be4da7c564120e7a"
+version = "0.148.0"
+source = "git+https://github.com/phase-rs/phase?rev=7b2e7baa436d05a26ec6136357613f8d4aea9784#7b2e7baa436d05a26ec6136357613f8d4aea9784"
 dependencies = [
  "mimalloc",
  "nom",
@@ -4063,8 +4063,8 @@ dependencies = [
 
 [[package]]
 name = "phase-ast"
-version = "0.132.0"
-source = "git+https://github.com/phase-rs/phase?rev=6fa052684f4f9ce140ce9594be4da7c564120e7a#6fa052684f4f9ce140ce9594be4da7c564120e7a"
+version = "0.148.0"
+source = "git+https://github.com/phase-rs/phase?rev=7b2e7baa436d05a26ec6136357613f8d4aea9784#7b2e7baa436d05a26ec6136357613f8d4aea9784"
 dependencies = [
  "im",
  "nom",
@@ -4078,8 +4078,8 @@ dependencies = [
 
 [[package]]
 name = "phase-engine"
-version = "0.132.0"
-source = "git+https://github.com/phase-rs/phase?rev=6fa052684f4f9ce140ce9594be4da7c564120e7a#6fa052684f4f9ce140ce9594be4da7c564120e7a"
+version = "0.148.0"
+source = "git+https://github.com/phase-rs/phase?rev=7b2e7baa436d05a26ec6136357613f8d4aea9784#7b2e7baa436d05a26ec6136357613f8d4aea9784"
 dependencies = [
  "im",
  "indexmap 2.14.0",
@@ -4105,8 +4105,8 @@ dependencies = [
 
 [[package]]
 name = "phase-parser"
-version = "0.132.0"
-source = "git+https://github.com/phase-rs/phase?rev=6fa052684f4f9ce140ce9594be4da7c564120e7a#6fa052684f4f9ce140ce9594be4da7c564120e7a"
+version = "0.148.0"
+source = "git+https://github.com/phase-rs/phase?rev=7b2e7baa436d05a26ec6136357613f8d4aea9784#7b2e7baa436d05a26ec6136357613f8d4aea9784"
 dependencies = [
  "nom",
  "phase-ast",

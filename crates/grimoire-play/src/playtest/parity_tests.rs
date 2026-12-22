@@ -644,6 +644,7 @@ fn removing_any_number_of_counters_asks_how_many() {
         let refused = game
             .act(A::MoveCounters {
                 shares: vec![PlaytestCounterShare {
+                    from: bear,
                     kind: kind.clone(),
                     to: None,
                     count: 4,
@@ -654,6 +655,7 @@ fn removing_any_number_of_counters_asks_how_many() {
         let removed = game
             .act(A::MoveCounters {
                 shares: vec![PlaytestCounterShare {
+                    from: bear,
                     kind,
                     to: None,
                     count: 2,
@@ -664,7 +666,9 @@ fn removing_any_number_of_counters_asks_how_many() {
     });
     assert_eq!(asked.kinds.len(), 1);
     assert_eq!(asked.kinds[0].count, 3);
+    assert_eq!(asked.kinds[0].from.name, "Grizzly Bears");
     assert!(asked.destinations.is_empty(), "a removal, not a move");
+    assert_eq!((asked.min_total, asked.decline), (0, None));
     let bear = find(&removed.view.you.battlefield, "Grizzly Bears").unwrap();
     assert_eq!(bear.power, Some(3), "one +1/+1 counter left: {bear:?}");
 }
@@ -1108,4 +1112,231 @@ fn a_licids_effect_is_ended_by_a_special_action() {
         "the effect is over"
     );
     assert!(!refused.is_empty());
+}
+
+/// `step` played on — by its only answers, or by passing — until `done`.
+fn play_until(
+    game: &mut Playtest,
+    mut step: PlaytestStep,
+    done: impl Fn(&PlaytestStep) -> bool,
+) -> PlaytestStep {
+    for _ in 0..8 {
+        if done(&step) {
+            return step;
+        }
+        step = match step.view.stage {
+            Stage::Prompt => game.act(A::Choose { index: 0 }).expect("answered"),
+            _ => game.act(A::Pass).expect("passed"),
+        };
+    }
+    panic!("never asked: {:?} {:?}", step.view.stage, step.view.prompt)
+}
+
+/// phase 0.148.0: counters may be removed from among several permanents, and declining to is not
+/// removing none (Galloping Lizrog; CR 118.12). Each card's counters are its own rows.
+#[test]
+fn counters_are_removed_from_among_several_creatures_or_not_at_all() {
+    let (asked, removed, declined) = engine(|| {
+        let lizrog = card(
+            "Galloping Lizrog",
+            Some("{3}{G}{U}"),
+            "Creature — Frog Lizard",
+            "Trample\nWhen this creature enters, you may remove any number of +1/+1 counters from among creatures you control. If you do, put twice that many +1/+1 counters on this creature.",
+            1,
+        );
+        let mut game = kept(&deck(vec![lizrog]));
+        put(&mut game, "Grizzly Bears", Place::Battlefield);
+        let step = put(&mut game, "Grizzly Bears", Place::Battlefield);
+        let bears = ids_of(&step, "Grizzly Bears");
+        for id in &bears {
+            game.act(A::Counters {
+                id: *id,
+                kind: "+1/+1".into(),
+                delta: 2,
+            })
+            .expect("counters by hand");
+        }
+        let id = find(
+            &put(&mut game, "Galloping Lizrog", Place::Hand)
+                .view
+                .you
+                .hand,
+            "Galloping Lizrog",
+        )
+        .unwrap()
+        .id;
+        let step = game.act(A::Play { id }).expect("cast");
+        let step = play_until(&mut game, step, |s| {
+            s.view.prompt.as_ref().is_some_and(|p| p.counters.is_some())
+        });
+        let asked = step.view.prompt.unwrap().counters.unwrap();
+        let share = |from: u64, count: u32| PlaytestCounterShare {
+            from,
+            kind: "+1/+1".into(),
+            to: None,
+            count,
+        };
+        let removed = game
+            .act(A::MoveCounters {
+                shares: vec![share(bears[0], 2), share(bears[1], 1)],
+            })
+            .expect("three from among two");
+        game.act(A::Undo).expect("back to the question");
+        let declined = game
+            .act(A::Choose {
+                index: asked.decline.expect("may decline"),
+            })
+            .expect("declined");
+        (asked, removed, declined)
+    });
+    assert_eq!(asked.kinds.len(), 2, "{asked:?}");
+    assert_ne!(asked.kinds[0].from.id, asked.kinds[1].from.id);
+    assert_eq!((asked.min_total, asked.max_total), (0, None));
+    let power = |s: &PlaytestStep| {
+        find(&s.view.you.battlefield, "Galloping Lizrog")
+            .unwrap()
+            .counters
+            .iter()
+            .map(|c| c.count)
+            .sum::<u32>()
+    };
+    assert_eq!(power(&removed), 6, "twice the three removed");
+    assert_eq!(power(&declined), 0);
+}
+
+/// phase 0.148.0: a printed count of counters is removed in full (CR 608.2d), from whichever
+/// kinds the reader likes.
+#[test]
+fn a_printed_count_of_counters_is_removed_in_full() {
+    let (asked, few, removed) = engine(|| {
+        let rod = card(
+            "Test Rod",
+            Some("{1}"),
+            "Artifact",
+            "{T}: Remove a counter from target creature you control.",
+            1,
+        );
+        let mut game = kept(&deck(vec![rod]));
+        let step = put(&mut game, "Grizzly Bears", Place::Battlefield);
+        let bear = ids_of(&step, "Grizzly Bears")[0];
+        for kind in ["+1/+1", "charge"] {
+            game.act(A::Counters {
+                id: bear,
+                kind: kind.into(),
+                delta: 1,
+            })
+            .expect("counters by hand");
+        }
+        let step = put(&mut game, "Test Rod", Place::Battlefield);
+        let rod = ids_of(&step, "Test Rod")[0];
+        let step = game.act(A::Activate { id: rod }).expect("activated");
+        let step = play_until(&mut game, step, |s| {
+            s.view.prompt.as_ref().is_some_and(|p| p.counters.is_some())
+        });
+        let asked = step.view.prompt.unwrap().counters.unwrap();
+        let few = game.act(A::MoveCounters { shares: vec![] }).unwrap_err();
+        let removed = game
+            .act(A::MoveCounters {
+                shares: vec![PlaytestCounterShare {
+                    from: bear,
+                    kind: "charge".into(),
+                    to: None,
+                    count: 1,
+                }],
+            })
+            .expect("one removed");
+        (asked, few, removed)
+    });
+    assert_eq!(asked.kinds.len(), 2);
+    assert_eq!((asked.min_total, asked.max_total), (1, Some(1)));
+    assert_eq!(asked.decline, None);
+    assert_eq!(few, "Take at least 1 counter in all.");
+    let bear = find(&removed.view.you.battlefield, "Grizzly Bears").unwrap();
+    let left: Vec<&str> = bear.counters.iter().map(|c| c.kind.as_str()).collect();
+    assert_eq!(left, ["+1/+1"]);
+}
+
+/// phase 0.148.0: the top of a library put back in any split and order (Ransack) is asked as a
+/// scry of it, never taken as the one arrangement the engine lists.
+#[test]
+fn a_library_top_is_arranged_as_the_reader_picks() {
+    let (pick, top) = engine(|| {
+        let ransack = card(
+            "Ransack",
+            Some("{3}{U}"),
+            "Sorcery",
+            "Look at the top five cards of target player's library. Put any number of them on the bottom of that library in any order and the rest on top of the library in any order.",
+            1,
+        );
+        let mut game = kept(&deck(vec![ransack]));
+        let id = find(
+            &put(&mut game, "Ransack", Place::Hand).view.you.hand,
+            "Ransack",
+        )
+        .unwrap()
+        .id;
+        let step = game.act(A::Play { id }).expect("cast");
+        let you = step.view.prompt.as_ref().and_then(|p| {
+            p.options
+                .iter()
+                .find(|o| o.players.contains(&super::view::PlaytestPlayer::You))
+                .map(|o| o.index)
+        });
+        let step = game
+            .act(A::Choose {
+                index: you.unwrap_or_else(|| panic!("a player to pick: {:?}", step.view.prompt)),
+            })
+            .expect("their own library");
+        let step = play_until(&mut game, step, |s| {
+            s.view.prompt.as_ref().is_some_and(|p| p.pick.is_some())
+        });
+        let pick = step.view.prompt.unwrap().pick.unwrap();
+        let (third, first) = (pick.cards[2].id, pick.cards[0].id);
+        let done = game
+            .act(A::PickCards {
+                ids: vec![third, first],
+            })
+            .expect("arranged");
+        let library = &done.view.you.library_cards;
+        let top: Vec<bool> = vec![library[0].id == third, library[1].id == first];
+        (pick, top)
+    });
+    assert_eq!(pick.purpose, PlaytestPickPurpose::Scry);
+    assert_eq!((pick.cards.len(), pick.min, pick.max), (5, 0, 5));
+    assert!(pick.cards.iter().all(|c| !c.name.is_empty()), "{pick:?}");
+    assert_eq!(top, [true, true]);
+}
+
+/// phase 0.148.0: "discard one or more" has a floor of one, so the pick has too.
+#[test]
+fn one_or_more_discards_ask_for_at_least_one() {
+    let pick = engine(|| {
+        let faun = card(
+            "Loamcrafter Faun",
+            Some("{2}{G}"),
+            "Creature — Satyr Druid",
+            "When this creature enters, you may discard one or more land cards. When you do, return up to that many target nonland permanent cards from your graveyard to your hand.",
+            1,
+        );
+        let mut game = kept(&deck(vec![faun]));
+        put(&mut game, "Forest", Place::Hand);
+        put(&mut game, "Forest", Place::Hand);
+        let id = find(
+            &put(&mut game, "Loamcrafter Faun", Place::Hand)
+                .view
+                .you
+                .hand,
+            "Loamcrafter Faun",
+        )
+        .unwrap()
+        .id;
+        let step = game.act(A::Play { id }).expect("cast");
+        let step = play_until(&mut game, step, |s| {
+            s.view.prompt.as_ref().is_some_and(|p| p.pick.is_some())
+        });
+        step.view.prompt.unwrap().pick.unwrap()
+    });
+    assert_eq!(pick.purpose, PlaytestPickPurpose::Discard);
+    assert_eq!(pick.min, 1);
+    assert!(pick.max >= 2, "{pick:?}");
 }

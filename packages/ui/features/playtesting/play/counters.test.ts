@@ -5,7 +5,9 @@ import {
   counterRows,
   countersAction,
   countersConfirm,
+  counterCards,
   countersCounter,
+  enoughTaken,
   stepCounters,
 } from "./counters";
 
@@ -14,13 +16,14 @@ const ref = (id: number, name: string) => ({ id, name, cardId: null, text: null,
 /** Tetravus with three +1/+1 counters, removed; or moved onto two creatures. */
 function counters(over: Partial<PlaytestCounters> = {}): PlaytestCounters {
   return {
-    source: ref(1, "Tetravus"),
     kinds: [
-      { kind: "+1/+1", count: 3 },
-      { kind: "charge", count: 1 },
+      { from: ref(1, "Tetravus"), kind: "+1/+1", count: 3 },
+      { from: ref(1, "Tetravus"), kind: "charge", count: 1 },
     ],
     destinations: [],
     maxTotal: null,
+    minTotal: 0,
+    decline: null,
     ...over,
   };
 }
@@ -61,21 +64,49 @@ describe("counters taken off a card", () => {
     expect(countersCounter(c, t)).toBe("2 taken of up to 2");
   });
 
+  it("counts each card's counters of one kind apart", () => {
+    const c = counters({
+      kinds: [
+        { from: ref(1, "Bear"), kind: "+1/+1", count: 1 },
+        { from: ref(2, "Elf"), kind: "+1/+1", count: 2 },
+      ],
+    });
+    expect(counterCards(c).map((r) => r.name)).toEqual(["Bear", "Elf"]);
+    const t = stepCounters(c, [0, 0], 0, 1);
+    expect(canTakeMore(c, t, 0)).toBe(false);
+    expect(canTakeMore(c, t, 1)).toBe(true);
+    expect(countersAction(c, [1, 2])).toEqual({
+      type: "moveCounters",
+      shares: [
+        { from: 1, kind: "+1/+1", to: null, count: 1 },
+        { from: 2, kind: "+1/+1", to: null, count: 2 },
+      ],
+    });
+  });
+
+  it("asks a printed count in full", () => {
+    const c = counters({ maxTotal: 2, minTotal: 2 });
+    expect(countersCounter(c, [1, 0])).toBe("1 taken of 2");
+    expect(enoughTaken(c, [1, 0])).toBe(false);
+    expect(enoughTaken(c, [1, 1])).toBe(true);
+    expect(enoughTaken(counters(), [0, 0])).toBe(true);
+  });
+
   it("answers with the rows taken from, none at all included", () => {
     expect(countersConfirm(counters(), [0, 0])).toBe("Remove none");
     expect(countersAction(counters(), [0, 0])).toEqual({ type: "moveCounters", shares: [] });
     expect(countersConfirm(counters(), [2, 0])).toBe("Remove 2");
     expect(countersAction(counters(), [2, 0])).toEqual({
       type: "moveCounters",
-      shares: [{ kind: "+1/+1", to: null, count: 2 }],
+      shares: [{ from: 1, kind: "+1/+1", to: null, count: 2 }],
     });
     const move = counters({ destinations: [ref(2, "Bear")] });
     expect(countersConfirm(move, [1, 1])).toBe("Move 2");
     expect(countersAction(move, [1, 1])).toEqual({
       type: "moveCounters",
       shares: [
-        { kind: "+1/+1", to: 2, count: 1 },
-        { kind: "charge", to: 2, count: 1 },
+        { from: 1, kind: "+1/+1", to: 2, count: 1 },
+        { from: 1, kind: "charge", to: 2, count: 1 },
       ],
     });
   });

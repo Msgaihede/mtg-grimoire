@@ -280,10 +280,18 @@ generically, never matched variant by variant.
   - **a banded blocker's damage** (`AssignBlockerDamage`, CR 510.1d, 702.22k): a `distribute`
     of all of it among the attackers it blocks, none the least, answered `AssignBlockerDamage` —
     the engine lists only all of it to the first, which `sole_answer` used to take silently;
-  - **counters taken off a card** (`counters`, `RemoveCountersChoice` and
-    `MoveCountersDistribution` — Rhys the Evermore, Tetravus; CR 107.1c, 122.5): a stepper per
-    kind (and per destination, for a move) within what the card has and `maxTotal`, answered by
-    `moveCounters`; none at all is an answer, so it is never a `sole_answer` while there are any;
+  - **counters taken off a card, or from among several** (`counters`, `RemoveCountersChoice` and
+    `MoveCountersDistribution` — Rhys the Evermore, Tetravus, Galloping Lizrog; CR 107.1c, 122.5):
+    a stepper per card and kind (and per destination, for a move) within what the card has and
+    `maxTotal`, answered by `moveCounters`, whose shares each name the card (`from`). `minTotal`
+    is none but for a printed count ("remove a counter", phase 0.148.0), which is a `sole_answer`
+    only when it leaves no choice. Where the reader may decline, `decline` is the index of the
+    engine's own answer: taking none pays an optional cost with zero (CR 118.12), declining does
+    not pay it;
+  - **the top of one library arranged** (`LibraryTopArrangement`, phase 0.148.0 — Ransack): a
+    `scry` pick of that library, the picked cards on top and the rest on the bottom. phase lists
+    one arrangement, its own, so of several libraries at once it is that answer or `auto` — but
+    asked, never a `sole_answer`;
   - **five triggers or more in order** (`triggers`, `OrderTriggers`): phase lists every order up
     to four, and only as they are and reversed past that, so the board lists the abilities in
     the order they resolve, with up and down, and `orderTriggers` sends the permutation (the

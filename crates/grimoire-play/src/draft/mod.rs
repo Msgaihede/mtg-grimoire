@@ -922,6 +922,8 @@ fn instance(
             facts.set_code.clone()
         },
         collector_number: facts.collector_number.clone(),
+        // phase's own exact printing: read by its deck workspace, never by a pick or a bot.
+        printing: None,
         rarity: facts.rarity.clone(),
         colors: colors(card),
         cmc: card.cmc.unwrap_or(0.0).round().clamp(0.0, 255.0) as u8,
