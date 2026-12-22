@@ -94,6 +94,7 @@ const WRITES: Readonly<Record<string, string>> = {
   collectionFolderReorder: "write",
   collectionFolderSetLocked: "write",
   collectionFolderSetRules: "write",
+  collectionMoveCopies: "write",
   collectionSetFolder: "write",
   collectionSetFolderMany: "write",
   customWidgetDelete: "write",

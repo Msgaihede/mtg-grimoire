@@ -479,6 +479,33 @@ export function useSetCollectionFolder({ onMutate, onError }: SetCollectionFolde
 }
 
 /**
+ * Filing **part** of a stack — `collection_move_copies`, the card menu's `Move 1 to` (issue #1796).
+ *
+ * {@link useSetCollectionFolder}'s settle set for its reasons, and not optimistic for them either:
+ * the copies that leave land on a row the page has no id for until it asks again.
+ */
+export function useMoveCollectionCopies({ onMutate, onError }: SetCollectionFolderHandlers = {}) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      entryId,
+      quantity,
+      folderId,
+    }: {
+      entryId: number;
+      quantity: number;
+      folderId: number | null;
+    }) => ipc.collectionMoveCopies(entryId, quantity, folderId),
+    onMutate: () => {
+      onMutate?.();
+    },
+    onError: (error) => onError?.(error),
+    onSettled: () => settleFiling(queryClient),
+  });
+}
+
+/**
  * What a filing owes the cache, success or refusal — {@link useSetCollectionFolder}'s settle set,
  * written once so {@link useSetCollectionFolderMany} cannot drift from it. The two are one write
  * at two grains, and the history above is of exactly that drift happening between two copies.

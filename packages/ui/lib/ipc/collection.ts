@@ -1007,6 +1007,17 @@ export const collectionCommands = {
   collectionSetFolderMany: (ids: readonly number[], folderId: number | null) =>
     invoke<BulkMoveOutcome>("collection_set_folder_many", { ids, folderId }),
   /**
+   * Move `quantity` copies of one owned row into a folder and leave the rest of the stack where it
+   * is — the card menu's `Move 1 to` (issue #1796). {@link ipc.collectionSetFolder}'s fences and
+   * merge for part of a row: the copies add to the row the destination already holds at the same
+   * grain, or become a row of their own there. Asking for every copy is a whole move; asking for
+   * more than the row holds, or for none, is refused in words.
+   *
+   * Answers the **destination** row: the id the copies landed in and what it holds now.
+   */
+  collectionMoveCopies: (id: number, quantity: number, folderId: number | null) =>
+    invoke<EntryChange>("collection_move_copies", { id, quantity, folderId }),
+  /**
    * Put back what one bulk write did — an import into the collection or the wishlist, a bulk
    * remove, a bulk move (issue #555). The ticket is an outcome's `undoId`, held in the backend's
    * memory for the session. **Refused rather than applied blindly** when a row the write touched
