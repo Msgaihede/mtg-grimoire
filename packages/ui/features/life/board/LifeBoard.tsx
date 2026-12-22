@@ -47,6 +47,7 @@ import {
   newGame,
   seatColors,
   type BoardAction,
+  type CommanderSlot,
 } from "../game/gameState";
 import { clearSavedGame, loadSavedGame, saveGame } from "../game/savedGame";
 import {
@@ -189,7 +190,8 @@ export function LifeBoard({ setup, resume, onLeave }: LifeBoardProps): JSX.Eleme
   const [pulling, setPulling] = useState<number | null>(null);
   const pull = useMotionValue(0);
 
-  const openCalc = (seat: number) => act((at) => ({ type: "openCalc", seat, now: at }));
+  const openCalc = (seat: number, slot?: CommanderSlot) =>
+    act((at) => ({ type: "openCalc", seat, slot, now: at }));
 
   /**
    * A press going down on a half of a panel. A tap is one life; a press held for half a second
@@ -198,24 +200,24 @@ export function LifeBoard({ setup, resume, onLeave }: LifeBoardProps): JSX.Eleme
    * as its player sees it — opens that player's commander damage, as their shield chip does, and
    * a swipe down closes it again.
    */
-  const holdLife = (seat: number, e: PointerEvent) => {
+  const holdLife = (seat: number, e: PointerEvent, slot?: CommanderSlot) => {
     longFired.current = false;
     window.clearTimeout(longTimer.current);
     longTimer.current = window.setTimeout(() => {
       longFired.current = true;
       setHeld(null);
-      openCalc(seat);
+      openCalc(seat, slot);
     }, HOLD_MS);
     setHeld(seat);
     swipe.current = { seat, x: e.clientX, y: e.clientY, at: Date.now() };
   };
 
-  const tapLife = (seat: number, by: 1 | -1) => {
+  const tapLife = (seat: number, by: 1 | -1, slot?: CommanderSlot) => {
     if (longFired.current) {
       longFired.current = false;
       return;
     }
-    act((at) => ({ type: "tap", seat, by, now: at }));
+    act((at) => ({ type: "tap", seat, by, slot, now: at }));
   };
 
   const letGo = () => {

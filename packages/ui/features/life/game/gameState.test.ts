@@ -11,6 +11,7 @@ import {
   newGame,
   restartGame,
   seatColors,
+  setDamage,
   turnClock,
   type BoardAction,
   type BoardState,
@@ -125,7 +126,7 @@ describe("death", () => {
     expect(isDead(spread, 0)).toBe(false);
     const lethal = { ...game, dmg: [[0, 21, 0, 0], ...game.dmg.slice(1)] };
     expect(isDead(lethal, 0)).toBe(true);
-    expect(lethalFrom(lethal, 0)).toBe(1);
+    expect(lethalFrom(lethal, 0)).toEqual({ source: 1, slot: "primary", taken: 21 });
     // Outside a Commander game there is no commander damage to die of.
     const plain = { ...lethal, setup: { ...lethal.setup, commander: false } };
     expect(isDead(plain, 0)).toBe(false);
@@ -185,8 +186,8 @@ describe("the steppers and the menu", () => {
     const solo = board({ ...commander, players: 1 });
     const state = run(
       solo,
-      { type: "stepper", stepper: { kind: "tax", seat: 0 }, by: 0 },
-      { type: "stepper", stepper: { kind: "tax", seat: 0 }, by: 2 },
+      { type: "stepper", stepper: { kind: "tax", seat: 0, slot: "primary" }, by: 0 },
+      { type: "stepper", stepper: { kind: "tax", seat: 0, slot: "primary" }, by: 2 },
       { type: "stepper", stepper: { kind: "energy" }, by: 0 },
     );
     expect(state.game.seats[0].tax).toBe(2);
@@ -230,6 +231,95 @@ describe("the steppers and the menu", () => {
     const resumed = run(paused, { type: "pause", now: T0 + 50_000 });
     expect(turnClock(resumed.game, T0 + 60_000).text).toBe("0:35");
     expect(turnClock(resumed.game, T0 + 200_000)).toEqual({ text: "+1:45", over: true });
+  });
+});
+
+describe("partner commanders", () => {
+  const partnered = (setup = commander, source = 2) =>
+    run(board(setup), { type: "partner", source });
+
+  it("starts with nobody having one, and gives or takes one a seat at a time", () => {
+    expect(board().game.partners).toEqual([false, false, false, false]);
+    expect(partnered().game.partners).toEqual([false, false, true, false]);
+    expect(run(partnered(), { type: "partner", source: 2 }).game.partners[2]).toBe(false);
+    // Outside a Commander game there is no commander to partner.
+    expect(partnered(standard, 1).game.partners).toEqual([false, false]);
+  });
+
+  it("counts each commander's damage on its own, and both cost the life", () => {
+    const state = run(
+      partnered(),
+      { type: "commander", seat: 0 },
+      { type: "tap", seat: 2, by: 1, now: T0 },
+      { type: "tap", seat: 2, by: 1, now: T0, slot: "partner" },
+      { type: "tap", seat: 2, by: 1, now: T0, slot: "partner" },
+    );
+    expect(state.game.dmg[0][2]).toBe(1);
+    expect(state.game.partnerDmg[0][2]).toBe(2);
+    expect(state.game.seats[0].life).toBe(37n);
+  });
+
+  it("does not add the two together for lethal", () => {
+    const { game } = partnered({ ...commander, autoLife: false });
+    const at = (primary: number, partner: number) =>
+      setDamage(setDamage(game, 0, 2, primary, T0), 0, 2, partner, T0, "partner");
+    expect(isDead(at(20, 20), 0)).toBe(false);
+    expect(lethalFrom(at(20, 21), 0)).toEqual({ source: 2, slot: "partner", taken: 21 });
+    expect(isDead(at(20, 21), 0)).toBe(true);
+  });
+
+  it("stops counting a partner taken away, and has the count back with them", () => {
+    const { game } = partnered({ ...commander, autoLife: false });
+    const dead = boardFrom(setDamage(game, 0, 2, 21, T0, "partner"));
+    const without = run(dead, { type: "partner", source: 2 });
+    expect(isDead(without.game, 0)).toBe(false);
+    expect(isDead(run(without, { type: "partner", source: 2 }).game, 0)).toBe(true);
+  });
+
+  it("sets the held commander's damage from the calculator, not the other's", () => {
+    const state = run(
+      partnered(),
+      { type: "commander", seat: 0 },
+      { type: "openCalc", seat: 2, slot: "partner", now: T0 },
+      { type: "calcKey", key: "9" },
+      { type: "applyCalc", now: T0 + 1 },
+    );
+    expect(state.game.partnerDmg[0][2]).toBe(9);
+    expect(state.game.dmg[0][2]).toBe(0);
+    expect(state.game.seats[0].life).toBe(31n);
+  });
+
+  it("taxes one player's two commanders apart, one stepper open at a time", () => {
+    const primary = { kind: "tax", seat: 0, slot: "primary" } as const;
+    const partner = { kind: "tax", seat: 0, slot: "partner" } as const;
+    const state = run(
+      partnered({ ...commander, players: 1 }, 0),
+      { type: "stepper", stepper: primary, by: 0 },
+      { type: "stepper", stepper: primary, by: 2 },
+      { type: "stepper", stepper: partner, by: 0 },
+      { type: "stepper", stepper: partner, by: 2 },
+      { type: "stepper", stepper: partner, by: 2 },
+    );
+    expect(state.game.seats[0]).toMatchObject({ tax: 2, partnerTax: 4 });
+    expect(state.view.stepper).toEqual(partner);
+    // The chip goes with the partner, so its stepper does too.
+    expect(run(state, { type: "partner", source: 0 }).view.stepper).toBeNull();
+  });
+
+  it("follows one player's opponents as they come and go", () => {
+    const solo = partnered({ ...commander, players: 1 }, 3);
+    const hit = boardFrom(setDamage(solo.game, 0, 3, 5, T0, "partner"));
+    const back = run(hit, { type: "foes", count: 2 }, { type: "foes", count: 4 });
+    expect(back.game.partners).toEqual([false, false, false, false, false]);
+    expect(back.game.partnerDmg).toEqual([[0, 0, 0, 0, 0]]);
+  });
+
+  it("restarts with the partners and none of their damage or tax", () => {
+    const hit = setDamage(partnered().game, 0, 2, 5, T0, "partner");
+    const again = restartGame(hit, T0 + 10);
+    expect(again.partners).toEqual([false, false, true, false]);
+    expect(again.partnerDmg.flat().every((d) => d === 0)).toBe(true);
+    expect(again.seats[0].partnerTax).toBe(0);
   });
 });
 

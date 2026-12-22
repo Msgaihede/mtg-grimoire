@@ -15,10 +15,12 @@
  * **Versioned, and strict on the way in.** A payload this build cannot read — another version, a
  * hand-edited key, a write torn by the app being killed — is ignored and the board starts fresh
  * from the setup, never half-loaded: a game with five life totals and six seats is worse than no
- * game. `bigint`s travel as decimal strings, since JSON has no 64-bit integer.
+ * game. **What a later build added is read as absent, not as broken**: a game saved before partner
+ * commanders (issue #1778) has no `partners`, `partnerDmg` or `partnerTax`, and resumes with nobody
+ * having one. `bigint`s travel as decimal strings, since JSON has no 64-bit integer.
  */
 import { LIFE_MAX, LIFE_MIN } from "./lifeNumber";
-import type { GameState, SeatState } from "./gameState";
+import { MOST_DAMAGE, type GameState, type SeatState } from "./gameState";
 import { LIFE_FORMATS, TURN_TIMERS, type LifeFormat, type LifeSetup } from "../types";
 
 export const SAVE_KEY = "grimoire.life.game.v1";
@@ -54,10 +56,11 @@ export function serializeGame(game: GameState, savedAt: number): string {
     savedAt,
     game: {
       ...game,
-      seats: game.seats.map(({ life, poison, tax, energy, xp, blessed }) => ({
+      seats: game.seats.map(({ life, poison, tax, partnerTax, energy, xp, blessed }) => ({
         life: life.toString(),
         poison,
         tax,
+        partnerTax,
         energy,
         xp,
         blessed,
@@ -106,6 +109,8 @@ function readSeat(v: unknown): SeatState | null {
   const life = readLife(v.life);
   if (life === null) return null;
   if (!isInt(v.poison, 0, 99) || !isInt(v.tax, 0, 98)) return null;
+  const partnerTax = v.partnerTax ?? 0;
+  if (!isInt(partnerTax, 0, 98)) return null;
   if (!isInt(v.energy, 0, 999) || !isInt(v.xp, 0, 999) || !isBool(v.blessed)) return null;
   return {
     life,
@@ -113,10 +118,23 @@ function readSeat(v: unknown): SeatState | null {
     movedAt: 0,
     poison: v.poison,
     tax: v.tax,
+    partnerTax,
     energy: v.energy,
     xp: v.xp,
     blessed: v.blessed,
   };
+}
+
+/** A damage table: a row per seat, a count per source. */
+function isDamage(v: unknown, seats: number, sources: number): v is number[][] {
+  return (
+    Array.isArray(v) &&
+    v.length === seats &&
+    v.every(
+      (row: unknown) =>
+        Array.isArray(row) && row.length === sources && row.every((d) => isInt(d, 0, MOST_DAMAGE)),
+    )
+  );
 }
 
 /** A saved game read back, or `null` for anything this build cannot trust. */
@@ -140,15 +158,13 @@ export function parseSavedGame(text: string | null): { game: GameState; savedAt:
 
   const foes = g.foes;
   if (!isInt(foes, 0, 5) || (foes > 0 && (n !== 1 || !setup.commander))) return null;
+  const sources = n + foes;
   const dmg = g.dmg;
-  if (
-    !Array.isArray(dmg) ||
-    dmg.length !== n ||
-    !dmg.every(
-      (row: unknown) =>
-        Array.isArray(row) && row.length === n + foes && row.every((v) => isInt(v, 0, 999)),
-    )
-  ) {
+  if (!isDamage(dmg, n, sources)) return null;
+  const partnerDmg = g.partnerDmg ?? dmg.map((row) => row.map(() => 0));
+  if (!isDamage(partnerDmg, n, sources)) return null;
+  const partners = g.partners ?? dmg[0].map(() => false);
+  if (!Array.isArray(partners) || partners.length !== sources || !partners.every(isBool)) {
     return null;
   }
   const { colour, monarch, turn, turnNo, turnStart, paused, pausedAt, picked } = g;
@@ -163,7 +179,9 @@ export function parseSavedGame(text: string | null): { game: GameState; savedAt:
     game: {
       setup,
       seats: seats as SeatState[],
-      dmg: dmg as number[][],
+      dmg,
+      partnerDmg,
+      partners,
       foes,
       colour,
       poisonOn: g.poisonOn as boolean,

@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { motion, useIsPresent } from "motion/react";
 import {
+  Check,
   Crown,
   Minus,
   Plus,
@@ -8,6 +9,7 @@ import {
   Shuffle,
   SlidersHorizontal,
   Timer,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { FOCUS, FOCUS_INSET } from "@/lib/focus";
@@ -18,6 +20,8 @@ import { cn } from "@/lib/utils";
 import {
   SEAT_COLORS,
   SEAT_COLOR_NAMES,
+  seatColors,
+  sourceName,
   type BoardAction,
   type GameState,
   type GameSwitch,
@@ -83,6 +87,10 @@ function SwitchRow({
  * One player has nobody to go first against, and has their opponents to count, their colour and
  * their own counters' switches instead. The monarch's switch is a Commander game's from two
  * players; one player in a Commander game always has the crown.
+ *
+ * **Partners** is a Commander game's, whatever the count: a dot for every seat and opponent in its
+ * own colour, pressed when that player has a partner commander — so a table can say who has two
+ * before the first damage is dealt.
  */
 export function GameMenu({
   game,
@@ -102,6 +110,7 @@ export function GameMenu({
 
   const n = game.seats.length;
   const { setup } = game;
+  const colors = seatColors(game);
   const toggle = (name: GameSwitch) => () => dispatch({ type: "switch", name });
 
   return (
@@ -208,6 +217,46 @@ export function GameMenu({
                           : "none",
                     }}
                   />
+                </button>
+              ))}
+            </span>
+          </div>
+        )}
+
+        {setup.commander && (
+          <div
+            role="group"
+            aria-label="Partner commanders"
+            className="flex h-12 shrink-0 items-center gap-3 pr-1.5 pl-3 text-[15px]"
+          >
+            <Lead>
+              <UserPlus size={20} strokeWidth={2} />
+            </Lead>
+            <span className="min-w-0 flex-1">Partners</span>
+            <span className="flex shrink-0 items-center">
+              {game.partners.map((on, k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`${sourceName(game, k)} has a partner commander`}
+                  onClick={() => dispatch({ type: "partner", source: k })}
+                  className={cn(
+                    "inline-flex h-11 w-7 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0",
+                    FOCUS,
+                  )}
+                >
+                  <span
+                    className="flex size-5 items-center justify-center rounded-full text-accent-fg"
+                    style={{
+                      background: colors[k],
+                      boxShadow: on
+                        ? "0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-accent)"
+                        : "none",
+                    }}
+                  >
+                    {on && <Check aria-hidden size={14} strokeWidth={3} />}
+                  </span>
                 </button>
               ))}
             </span>

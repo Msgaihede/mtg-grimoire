@@ -250,6 +250,104 @@ describe("LifeBoard", () => {
     expect(minus(3).style.paddingLeft).toBe("6px");
   });
 
+  it("splits a panel for a partner commander, each half counting its own damage", () => {
+    mount();
+    openCommanderDamage(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add a partner commander for Player 3" }));
+    const primary = screen.getByRole("group", { name: "Player 3’s primary commander" });
+    const partner = screen.getByRole("group", { name: "Player 3’s partner" });
+    expect(primary).toHaveTextContent("Primary");
+    expect(partner).toHaveTextContent("Partner");
+
+    const more = (whose: string) =>
+      fireEvent.click(
+        screen.getByRole("button", { name: `One more commander damage from Player 3’s ${whose}` }),
+      );
+    more("primary commander");
+    more("partner");
+    more("partner");
+    expect(primary).toHaveTextContent("Primary1");
+    expect(partner).toHaveTextContent("Partner2");
+    // Every other seat keeps its one panel.
+    expect(
+      screen.getByRole("button", { name: "One more commander damage from Player 2" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to life totals" }));
+    expect(lifeOf(1)).toBe("37");
+    expect(
+      screen.getByRole("button", {
+        name: "Commander damage dealt to Player 1, 2 at most from one commander, Player 3’s partner. Open",
+      }),
+    ).toBeInTheDocument();
+    // The partner is Player 3's against everyone, and only the damage is Player 1's.
+    openCommanderDamage(2);
+    expect(screen.getByRole("group", { name: "Player 3’s partner" })).toHaveTextContent("Partner0");
+  });
+
+  it("holds the partner's half open on the partner's damage, and takes the partner away again", () => {
+    vi.useFakeTimers();
+    mount();
+    openCommanderDamage(1);
+    fireEvent.click(screen.getByRole("button", { name: "Add a partner commander for Player 2" }));
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "One more commander damage from Player 2’s partner" }),
+      { clientX: 100, clientY: 100 },
+    );
+    act(() => vi.advanceTimersByTime(500));
+    const calculator = screen.getByRole("dialog", {
+      name: "Commander damage dealt, Player 2’s partner to Player 1",
+    });
+    expect(calculator).toHaveTextContent("Partner commander’s damage dealt");
+    fireEvent.click(screen.getByRole("button", { name: "8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set to 8" }));
+    expect(screen.getByRole("group", { name: "Player 2’s partner" })).toHaveTextContent("Partner8");
+
+    fireEvent.click(screen.getByRole("button", { name: "Take away Player 2’s partner" }));
+    expect(screen.queryByRole("group", { name: "Player 2’s partner" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add a partner commander for Player 2" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says who has a partner from the menu, in a Commander game", () => {
+    const { unmount } = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Game menu" }));
+    const four = screen.getByRole("button", { name: "Player 4 has a partner commander" });
+    expect(four).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(four);
+    expect(four).toHaveAttribute("aria-pressed", "true");
+    unmount();
+
+    mount(setupFromFormat("standard"));
+    fireEvent.click(screen.getByRole("button", { name: "Game menu" }));
+    expect(screen.queryByRole("group", { name: "Partner commanders" })).toBeNull();
+  });
+
+  it("gives one player two taxes, and splits an opponent's tile", () => {
+    mount({ ...setupFromFormat("commander"), players: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Game menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Player 1 has a partner commander" }));
+    fireEvent.click(screen.getByRole("button", { name: "Opponent 2 has a partner commander" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the game" }));
+    fireEvent.click(screen.getByRole("button", { name: "Partner commander tax is 0. Change" }));
+    fireEvent.click(screen.getByRole("button", { name: "Partner commander played: tax up by 2" }));
+    expect(
+      screen.getByRole("button", { name: "Primary commander tax is 0. Change" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Partner commander tax is 2. Close" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Commander damage dealt to Player 1:/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "One more commander damage from Opponent 2’s partner" }),
+    );
+    expect(screen.getByRole("group", { name: "Opponent 2’s partner" })).toHaveTextContent(
+      "Partner1",
+    );
+  });
+
   it("picks up a saved game where it was left", async () => {
     const { onLeave, unmount } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Player 4 loses 1 life" }));
