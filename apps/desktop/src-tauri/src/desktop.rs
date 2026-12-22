@@ -421,6 +421,7 @@ pub fn run() {
             collection::collection_remove_many,
             collection::collection_add_many,
             collection_folders::collection_set_folder_many,
+            collection_folders::collection_move_copies,
             crate::bulk_undo::bulk_undo,
             collection_folders::collection_folder_list,
             collection_folders::collection_folder_create,

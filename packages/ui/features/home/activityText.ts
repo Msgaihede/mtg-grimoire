@@ -537,7 +537,13 @@ function collectionLine(entry: ActivityEntry): ActivityLine {
           detail: null,
         };
       }
-      return { text: `Moved ${name}`, detail: moveClause(p, COLLECTION) };
+      // `Move 1 to` (issue #1796) moves part of a stack and says how much; a whole move carries
+      // no `copies` and names the card alone.
+      const part = numberField(p.copies);
+      return {
+        text: part > 0 ? `Moved ${count(part)} × ${name}` : `Moved ${name}`,
+        detail: moveClause(p, COLLECTION),
+      };
     }
     case "folder":
       return folderLine(p, COLLECTION);

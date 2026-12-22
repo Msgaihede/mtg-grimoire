@@ -102,7 +102,7 @@ import type { CollectionFolderTotals } from "./CollectionFolderCard";
 import { CollectionSearchPanel } from "./CollectionSearchPanel";
 import { CollectionPageFigures } from "./CollectionSummary";
 import { CollectionTable, type CollectionTableShelves } from "./CollectionTable";
-import { movedReceipt, removedReceipt, report } from "./collectionReceipts";
+import { movedOneReceipt, movedReceipt, removedReceipt, report } from "./collectionReceipts";
 import {
   collectionTiles,
   NO_CARDS,
@@ -147,6 +147,7 @@ import { countEditableIn, quantityRefusal } from "./entryFences";
 import {
   useCollectionFolders,
   useCollectionRuleConflicts,
+  useMoveCollectionCopies,
   useSetCollectionFolder,
   useSetCollectionFolderMany,
 } from "./useCollectionFolders";
@@ -327,6 +328,7 @@ function rowTarget(row: CollectionRow): CardMenuTarget {
   return {
     cardId: row.cardId,
     entryId: row.id,
+    copies: row.quantity,
     // An orphaned entry has no name — `cards` does not know this printing any more — and the
     // set and number beside it are the entry's own columns, copied at write time for exactly
     // this. The same fallback the wall's tiles use.
@@ -377,6 +379,8 @@ function tileTarget(tile: CollectionTile, entryIds: readonly number[] = []): Car
     // reason the paragraph above gives: picking one of them would be the app deciding which
     // copy the reader meant. `moveItem` asks which when there is more than one.
     entryIds,
+    // The badge's own number, so `Move 1 to` is offered exactly where the tile says it is a stack.
+    copies: tile.copies,
     name: tile.name,
     setCode: tile.setCode,
     collectorNumber: tile.collectorNumber,
@@ -949,6 +953,8 @@ export function CollectionPage() {
    * toast has already said (`bannerFailure` below).
    */
   const moveCopy = useSetCollectionFolder();
+  /** `Move 1 to` over a tile of several rows (issue #1796) — the picker's answer, toasted. */
+  const moveOne = useMoveCollectionCopies();
   // Held still for the drops below, `removeMany`'s reason.
   const { mutate: setFolderMutate } = setFolder;
   const { mutate: moveCopyMutate } = moveCopy;
@@ -1134,6 +1140,8 @@ export function CollectionPage() {
   const [picking, setPicking] = useState<{
     entryIds: readonly number[];
     folderId: number | null;
+    /** One copy out of one of these rows — `Move 1 to` — rather than whole rows. */
+    one?: boolean;
   } | null>(null);
 
   /**
@@ -1197,6 +1205,10 @@ export function CollectionPage() {
    */
   const pickCopies = useCallback((entryIds: readonly number[], folderId: number | null) => {
     setPicking({ entryIds, folderId });
+  }, []);
+  /** {@link pickCopies} for `Move 1 to` (issue #1796): the same dialog, asking which **one**. */
+  const pickOneCopy = useCallback((entryIds: readonly number[], folderId: number | null) => {
+    setPicking({ entryIds, folderId, one: true });
   }, []);
 
   /**
@@ -1287,8 +1299,8 @@ export function CollectionPage() {
    * and nothing else — so the hook would be publishing a dep for a surface that cannot use it.
    */
   const menuDeps = useMemo<CardMenuDeps>(
-    () => ({ ...baseMenuDeps, pickCopies, editCopy, editTags }),
-    [baseMenuDeps, pickCopies, editCopy, editTags],
+    () => ({ ...baseMenuDeps, pickCopies, pickOneCopy, editCopy, editTags }),
+    [baseMenuDeps, pickCopies, pickOneCopy, editCopy, editTags],
   );
 
   /**
@@ -2369,6 +2381,7 @@ export function CollectionPage() {
     toasted(clearRemoved),
     setFolder,
     toasted(moveCopy),
+    toasted(moveOne),
     toasted(setFolderMany),
     toasted(addDropped),
     toasted(addDroppedMany),
@@ -3598,10 +3611,11 @@ export function CollectionPage() {
       >
         {picking !== null && (
           <PickCopies
-            key={`${picking.entryIds.join(",")}:${String(picking.folderId)}`}
+            key={`${picking.entryIds.join(",")}:${String(picking.folderId)}:${String(picking.one)}`}
             cardName={pickHeading}
             destination={folderNameOf(picking.folderId) ?? ROOT_LABEL}
             copies={pickChoices}
+            one={picking.one}
             onConfirm={(entryIds) => {
               // **One write for the whole answer** (issue #555) — `collection_set_folder_many`,
               // one transaction and one feed row, where it was one `collection_set_folder` per
@@ -3620,7 +3634,20 @@ export function CollectionPage() {
               // entries either way, so the name is said only where the count comes to one.
               const ticked = pickChoices.filter((c) => entryIds.includes(c.entryId));
               const cardName = spansCards(ticked) ? null : (ticked[0]?.cardName ?? null);
-              if (entryIds.length > 1) {
+              if (picking.one) {
+                const name = cardName ?? "that card";
+                report(
+                  moveOne.mutateAsync({
+                    entryId: entryIds[0],
+                    quantity: 1,
+                    folderId: picking.folderId,
+                  }),
+                  {
+                    done: () => movedOneReceipt(name, destination),
+                    failed: `Couldn't move 1 copy of “${name}” to “${destination}”`,
+                  },
+                );
+              } else if (entryIds.length > 1) {
                 report(
                   setFolderMany.mutateAsync({ entryIds, folderId: picking.folderId, destination }),
                   {
