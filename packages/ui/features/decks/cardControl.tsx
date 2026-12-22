@@ -40,6 +40,7 @@ import { QuantityStepper } from "@/components/QuantityStepper";
 import { FlipFaceButton } from "@/features/card/FlipFaceButton";
 import { hasBackFace } from "@/features/card/printings";
 import { FINISH_LABEL, playedFinish } from "@/lib/finish";
+import { gameChangerLabel } from "@/lib/gameChangers";
 import { finishTreatments, treatmentName } from "@/lib/treatment";
 import type { ImageVariant } from "@/lib/images";
 import type { DeckCard } from "@/lib/ipc";
@@ -489,7 +490,7 @@ export function deckCardName(
     short ? `you own ${card.ownedQuantity} of ${card.quantity}` : null,
     named?.toLowerCase() ?? (finish === null ? null : FINISH_LABEL[finish].toLowerCase()),
     card.labelName,
-    card.gameChanger === true ? "Game Changer" : null,
+    card.gameChanger === true ? gameChangerLabel(card.name) : null,
     // The second glyph on the same tag, in the order the tag draws them. Lowercased like every
     // clause here, since the constant is written as a mark's own name — a fragment on its own —
     // and this is a sentence.

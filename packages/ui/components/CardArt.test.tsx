@@ -461,11 +461,13 @@ describe("CardArt", () => {
     );
     fireEvent.pointerEnter(chip()!);
     advance(TOOLTIP_OPEN_MS);
-    // Exact, not a substring: this card carries no `finish`, so the panel must read "Game
-    // changer" alone — `toHaveTextContent`'s string form is `.includes()`, and "Game changer" is
-    // a prefix of the foil card's "Game Changer · Foil" above, so a stale or wrongly-suffixed
-    // panel here would pass a substring check just as readily as the correct one.
-    expect(document.getElementById(TOOLTIP_PANEL_ID)?.textContent).toBe("Game Changer");
+    // Exact, not a substring: this card carries no `finish`, so the panel must read the game
+    // changer's own words alone — `toHaveTextContent`'s string form is `.includes()`, so a wrongly
+    // suffixed panel would pass a substring check just as readily as the correct one. The category
+    // is the card's (issue #1801); the Sphinx above left the list and says the bare fact.
+    expect(document.getElementById(TOOLTIP_PANEL_ID)?.textContent).toBe(
+      "Game Changer: Resource Advantage",
+    );
     vi.useRealTimers();
   });
 

@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { MARKETPLACES } from "@/lib/marketplace";
 import {
   deckCard,
@@ -89,10 +88,8 @@ export const Default: Story = {
     // Neither the ribbon nor `components/GameChangerMark`, whose crown names itself as a
     // `role="img"` — that mark is the search side's, and a self-naming glyph inside a tag the
     // reader colours would be the one mark in the strip ignoring what it stands on.
-    expect(within(crowned).queryByText("Game Changer")).not.toBeInTheDocument();
-    expect(
-      within(crowned).queryByRole("img", { name: GAME_CHANGER_LABEL }),
-    ).not.toBeInTheDocument();
+    expect(within(crowned).queryByText(/game changer/i)).not.toBeInTheDocument();
+    expect(within(crowned).queryByRole("img", { name: /game changer/i })).not.toBeInTheDocument();
     // The words themselves are the button's, which is what a screen reader gets either way.
     expect(crowned).toHaveAccessibleName(expect.stringContaining("Game Changer"));
   },

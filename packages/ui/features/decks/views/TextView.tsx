@@ -11,6 +11,7 @@ import { ManaText } from "@/components/ManaText";
 import { useTooltip } from "@/components/tooltip/useTooltip";
 import { DROP_MARK_ROOM, DROP_OVER, DROP_RING } from "@/lib/dropMarks";
 import { FOCUS } from "@/lib/focus";
+import { gameChangerHint } from "@/lib/gameChangers";
 import type { DeckCard } from "@/lib/ipc";
 import type { Marketplace } from "@/lib/marketplace";
 import { cn } from "@/lib/utils";
@@ -506,6 +507,14 @@ function TextRow({
 }) {
   const tip = useTooltip();
   const dragRef = useDeckCardDrag(card, actions?.drop !== undefined, actions?.groupDrag);
+  // The crown explains itself, except on a line that breaks a rule: that whole line is one hint
+  // already, and `pointerenter` does not bubble, so a pointer leaving a bound crown for the rest
+  // of the line would open nothing. There the line's hint says both.
+  const crownHint = card.gameChanger === true ? gameChangerHint(card.name) : undefined;
+  const lineHint =
+    ruleBreakText !== null && crownHint !== undefined
+      ? `${ruleBreakText} ${crownHint}`
+      : (ruleBreakText ?? undefined);
 
   return (
     // The controls are drawn *over* the end of the line rather than in it, so this view stays
@@ -538,7 +547,7 @@ function TextRow({
         aria-label={deckCardName(card, ruleBreakText, theoryMark, tracksCollection, noted)}
         // `describes: false` — `deckCardName` already folds the rule-break sentence into the
         // accessible name above, so a default binding would describe it twice.
-        {...tip(ruleBreakText ?? undefined, { describes: false })}
+        {...tip(lineHint, { describes: false })}
         {...deckCardProps(card)}
         {...deckCardPress(card, onSelect, actions)}
         className={cn(
@@ -559,7 +568,11 @@ function TextRow({
             everything inside it is decoration by construction and the words are
             `deckCardName`'s — which already says "game changer". An `sr-only` twin here would
             be announced to nobody, which is worse than none because it looks accessible. */}
-        <span aria-hidden="true" className="flex w-2.5 shrink-0 text-accent">
+        <span
+          aria-hidden="true"
+          {...tip(ruleBreakText === null ? crownHint : undefined, { describes: false })}
+          className="flex w-2.5 shrink-0 text-accent"
+        >
           {card.gameChanger === true && (
             <Crown className="block size-2.5" strokeWidth={2.75} aria-hidden="true" />
           )}

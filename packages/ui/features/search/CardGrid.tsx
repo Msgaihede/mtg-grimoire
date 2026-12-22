@@ -16,7 +16,6 @@ import {
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { CardArt } from "@/components/CardArt";
 import { CardChin } from "@/components/CardChin";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { FlipFaceButton } from "@/features/card/FlipFaceButton";
 import { useShownFace } from "@/features/card/shownFace";
 import { REVEAL_ON_HOVER } from "@/features/collection/AddToCollection";
@@ -40,6 +39,7 @@ import { keepCaretForCard } from "@/lib/caretWalk";
 import type { Finish } from "@/lib/finish";
 import { finishTreatments, type Treatment } from "@/lib/treatment";
 import { FOCUS } from "@/lib/focus";
+import { gameChangerLabel } from "@/lib/gameChangers";
 import { LAYER } from "@/lib/layers";
 import {
   SHELF_INDENT_PX,
@@ -3494,7 +3494,7 @@ function TileFace<T extends GridCard>({
         // overlay and the chin has no slot for it, so this span is still the only thing that says
         // it. Turning the art's chip off would take the crown with it — `FoilOverlay`'s `mark`
         // governs both — which is why the *glyph* is drawn twice on this wall and the *word* once.
-        extra={crowned && <span className="sr-only">, {GAME_CHANGER_LABEL}</span>}
+        extra={crowned && <span className="sr-only">, {gameChangerLabel(card.name)}</span>}
       />
     </div>
   );

@@ -195,7 +195,7 @@ export const Default: Story = {
     // is why the two were briefly one fact drawn two ways; folded into the tag it costs 14px, so
     // both card-face views draw the same mark and neither spells anything out.
     expect(canvas.getByText("RULE BREAK")).toBeInTheDocument();
-    expect(canvas.queryByText("Game Changer")).not.toBeInTheDocument();
+    expect(canvas.queryByText(/game changer/i)).not.toBeInTheDocument();
     // The crown, found by the glyph's own class: the whole tag is `aria-hidden`, the crown inside
     // it again, and its sentence is a `useTooltip()` binding rather than a `title` — so neither a
     // role nor a title query can reach it. One crowned card in this deck (Lightning Bolt), the

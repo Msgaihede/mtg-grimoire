@@ -92,9 +92,9 @@ import { Check, StickyNote, X } from "lucide-react";
 import type { SVGProps } from "react";
 import { COUNT_TAG_BOX_MIRRORED, COUNT_TAG_SLANT_MIRRORED, CountTag } from "@/components/CountTag";
 import { FinishMark } from "@/components/FinishMark";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
 import { useTooltip } from "@/components/tooltip/useTooltip";
 import { playedFinish } from "@/lib/finish";
+import { gameChangerLabel } from "@/lib/gameChangers";
 import { finishTreatments } from "@/lib/treatment";
 import type { DeckCard } from "@/lib/ipc";
 import { LAYER } from "@/lib/layers";
@@ -160,7 +160,7 @@ export function LabelDot({
  * to read rather than how much of it there is. It stays singular for that reason: `a note` is what
  * makes the sentence true at one, and it is not falsified at five.
  *
- * **Capital `H`, like {@link GAME_CHANGER_LABEL}'s capital `G`**, because both are clauses joined
+ * **Capital `H`, like {@link gameChangerLabel}'s capital `G`**, because both are clauses joined
  * by ` · ` into a phrase whose earlier clauses are the card's own label and its count — a
  * mid-phrase lowercase would read as a continuation of the clause before it rather than as a fact
  * of its own.
@@ -282,6 +282,7 @@ export function QuantityTag({
   name,
   color,
   gameChanger,
+  cardName,
   noted = false,
   className,
 }: {
@@ -304,6 +305,10 @@ export function QuantityTag({
    * that says the fact at all now.
    */
   gameChanger: boolean;
+  /** The **card's** name, where {@link name} is its label's — read only on a crowned tag, to say
+   *  which Game Changer category the card is in (issue #1801). Without it the clause is the bare
+   *  fact. */
+  cardName?: string;
   /**
    * Whether a **deck note** names this card — the second glyph in the tag, and a second clause on
    * the sentence (2026-09-10, issue #447).
@@ -332,12 +337,12 @@ export function QuantityTag({
   // **Clauses appended in the order the glyphs are drawn**, so a pointer resting anywhere on the
   // mark reads the mark left to right. Appending rather than folding in is what keeps an ordinary
   // card's sentence byte-for-byte the string it has always been — which is the property the
-  // suite's anchored assertions are written against. `GAME_CHANGER_LABEL` and
+  // suite's anchored assertions are written against. `gameChangerLabel` and
   // {@link NOTE_MARK_LABEL} rather than the words: each is one fact, and this file owns one of the
   // two spellings and neither of the others.
   const counted = `${quantity} in this category`;
   const clauses = [name === null ? counted : `${name} · ${counted}`];
-  if (gameChanger) clauses.push(GAME_CHANGER_LABEL);
+  if (gameChanger) clauses.push(gameChangerLabel(cardName));
   if (noted) clauses.push(NOTE_MARK_LABEL);
   return (
     <CountTag

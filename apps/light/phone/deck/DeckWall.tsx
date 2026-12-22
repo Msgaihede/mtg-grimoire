@@ -144,6 +144,7 @@ export function DeckTile({
               name={card.labelName}
               color={card.labelColor}
               gameChanger={card.gameChanger === true}
+              cardName={card.name}
               noted={noted}
             />
             {short && (

@@ -191,6 +191,16 @@ that failed — so each reader of it below says what the estimate does then.
 2026 additions arrived without a code change. `gameChanger` is `boolean | null` and a `null` — an
 orphaned row that knows nothing about itself — is counted in **neither** direction.
 
+**The category is a second, hand-written list, and it only words the mark** (issue #1801). Since
+the panel's 14 December 2026 update every Game Changer is in one of five categories: Disruption,
+Tutors, Resource Advantage, Permanent Fast Mana and Combo Pieces. Scryfall publishes the flag and
+not the category, so `packages/ui/lib/gameChangers.ts` carries the 59 names, and hovering a crown
+says which one the card is in. The column still decides what is a Game Changer: a card added since
+is crowned and says plain `Game Changer` until the list is updated, and a card removed is simply
+never looked up. **When the panel changes the list, update that file.** `estimateBracket` does not
+read the category; the limits that depend on it (no Permanent Fast Mana in bracket 3, at most
+three in bracket 4) are issue #1800's.
+
 **It is the one bracket signal a reader can see on a card, and since 2026-09-08 it is one glyph
 everywhere** — a crown. The deck's two card-face views print it inside the quantity tag, the two
 row views draw it in gold in the quantity column, and every wall of card tiles draws it bare and

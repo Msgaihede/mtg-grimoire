@@ -59,10 +59,17 @@ export const Labelled: Story = {
 
 /**
  * A game changer (2026-09-08). The crown is drawn **before** the number and in the tag's own
- * foreground — never gold, which on a Gold-labelled tag would be a glyph nobody can see.
+ * foreground — never gold, which on a Gold-labelled tag would be a glyph nobody can see. Its
+ * tooltip ends in the card's category, `Game Changer: Permanent Fast Mana` (issue #1801).
  */
 export const Crowned: Story = {
-  args: { quantity: 1, name: "Fast mana", color: "#d9b95c", gameChanger: true },
+  args: {
+    quantity: 1,
+    name: "Fast mana",
+    color: "#d9b95c",
+    gameChanger: true,
+    cardName: "Ancient Tomb",
+  },
 };
 
 /**

@@ -36,6 +36,7 @@ import {
 } from "@/components/table/VirtualTable";
 import { useTooltip } from "@/components/tooltip/useTooltip";
 import { DROP_OVER, DROP_RING } from "@/lib/dropMarks";
+import { gameChangerHint, gameChangerLabel } from "@/lib/gameChangers";
 import type { DeckCard } from "@/lib/ipc";
 import type { Marketplace } from "@/lib/marketplace";
 import { formatPrice, pricesAsOf } from "@/lib/prices";
@@ -318,7 +319,14 @@ export const TableView = memo(function TableView({
                 gameChanger && "text-accent",
               )}
             >
-              <span aria-hidden="true" className="flex w-[11px] shrink-0">
+              <span
+                aria-hidden="true"
+                // For the pointer alone: the `sr-only` words below are what a reader hears.
+                {...tip(gameChanger ? gameChangerHint(row.card.name) : undefined, {
+                  describes: false,
+                })}
+                className="flex w-[11px] shrink-0"
+              >
                 {gameChanger && (
                   <Crown className="block size-[11px]" strokeWidth={2.75} aria-hidden="true" />
                 )}
@@ -331,7 +339,7 @@ export const TableView = memo(function TableView({
                 // aligned against the same edge.
                 <span className="w-[1ch] text-right">{row.card.quantity}</span>
               )}
-              {gameChanger && <span className="sr-only">Game Changer</span>}
+              {gameChanger && <span className="sr-only">{gameChangerLabel(row.card.name)}</span>}
             </span>
           );
         },

@@ -110,7 +110,7 @@ vi.mock("@/components/OwnedBadge", async (importOriginal) => {
 
 import { SearchPage } from "./SearchPage";
 import { ContextMenuProvider } from "@/components/menu/ContextMenuProvider";
-import { GAME_CHANGER_LABEL } from "@/components/GameChangerMark";
+import { GAME_CHANGER_LABEL } from "@/lib/gameChangers";
 import { useAppStore } from "@/lib/store";
 import { needsNextPage, nextOffset } from "./useCardSearch";
 

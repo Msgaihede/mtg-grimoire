@@ -5,7 +5,8 @@ import {
   TOOLTIP_PANEL_ID,
   TooltipProvider,
 } from "@/components/tooltip/TooltipProvider";
-import { GAME_CHANGER_HINT, GAME_CHANGER_LABEL, GameChangerMark } from "./GameChangerMark";
+import { GAME_CHANGER_LABEL, gameChangerHint } from "@/lib/gameChangers";
+import { GameChangerMark } from "./GameChangerMark";
 
 describe("GameChangerMark", () => {
   /**
@@ -25,7 +26,7 @@ describe("GameChangerMark", () => {
    * stays to the point; the tooltip is what a pointer gets on hover, where there is room to
    * say which rules count the card. The same split `FinishMark` makes.
    *
-   * `describes: false`, since `GAME_CHANGER_LABEL` is already this glyph's `aria-label` — so the
+   * `describes: false`, since the label is already this glyph's `aria-label` — so the
    * panel carries no `role="tooltip"` and is found by its stable id instead.
    */
   it("names the fact briefly and explains it on hover", () => {
@@ -39,8 +40,27 @@ describe("GameChangerMark", () => {
     const mark = screen.getByRole("img", { name: GAME_CHANGER_LABEL });
     fireEvent.pointerEnter(mark);
     act(() => void vi.advanceTimersByTime(TOOLTIP_OPEN_MS));
-    expect(document.getElementById(TOOLTIP_PANEL_ID)).toHaveTextContent(GAME_CHANGER_HINT);
+    expect(document.getElementById(TOOLTIP_PANEL_ID)).toHaveTextContent(gameChangerHint());
     expect(mark).not.toHaveAttribute("aria-describedby");
+    vi.useRealTimers();
+  });
+
+  /** Issue #1801: the category is words, never a second drawing — the same crown, named. */
+  it("says which category the card is in, and draws the same crown", () => {
+    vi.useFakeTimers();
+    render(
+      <TooltipProvider>
+        <GameChangerMark name="Demonic Tutor" />
+      </TooltipProvider>,
+    );
+
+    const mark = screen.getByRole("img", { name: "Game Changer: Tutors" });
+    expect(mark).toHaveClass("lucide-crown", "text-accent");
+    fireEvent.pointerEnter(mark);
+    act(() => void vi.advanceTimersByTime(TOOLTIP_OPEN_MS));
+    expect(document.getElementById(TOOLTIP_PANEL_ID)?.textContent).toBe(
+      "Game Changer: Tutors. Counts toward the Commander bracket.",
+    );
     vi.useRealTimers();
   });
 
