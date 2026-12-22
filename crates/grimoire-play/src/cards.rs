@@ -285,17 +285,41 @@ pub fn face_names(card: &CardFacts) -> Vec<String> {
     }
 }
 
-/// The deck's own card database: every face of every card in it, and the extra cards a game
+/// The game's own card database: every face of every card in it, and the extra cards a game
 /// needs beside them (`extra`, already in the export's shape — the goldfish's library).
+///
+/// **A name is the card's that is known by it** (`engine_name`), whatever order the decks list
+/// them in. A further face of that name — the Demonic Tutor on Emeritus of Woe, beside the card
+/// Demonic Tutor (issue #1798) — is kept under `name [oracle id]`, as phase's own exporter keeps
+/// it: phase finds a card's other face by the oracle id, never by the key. Dropped, the creature
+/// would have no spell to prepare.
 pub fn database(cards: &[CardFacts], extra: &[(String, Value)]) -> Result<CardDatabase, String> {
     let mut entries: BTreeMap<String, Value> = BTreeMap::new();
+    let mut further = Vec::new();
     for card in cards {
-        for (name, entry) in faces_of(card)? {
+        let mut faces = faces_of(card)?.into_iter();
+        if let Some((name, entry)) = faces.next() {
             entries.entry(name).or_insert(entry);
         }
+        further.extend(faces.map(|(name, entry)| (card.oracle_id.as_deref(), name, entry)));
     }
     for (name, entry) in extra {
         entries.entry(name.clone()).or_insert_with(|| entry.clone());
+    }
+    for (oracle_id, name, entry) in further {
+        let holder = entries
+            .get(&name)
+            .map(|held| held["scryfall_oracle_id"].as_str());
+        match (holder, oracle_id) {
+            (None, _) => {
+                entries.insert(name, entry);
+            }
+            // Another printing of the same card: phase wants each of its faces once.
+            (Some(held), Some(id)) if held != Some(id) => {
+                entries.entry(format!("{name} [{id}]")).or_insert(entry);
+            }
+            _ => {}
+        }
     }
     let map: Map<String, Value> = entries.into_iter().collect();
     CardDatabase::from_json_str(&Value::Object(map).to_string())

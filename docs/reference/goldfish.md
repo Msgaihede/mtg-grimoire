@@ -149,6 +149,12 @@ A few details of the bridge:
   its own export entry with its `face_index`. phase joins a card's faces by their oracle id: a
   face without one is a card of its own, with no back face to play or transform into (issue #1144's
   tests found it).
+- **A name is the card's that is known by it.** Secrets of Strixhaven prints old spells as the
+  second face of a creature: Emeritus of Woe holds a Demonic Tutor. In a game that also has the
+  card Demonic Tutor — in any seat's deck — both want one key. The card keeps it, and the face goes
+  under `Demonic Tutor [<oracle id>]`, as phase's own exporter does it (`oracle_gen`'s
+  `insert_hidden_multiface`), since the join is by oracle id and never by key. `database` once
+  dropped whichever came second, so the creature never entered prepared (issue #1798).
 - **`CardDatabase::get_by_name` answers nothing for a database loaded from an export.** `cards` is
   empty there, and only `face_index` is filled. Use `get_face_by_name`. Found the first time a test
   ran.
