@@ -1858,6 +1858,18 @@ fn one_abilitys_two_triggers_carry_what_set_each_off() {
             })
             .collect();
         let first = game.act(A::Attack { attacks }).unwrap();
+        // Two events set them off, so their order is the reader's first (CR 603.3b; phase 0.148.0
+        // asks it of one ability's triggers too).
+        let order = first.view.prompt.as_ref().expect("an order is asked for");
+        assert_eq!(order.kind, "OrderTriggers", "{order:?}");
+        let mut ordered: Vec<&str> = order.options[0]
+            .cards
+            .iter()
+            .filter_map(|c| c.cause.as_ref()?.name.as_deref())
+            .collect();
+        ordered.sort_unstable();
+        assert_eq!(ordered, ["Dawn Bear", "Dusk Bear"], "told apart by cause");
+        let first = game.act(A::Choose { index: 0 }).unwrap();
         // Each trigger asks for its target in turn; the opponent is one answer to either.
         let at_them = |step: &PlaytestStep| {
             let prompt = step.view.prompt.as_ref().expect("a target is asked for");

@@ -5911,47 +5911,77 @@ fn names_source(action: &GameAction, id: ObjectId) -> bool {
 
 /// Which of a run of events phase's own projection sends to `viewer`
 /// (`filter_events_for_viewer`, the event stream's counterpart of `filter_state_for_viewer`),
-/// one flag an event. The filter only drops events, in order, and changes only events it never
-/// drops (a cast's card id, a reveal's hidden ids, a trigger's causes), so each kept event is
-/// found again by equality, or for those by its kind alone.
+/// one flag an event. The filter keeps the order, and drops only the kinds `is_sent_as` tells
+/// apart by their data; a draw the viewer may not see it sends as a count with no card
+/// (`CardsDrawn`, phase 0.148.0), which is not showing it.
 fn shown_to(state: &GameState, events: &[GameEvent], viewer: PlayerId) -> Vec<bool> {
     let kept = filter_events_for_viewer(events, state, viewer);
-    let reshaped = |e: &GameEvent| {
-        matches!(
-            e,
-            GameEvent::SpellCast { .. }
-                | GameEvent::CardsRevealed { .. }
-                | GameEvent::EffectResolved { .. }
-                | GameEvent::AbilityTriggered { .. }
-        )
-    };
     let mut next = kept.iter().peekable();
     let shown: Vec<bool> = events
         .iter()
         .map(|e| {
-            let found = next.peek().is_some_and(|k| {
-                if reshaped(e) {
-                    std::mem::discriminant(*k) == std::mem::discriminant(e)
-                } else {
-                    *k == e
-                }
-            });
-            if found {
+            if next.peek().is_some_and(|k| is_sent_as(e, k)) {
                 next.next();
+                return true;
             }
-            found
+            if let (GameEvent::CardDrawn { player_id, .. }, Some(k)) = (e, next.peek()) {
+                if matches!(k, GameEvent::CardsDrawn { player_id: p, count: 1, .. } if p == player_id)
+                {
+                    next.next();
+                }
+            }
+            false
         })
         .collect();
     // A rev that changes what the filter rewrites shows here, in tests; in a game, every event is
     // told as this crate's own rules tell it rather than none at all.
+    let all_found = next.next().is_none();
     debug_assert!(
-        next.next().is_none(),
+        all_found,
         "phase's event filter rewrote an event it also drops"
     );
-    if kept.len() == shown.iter().filter(|s| **s).count() {
+    if all_found {
         shown
     } else {
         vec![true; events.len()]
+    }
+}
+
+/// Whether `sent`, an event of phase's filtered stream, is `event` as a viewer who may see it is
+/// sent it. The kinds the filter may drop are told apart by their data — a zone change but for
+/// what is taken off its record for everyone, or for a face-down permanent spell's. Any other
+/// event it always sends, redacted or not, so its kind alone finds it.
+fn is_sent_as(event: &GameEvent, sent: &GameEvent) -> bool {
+    match (event, sent) {
+        (
+            GameEvent::ZoneChanged {
+                object_id,
+                from,
+                to,
+                record,
+            },
+            GameEvent::ZoneChanged {
+                object_id: sent_id,
+                from: sent_from,
+                to: sent_to,
+                record: sent_record,
+            },
+        ) => {
+            (object_id, from, to) == (sent_id, sent_from, sent_to)
+                && (*from == Some(Zone::Stack) || {
+                    let mut record = record.clone();
+                    record.departure_copy = None;
+                    record.pile_hand_controller = None;
+                    record == *sent_record
+                })
+        }
+        (
+            GameEvent::CardDrawn { .. }
+            | GameEvent::Milled { .. }
+            | GameEvent::HiddenSearchViewed { .. },
+            _,
+        ) => event == sent,
+        _ => std::mem::discriminant(event) == std::mem::discriminant(sent),
     }
 }
 

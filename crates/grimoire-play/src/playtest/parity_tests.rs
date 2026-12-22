@@ -1331,10 +1331,20 @@ fn one_or_more_discards_ask_for_at_least_one() {
         .unwrap()
         .id;
         let step = game.act(A::Play { id }).expect("cast");
-        let step = play_until(&mut game, step, |s| {
-            s.view.prompt.as_ref().is_some_and(|p| p.pick.is_some())
-        });
-        step.view.prompt.unwrap().pick.unwrap()
+        let may = play_until(&mut game, step, |s| s.view.stage == Stage::Prompt);
+        let yes = may
+            .view
+            .prompt
+            .as_ref()
+            .and_then(|p| p.options.iter().find(|o| o.yes == Some(true)))
+            .unwrap_or_else(|| panic!("a may: {:?}", may.view.prompt))
+            .index;
+        let step = game.act(A::Choose { index: yes }).expect("discards");
+        step.view
+            .prompt
+            .clone()
+            .and_then(|p| p.pick)
+            .unwrap_or_else(|| panic!("a discard: {:?}", step.view.prompt))
     });
     assert_eq!(pick.purpose, PlaytestPickPurpose::Discard);
     assert_eq!(pick.min, 1);

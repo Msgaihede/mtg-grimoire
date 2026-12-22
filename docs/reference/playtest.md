@@ -813,8 +813,11 @@ each of the AI's actions. They become the log's facts:
 `filter_events_for_viewer`, issue #1748), the event stream's counterpart of the state's
 `filter_state_for_viewer`. An event phase would not send a seat is told to it only as a card that
 moved, never named (a hidden draw, a hidden find, a manifest), and any other kind not at all, so an
-event `tell` learns later can never say what that seat may not see. The filter drops events and
-rewrites only kinds it never drops, so `shown_to` finds each kept event again in order.
+event `tell` learns later can never say what that seat may not see. The filter keeps
+the order and drops only zone changes, mills, hidden-search views and draws, so `shown_to` finds
+those again by their data and any other event by its kind (`is_sent_as`). Since phase 0.148.0 a
+draw the seat may not see is sent as a count with no card (`CardsDrawn`), which counts as not
+shown.
 
 A sandbox action's events are not told. The action's own fact says what the reader did.
 
